@@ -230,7 +230,7 @@
         shelken.dev.sandbox.writableRoots = [ ".agents" ];
 
         # renovate: datasource=npm depName=skills
-        programs.mise.globalConfig.tools."npm:skills" = "1.9.0";
+        programs.mise.globalConfig.tools."npm:skills" = "1.9.1";
 
       };
     };
