@@ -35,8 +35,8 @@
     },
     {
       customType: "regex",
-      description: "Nix 模块中通过 # renovate 注解跟踪的工具与 minor 版本（mise、k3s 等）",
-      managerFilePatterns: ["/^modules/.+\\.nix$/"],
+      description: "Nix 文件中通过 # renovate 注解跟踪的版本（mise、k3s、固件等）",
+      managerFilePatterns: ["/\\.nix$/"],
       matchStrings: [
         '# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)[ \\t]*\\n[^\\n=]+=[ \\t]*"(?<currentValue>[^"\\n]+)"',
       ],
@@ -51,22 +51,13 @@
       ],
       datasourceTemplate: "docker",
     },
-    {
-      customType: "regex",
-      description: "ImmortalWrt 路由器固件版本",
-      managerFilePatterns: ["/(^|/)hosts/[^/]+/firmware\\.nix$/"],
-      matchStrings: ['version = "(?<currentValue>[^"\\n]+)";'],
-      depNameTemplate: "immortalwrt/immortalwrt",
-      datasourceTemplate: "github-tags",
-      extractVersionTemplate: "^v(?<version>\\d+\\.\\d+\\.\\d+)$",
-    },
   ],
 
   packageRules: [
     {
-      description: "mise 与 k3s 的 major.minor 声明保持两段；yt-dlp 使用日期版本",
+      description: "Nix 中两段 major.minor 声明保持两段；yt-dlp 使用日期版本",
       matchManagers: ["custom.regex"],
-      matchFileNames: ["modules/**/*.nix"],
+      matchFileNames: ["**/*.nix"],
       matchDepNames: ["!yt-dlp/yt-dlp"],
       matchCurrentValue: "/^\\d+\\.\\d+$/",
       versioning: "semver-partial",

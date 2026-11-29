@@ -1,6 +1,7 @@
 {
   # ImmortalWrt：argon 主题与 luci-app-zerotier 只在它的源里，官方 ASU 不接受外部源
   server = "https://sysupgrade.immortalwrt.org";
+  # renovate: datasource=github-tags depName=immortalwrt/immortalwrt
   version = "25.12.2";
   target = "ramips/mt7621";
   # 机型以出厂分区为准：`strings /dev/mtd2 | grep ^model=`
