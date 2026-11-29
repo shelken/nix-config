@@ -1,10 +1,6 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
-  extends: [
-    "config:recommended",
-    ":dependencyDashboard",
-    "local>shelken/nix-config//.renovate/docker-sources.json5",
-  ],
+  extends: ["config:recommended", "local>shelken/nix-config//.renovate/docker-sources.json5"],
   timezone: "Asia/Shanghai",
   schedule: ["* 0-3 * * *"],
   labels: ["dependencies", "renovate"],
@@ -13,16 +9,16 @@
   rebaseWhen: "conflicted",
   prConcurrentLimit: 20,
   prHourlyLimit: 0,
+  platformAutomerge: true,
 
   nix: {
     enabled: true,
   },
 
-  // 不写 rev 的 flake 依赖（nixpkgs、nix-darwin、home-manager 等）只能靠 lock file maintenance
+  // 不写 rev 的 flake 依赖（nixpkgs、nix-darwin、home-manager 等）只能靠 lockFileMaintenance 更新
   lockFileMaintenance: {
     enabled: true,
     schedule: ["* 0-3 * * 1"],
-    automerge: false,
   },
 
   customManagers: [
@@ -35,7 +31,7 @@
     },
     {
       customType: "regex",
-      description: "Nix 文件中通过 # renovate 注解跟踪的版本（mise、k3s、固件等）",
+      description: "Nix 文件 # renovate 注解版本（mise、k3s、固件等）",
       managerFilePatterns: ["/\\.nix$/"],
       matchStrings: [
         '# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)[ \\t]*\\n[^\\n=]+=[ \\t]*"(?<currentValue>[^"\\n]+)"',
@@ -45,7 +41,7 @@
     {
       customType: "regex",
       description: "服务声明里的容器镜像",
-      managerFilePatterns: ["/(^|/)hosts/[^/]+/[^/]+/apps/.+\\.nix$/"],
+      managerFilePatterns: ["/(^|/)hosts/.+/apps/.+\\.nix$/"],
       matchStrings: [
         'image = "(?<depName>[^"@]+):(?<currentValue>[^"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?"',
       ],
@@ -65,8 +61,6 @@
     },
     {
       description: "每月检查一次的 mise 工具",
-      matchManagers: ["custom.regex"],
-      matchFileNames: ["modules/**/*.nix"],
       matchDepNames: [
         "google-antigravity/antigravity-cli",
         "openai/codex",
@@ -75,15 +69,11 @@
         "Infisical/cli",
       ],
       schedule: ["* 0-3 1 * *"],
-      automerge: false,
     },
     {
       matchManagers: ["github-actions"],
-      // Actions 使用完整 SHA + major 标签注释（# vN），由 Renovate 更新版本和 digest。
       pinDigests: true,
       automerge: true,
-      automergeType: "pr",
-      platformAutomerge: true,
       groupName: "GitHub Actions Dependencies",
     },
     {
@@ -91,7 +81,6 @@
       matchManagers: ["nix"],
       matchDepNames: ["nixpkgs", "nixpkgs-darwin", "nix-darwin", "home-manager"],
       groupName: "Nix Core Inputs",
-      automerge: false,
     },
     {
       matchManagers: ["nix"],
@@ -99,72 +88,39 @@
       enabled: false,
     },
     {
-      description: "skill 类静态资源：上游内容会进 agent 上下文，每周合成一个 PR 手动合并",
+      description: "skill 静态资源（除 rime-main / kitty-icon 外的固定 rev 输入）：每周合为一个 PR 手动合并",
       matchManagers: ["nix"],
-      matchDepNames: [
-        "anti-slop",
-        "caldo-skills",
-        "cursor-plugins",
-        "diagram-design",
-        "humanlayer-skills",
-        "llamaparse-agent-skills",
-        "mattpocock-skills",
-        "security-audit-skill",
-      ],
+      matchUpdateTypes: ["digest"],
+      matchDepNames: ["!rime-main", "!kitty-icon"],
       groupName: "skill static assets",
       schedule: ["* 0-3 * * 1"],
-      automerge: false,
     },
     {
-      description: "非 skill 静态资源（雾凇拼音、kitty 图标）：digest 更新直接合并",
+      description: "非 skill 静态资源：digest 更新直接自动合并",
       matchManagers: ["nix"],
       matchDepNames: ["rime-main", "kitty-icon"],
       commitMessageTopic: "{{depName}}",
       automerge: true,
-      automergeType: "pr",
-      platformAutomerge: true,
       ignoreTests: true,
     },
-    // pi / omp 插件的三条规则按顺序叠加，后面的覆盖前面的
     {
-      description: "pi / omp 插件：每个插件一个 PR，手动合并",
-      matchFileNames: [
-        "modules/features/ai/pi/settings.json",
-        "modules/features/ai/omp/plugins/package.json",
-      ],
-      automerge: false,
-    },
-    {
-      description: "自己维护的 pi / omp 插件：合成一个 PR，自动合并",
-      matchFileNames: [
-        "modules/features/ai/pi/settings.json",
-        "modules/features/ai/omp/plugins/package.json",
-      ],
+      description: "自维护 pi / omp 插件：合为一个 PR 自动合并",
       matchPackageNames: ["@shelken/**"],
       groupName: "shelken pi / omp plugins",
       automerge: true,
-      automergeType: "pr",
-      platformAutomerge: true,
       ignoreTests: true,
     },
     {
-      description: "pi / omp 插件 patch 自动合并名单",
-      matchFileNames: [
-        "modules/features/ai/pi/settings.json",
-        "modules/features/ai/omp/plugins/package.json",
-      ],
+      description: "pi-posthorse patch 自动合并",
       matchPackageNames: ["pi-posthorse"],
       matchUpdateTypes: ["patch"],
       automerge: true,
-      automergeType: "pr",
-      platformAutomerge: true,
       ignoreTests: true,
     },
     {
-      description: "vps-cc 与 sakamoto 的容器镜像：合成一个 PR，手动合并",
-      matchFileNames: ["hosts/vps/vps-cc/apps/**", "hosts/sakamoto/apps/**"],
+      description: "vps-cc 与 sakamoto 容器镜像合为一个 PR",
+      matchFileNames: ["hosts/**/apps/**"],
       groupName: "homelab container images",
-      automerge: false,
     },
     {
       matchDatasources: ["docker"],
@@ -172,20 +128,16 @@
       enabled: false,
     },
     {
-      description: "k3s minor 升级需确认 nixpkgs 已收录对应包，并先控制面后 worker 滚动",
-      matchManagers: ["custom.regex"],
-      matchFileNames: ["modules/features/homelab/k3s-node/default.nix"],
+      description: "k3s minor 升级提示",
       matchDepNames: ["k3s-io/k3s"],
-      automerge: false,
       prBodyNotes: [
         "合并前请确认当前 `flake.lock` 的 `nixpkgs` 已提供对应 `pkgs.k3s_<minor>`（若尚未收录需等下轮 `Nix Core Inputs` 更新）。",
-        "跨 minor 升级不得直接用 `just k8s::deploy` 全量默认顺序（默认先 agent 后 server），请按 `hosts/k8s/README.md` 先 `just k8s::deploy sakamoto-k8s`，健康后再部署 worker。",
+        "跨 minor 升级请按 `hosts/k8s/README.md` 先 `just k8s::deploy sakamoto-k8s`，健康后再部署 worker。",
       ],
     },
     {
-      description: "路由器固件版本升级需手动刷新 firmware.lock.json 后再合并",
-      matchFileNames: ["hosts/**/firmware.nix"],
-      automerge: false,
+      description: "路由器固件升级提示",
+      matchDepNames: ["immortalwrt/immortalwrt"],
       prBodyNotes: [
         "合并前请切到此 PR 分支运行 `just router::firmware-update` 更新 `firmware.lock.json` 并审查 diff；合并后再手动运行 `just router::acceptance` 与 `just router::upgrade` 刷机。",
       ],
