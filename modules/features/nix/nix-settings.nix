@@ -10,11 +10,20 @@
 
       nixpkgs.config.allowUnfree = lib.mkForce true;
 
-      nix.settings.auto-optimise-store = true;
+      nix.optimise = {
+        automatic = true;
+        dates = [ "weekly" ];
+      };
+
+      nix.daemonCPUSchedPolicy = "batch";
 
       nix.channel.enable = false;
 
       nix.settings = {
+        auto-optimise-store = false;
+        min-free = 1024 * 1024 * 1024;
+        max-free = 3 * 1024 * 1024 * 1024;
+
         experimental-features = [
           "nix-command"
           "flakes"
