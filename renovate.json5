@@ -31,12 +31,13 @@
     },
     {
       customType: "regex",
-      description: "Nix 文件 # renovate 注解版本（mise、k3s、固件等）",
+      description: "通用 # renovate 注解（写两段保两段，写三段保三段）",
       managerFilePatterns: ["/\\.nix$/"],
       matchStrings: [
-        '# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)[ \\t]*\\n[^\\n=]+=[ \\t]*"(?<currentValue>[^"\\n]+)"',
+        '# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)[ \\t]*\\n[^\\n=]+=[ \\t]*"(?<currentValue>\\d+\\.\\d+(?<patch>\\.\\d+)?)"',
       ],
-      extractVersionTemplate: "^(?:[a-z]+-)?v?(?<version>\\d+\\.\\d+\\.\\d+)(?:\\+.*)?$",
+      extractVersionTemplate: "{{#if patch}}^(?:[a-z]+-)?v?(?<version>\\d+\\.\\d+\\.\\d+)(?:\\+.*)?${{else}}^(?:[a-z]+-)?v?(?<version>\\d+\\.\\d+)(?:\\.\\d+)?(?:\\+.*)?${{/if}}",
+      versioningTemplate: "loose",
     },
     {
       customType: "regex",
@@ -50,15 +51,6 @@
   ],
 
   packageRules: [
-    {
-      description: "Nix 中两段 major.minor 声明保持两段；yt-dlp 使用日期版本",
-      matchManagers: ["custom.regex"],
-      matchFileNames: ["**/*.nix"],
-      matchDepNames: ["!yt-dlp/yt-dlp"],
-      matchCurrentValue: "/^\\d+\\.\\d+$/",
-      versioning: "semver-partial",
-      rangeStrategy: "replace",
-    },
     {
       description: "每月检查一次的 mise 工具",
       matchDepNames: [
@@ -130,6 +122,7 @@
     {
       description: "k3s minor 升级提示",
       matchDepNames: ["k3s-io/k3s"],
+      versioning: "loose",
       prBodyNotes: [
         "合并前请确认当前 `flake.lock` 的 `nixpkgs` 已提供对应 `pkgs.k3s_<minor>`（若尚未收录需等下轮 `Nix Core Inputs` 更新）。",
         "跨 minor 升级请按 `hosts/k8s/README.md` 先 `just k8s::deploy sakamoto-k8s`，健康后再部署 worker。",
