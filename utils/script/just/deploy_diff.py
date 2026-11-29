@@ -17,11 +17,12 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 EVAL_JOBS = 3
-PROBE_TIMEOUT = 15
+PROBE_TIMEOUT = 45
 SHOW = 12
 
 ATTRS = {
@@ -83,8 +84,8 @@ def list_hosts(only):
     return picked
 
 
-def probe(host):
-    first, _, graph = remote(host, PROBE).partition("\n")
+def probe(host, control_dir=None):
+    first, _, graph = remote(host, PROBE, control_dir=control_dir).partition("\n")
     refs = {}
     for line in graph.splitlines():
         if m := EDGE.match(line):
@@ -113,9 +114,18 @@ def chosen_outputs(shown_json):
     return packages
 
 
-def remote(host, script, timeout=PROBE_TIMEOUT):
-    cmd = ["sh", "-c", script] if host is None else [
-        "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host, script]
+def remote(host, script, timeout=PROBE_TIMEOUT, control_dir=None):
+    if host is None:
+        cmd = ["sh", "-c", script]
+    else:
+        cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "Compression=yes"]
+        if control_dir:
+            cmd += [
+                "-o", "ControlMaster=auto",
+                "-o", "ControlPersist=60",
+                "-o", f"ControlPath={control_dir}/%C",
+            ]
+        cmd += [host, script]
     try:
         r = run(cmd, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -125,21 +135,31 @@ def remote(host, script, timeout=PROBE_TIMEOUT):
     return r.stdout
 
 
-def old_packages(host, old_refs):
+def close_controls(control_dir, hosts):
+    for host in hosts:
+        try:
+            run(["ssh", "-o", f"ControlPath={control_dir}/%C", "-O", "exit", host], timeout=2)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def old_packages(host, old_refs, control_dir=None):
     """旧系统各包环境的包清单 {环境名: 路径集合，同名合并}，以及旧 drv 已被清理的环境名。
     读旧 buildEnv drv 的 chosenOutputs：被同名文件盖住的包、空包不会出现在引用里，只看引用会误报新增。
     NixOS 远端构建，drv 在远端；darwin 在本机构建，drv 在本机。都没有时退回读引用，只用来判断升级"""
     envs = [p for p in old_refs if name_of(p) in PACKAGE_ENVS]
     if not envs:
         return {}, []
-    derivers = remote(host, "nix-store -q --deriver " + " ".join(envs)).split()
+    derivers = remote(host, "nix-store -q --deriver " + " ".join(envs), control_dir=control_dir).split()
     packages, missing = {}, []
     for env, deriver in zip(envs, derivers):
         name = name_of(env)
         for where in (host, None):
             try:
                 packages.setdefault(name, set()).update(
-                    chosen_outputs(remote(where, "nix derivation show " + deriver))
+                    chosen_outputs(
+                        remote(where, "nix derivation show " + deriver, control_dir=control_dir if where else None)
+                    )
                 )
                 break
             except RuntimeError:
@@ -229,7 +249,7 @@ def fold(items):
     return "、".join(items[:SHOW]) + f" 等 {len(items)} 项"
 
 
-def check(host, kind, probe_future):
+def check(host, kind, probe_future, control_dir=None):
     marks = [time.monotonic()]
     top, new_paths, new_packages = evaluate(host, kind)
     marks.append(time.monotonic())
@@ -237,7 +257,7 @@ def check(host, kind, probe_future):
     marks.append(time.monotonic())
     if top == current:
         return "最新", [], phases(marks)
-    old_pkgs, missing = old_packages(host, old_refs)
+    old_pkgs, missing = old_packages(host, old_refs, control_dir=control_dir)
     marks.append(time.monotonic())
     upgraded, rebuilt, added, removed = set(), set(), set(), set()
     for env in old_pkgs.keys() | new_packages.keys():
@@ -268,24 +288,31 @@ def diff(hosts):
     total, done, counts, outdated = len(hosts), 0, {}, []
     print(f"检查 {total} 台：{' '.join(sorted(hosts))}", flush=True)
 
-    with ThreadPoolExecutor(max_workers=total) as probe_pool, ThreadPoolExecutor(max_workers=EVAL_JOBS) as eval_pool:
-        probes = {h: probe_pool.submit(probe, h) for h in hosts}
-        futures = {eval_pool.submit(check, h, k, probes[h]): h for h, k in hosts.items()}
-        for future in as_completed(futures):
-            host = futures[future]
-            done += 1
-            try:
-                state, details, took = future.result()
-                head = f"[{done}/{total}] {host}  {state}  {took}"
-                if state == "需部署":
-                    outdated.append(host)
-            except RuntimeError as error:
-                state, details = ("不可达" if probes[host].done() and probes[host].exception() else "求值失败"), [str(error)[:200]]
-                head = f"[{done}/{total}] {host}  {state}"
-            counts[state] = counts.get(state, 0) + 1
-            print(head, flush=True)
-            for line in details:
-                print(f"    {line}", flush=True)
+    with (
+        tempfile.TemporaryDirectory(prefix="dd-", dir="/tmp") as control_dir,
+        ThreadPoolExecutor(max_workers=total) as probe_pool,
+        ThreadPoolExecutor(max_workers=EVAL_JOBS) as eval_pool,
+    ):
+        try:
+            probes = {h: probe_pool.submit(probe, h, control_dir) for h in hosts}
+            futures = {eval_pool.submit(check, h, k, probes[h], control_dir): h for h, k in hosts.items()}
+            for future in as_completed(futures):
+                host = futures[future]
+                done += 1
+                try:
+                    state, details, took = future.result()
+                    head = f"[{done}/{total}] {host}  {state}  {took}"
+                    if state == "需部署":
+                        outdated.append(host)
+                except RuntimeError as error:
+                    state, details = ("不可达" if probes[host].done() and probes[host].exception() else "求值失败"), [str(error)[:200]]
+                    head = f"[{done}/{total}] {host}  {state}"
+                counts[state] = counts.get(state, 0) + 1
+                print(head, flush=True)
+                for line in details:
+                    print(f"    {line}", flush=True)
+        finally:
+            close_controls(control_dir, hosts)
 
     summary = "，".join(f"{k} {v}" for k, v in counts.items())
     print(f"共 {total} 台：{summary}；耗时 {time.monotonic() - start:.0f} 秒")
