@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import base64
 import json
 import os
@@ -5,7 +7,6 @@ import random
 import signal
 import sys
 import time
-import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -155,7 +156,7 @@ def notify_wecom(webhook_url: str, title: str, lines: list[str]) -> None:
             raw = response.read().decode("utf-8", errors="replace")
             if response.status >= 300:
                 log("WARN", f"企业微信推送返回状态 {response.status}: {raw}")
-    except (urllib.error.URLError, TimeoutError) as exc:
+    except OSError as exc:
         log("WARN", f"企业微信推送失败：{exc}")
 
 
