@@ -23,12 +23,13 @@
         trusted-users = [ myvars.username ];
 
         substituters = [
-
           "https://nix-community.cachix.org"
+          "https://catppuccin.cachix.org"
         ];
 
         trusted-public-keys = [
           "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+          "catppuccin.cachix.org-1:noG/4HkbhJb+lUAdKrph6LaozJvAeEEZj4N732IysmU="
         ];
         builders-use-substitutes = true;
       };
@@ -48,8 +49,8 @@
       # 覆盖语义写全完整列表（主文件不设基础 substituters，覆盖不破坏默认）；
       # trusted-public-keys 主文件用 extra- 追加，这里也用 extra- 追加即可。
       environment.etc."nix/nix.custom.conf".text = ''
-        substituters = https://cache.nixos.org https://nix-community.cachix.org https://install.determinate.systems
-        extra-trusted-public-keys = nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=
+        substituters = https://cache.nixos.org https://nix-community.cachix.org https://catppuccin.cachix.org https://install.determinate.systems
+        extra-trusted-public-keys = nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs= catppuccin.cachix.org-1:noG/4HkbhJb+lUAdKrph6LaozJvAeEEZj4N732IysmU=
         fallback = true
         connect-timeout = 2
         filetransfer-retry-attempts = 1
