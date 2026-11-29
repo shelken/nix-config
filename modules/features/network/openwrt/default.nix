@@ -24,13 +24,21 @@ in
     };
 
   flake.modules.nixos.openwrt-builder =
-    { pkgs, ... }:
+    { config, pkgs, ... }:
     let
       runner = pkgs.writeShellScript "openwrt-imagebuild-runner" (
         builtins.readFile ./imagebuild-remote.sh
       );
 
-      openwrtImagebuild = pkgs.buildFHSEnv {
+      buildFHSEnv = pkgs.buildFHSEnv.override {
+        callPackage = pkgs.newScope {
+          pkgs = pkgs // {
+            glibcLocales = config.i18n.glibcLocales;
+          };
+        };
+      };
+
+      openwrtImagebuild = buildFHSEnv {
         name = "openwrt-imagebuild";
         targetPkgs =
           p: with p; [
