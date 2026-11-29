@@ -13,6 +13,8 @@
       cfg = config.shelken.k3s;
       isServer = cfg.role == "server";
       yaml = pkgs.formats.yaml { };
+      # renovate: datasource=github-releases depName=k3s-io/k3s extractVersion=^v(?<version>\d+\.\d+\.\d+)\+k3s\d+$
+      k3sMinor = "1.37";
 
       kubeletArgs = [
         # 节点根分区只放系统与镜像，Longhorn 不在根分区上；阈值太低时 nix store 稍涨就会触发 GC 失败告警
@@ -116,7 +118,7 @@
           services.k3s = {
             enable = true;
             # 写死 minor：升级 minor 必须有意为之，先 server 后 agent
-            package = pkgs.k3s_1_37;
+            package = pkgs."k3s_${lib.replaceStrings [ "." ] [ "_" ] k3sMinor}";
             inherit (cfg) role;
             configPath = yaml.generate "k3s-config.yaml" (
               commonConfig // lib.optionalAttrs isServer serverConfig
