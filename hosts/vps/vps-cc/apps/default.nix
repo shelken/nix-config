@@ -21,6 +21,7 @@
     ./derp.nix
     ./hysteria2
     ./anytls
+    ./oci-arm-claim
   ];
 
   config = {
