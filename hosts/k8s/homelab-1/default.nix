@@ -1,9 +1,20 @@
 {
   inputs,
+  pkgs,
   self,
   modulesPath,
   ...
 }:
+let
+  kblDmcFirmware = pkgs.runCommandLocal "i915-kbl-dmc-firmware" { } ''
+    install -Dm444 ${
+      pkgs.fetchurl {
+        url = "https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/i915/kbl_dmc_ver1_04.bin";
+        hash = "sha256-LN5Bw+WtGBQjvMPpj/nEn3Q8iPGGRq9NCzw6lmS4MaE=";
+      }
+    } "$out/lib/firmware/i915/kbl_dmc_ver1_04.bin"
+  '';
+in
 {
   imports = [
     ../common.nix
@@ -41,7 +52,7 @@
   services.qemuGuest.enable = true;
 
   hardware.graphics.enable = true;
-  hardware.enableRedistributableFirmware = true;
+  hardware.firmware = [ kblDmcFirmware ];
 
   shelken.k3s = {
     role = "agent";
