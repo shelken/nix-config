@@ -17,6 +17,7 @@
         package = config.boot.kernelPackages.nvidiaPackages.grid_17_6;
         open = false;
         nvidiaSettings = false;
+        videoAcceleration = false;
       };
       # NixOS 只有声明了 nvidia 视频驱动才会构建并加载内核模块
       services.xserver.videoDrivers = [ "nvidia" ];
