@@ -48,6 +48,7 @@
           "local-storage"
           "servicelb"
           "traefik"
+          "gateway-api-crd"
           "coredns"
           "metrics-server"
         ];
