@@ -14,7 +14,9 @@
       # 整卡直通不可用、vGPU 无法再升级。6.12 LTS 维护到 2028-12，之后这套硬件的 vGPU 路线到头
       boot.kernelPackages = pkgs.linuxPackages_6_12;
       hardware.nvidia = {
-        package = config.boot.kernelPackages.nvidiaPackages.grid_17_6;
+        package = config.boot.kernelPackages.nvidiaPackages.grid_17_6.override {
+          disable32Bit = true;
+        };
         open = false;
         nvidiaSettings = false;
         videoAcceleration = false;
