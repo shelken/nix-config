@@ -130,7 +130,7 @@
       flake = false;
     };
     cursor-plugins = {
-      url = "git+https://github.com/cursor/plugins?ref=main&rev=b7b93c36be9bcc36a74db438e0fd385d660bc559&shallow=1";
+      url = "git+https://github.com/cursor/plugins?ref=main&rev=4d5593ed7f5d978ab643800443aad3d8c131d289&shallow=1";
       flake = false;
     };
     diagram-design = {
@@ -154,7 +154,7 @@
       flake = false;
     };
     mattpocock-skills = {
-      url = "git+https://github.com/mattpocock/skills?ref=main&rev=bbadaa631c37af594e5a05c9cefacd9956136b18&shallow=1";
+      url = "git+https://github.com/mattpocock/skills?ref=main&rev=255351f0a1d3a3a1b6fcf87200c1110f5e8c5777&shallow=1";
       flake = false;
     };
     rime-main = {

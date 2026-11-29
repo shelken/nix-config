@@ -61,17 +61,17 @@
     "cursor-plugins": {
       "flake": false,
       "locked": {
-        "lastModified": 1795683893,
-        "narHash": "sha256-hWAEifOG9l+73lmokGB8ZPB45i9t7WR0jGMJSv6bkB4=",
+        "lastModified": 1795929512,
+        "narHash": "sha256-03rGST7sqTAAvywOdz3iwKgiSgy740uvYJoHuJeWzak=",
         "ref": "main",
-        "rev": "b7b93c36be9bcc36a74db438e0fd385d660bc559",
+        "rev": "4d5593ed7f5d978ab643800443aad3d8c131d289",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cursor/plugins"
       },
       "original": {
         "ref": "main",
-        "rev": "b7b93c36be9bcc36a74db438e0fd385d660bc559",
+        "rev": "4d5593ed7f5d978ab643800443aad3d8c131d289",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cursor/plugins"
@@ -290,17 +290,17 @@
     "mattpocock-skills": {
       "flake": false,
       "locked": {
-        "lastModified": 1795799261,
-        "narHash": "sha256-Y+tDX8bKHQ5hGp0R+DSmF2qs8r2tdBg/f4SA9kSeAm4=",
+        "lastModified": 1795962716,
+        "narHash": "sha256-zSTPPKKHqIUP6wuTnUIVAudiBkyABNVHiwRk3flawY8=",
         "ref": "main",
-        "rev": "bbadaa631c37af594e5a05c9cefacd9956136b18",
+        "rev": "255351f0a1d3a3a1b6fcf87200c1110f5e8c5777",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/mattpocock/skills"
       },
       "original": {
         "ref": "main",
-        "rev": "bbadaa631c37af594e5a05c9cefacd9956136b18",
+        "rev": "255351f0a1d3a3a1b6fcf87200c1110f5e8c5777",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/mattpocock/skills"
