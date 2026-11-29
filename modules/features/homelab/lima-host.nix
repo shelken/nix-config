@@ -33,21 +33,24 @@
         };
       };
 
-      config.launchd.daemons.socket-vmnet.serviceConfig = {
-        Label = "io.github.lima-vm.${name}";
-        ProgramArguments = [
-          "${pkgs.socket-vmnet}/bin/socket_vmnet"
-          "--vmnet-mode=bridged"
-          "--vmnet-interface=${interface}"
-          socket
-        ];
-        UserName = "root";
-        RunAtLoad = true;
-        KeepAlive = true;
-        # 日志放平，launchd 不会替 /var/log 下的子目录建目录
-        StandardOutPath = "/var/log/${name}.stdout";
-        StandardErrorPath = "/var/log/${name}.stderr";
-        ProcessType = "Interactive";
+      config = {
+        environment.systemPackages = [ pkgs.socket-vmnet ];
+
+        launchd.daemons.socket-vmnet.serviceConfig = {
+          Label = "io.github.lima-vm.${name}";
+          ProgramArguments = [
+            "/bin/sh"
+            "-c"
+            "/bin/wait4path /nix/var/nix/profiles/system/sw/bin/socket_vmnet && exec /nix/var/nix/profiles/system/sw/bin/socket_vmnet --vmnet-mode=bridged --vmnet-interface=${lib.escapeShellArg interface} ${lib.escapeShellArg socket}"
+          ];
+          UserName = "root";
+          RunAtLoad = true;
+          KeepAlive = true;
+          # 日志放平，launchd 不会替 /var/log 下的子目录建目录
+          StandardOutPath = "/var/log/${name}.stdout";
+          StandardErrorPath = "/var/log/${name}.stderr";
+          ProcessType = "Interactive";
+        };
       };
     };
 
