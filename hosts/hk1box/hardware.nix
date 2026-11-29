@@ -12,19 +12,26 @@ let
 
   dtbName = "amlogic/meson-sm1-hk1box-vontar-x3.dtb";
 
-  dtbs = pkgs.runCommandCC "hk1box-dtbs-${kernel.version}" { nativeBuildInputs = [ pkgs.dtc ]; } ''
-    tar -xf ${kernel.src} --strip-components=1 --wildcards \
-      '*/arch/arm64/boot/dts/amlogic/*' \
-      '*/include/dt-bindings/*' \
-      '*/include/uapi/linux/input-event-codes.h' \
-      '*/scripts/dtc/include-prefixes/*'
-    cp ${./dts/meson-sm1-hk1box-vontar-x3.dts} arch/arm64/boot/dts/amlogic/meson-sm1-hk1box-vontar-x3.dts
-    mkdir -p $out/amlogic
-    $CC -E -nostdinc -undef -D__DTS__ -x assembler-with-cpp \
-      -I scripts/dtc/include-prefixes \
-      arch/arm64/boot/dts/amlogic/meson-sm1-hk1box-vontar-x3.dts \
-      | dtc -I dts -O dtb -@ -o $out/${dtbName}
-  '';
+  dtbs =
+    pkgs.runCommand "hk1box-dtbs-${kernel.version}"
+      {
+        nativeBuildInputs = [
+          pkgs.dtc
+          pkgs.mcpp
+        ];
+      }
+      ''
+        tar -xf ${kernel.src} --strip-components=1 --wildcards \
+          '*/arch/arm64/boot/dts/amlogic/*' \
+          '*/include/dt-bindings/*' \
+          '*/include/uapi/linux/input-event-codes.h' \
+          '*/scripts/dtc/include-prefixes/*'
+        cp ${./dts/meson-sm1-hk1box-vontar-x3.dts} arch/arm64/boot/dts/amlogic/meson-sm1-hk1box-vontar-x3.dts
+        mkdir -p $out/amlogic
+        mcpp -a -N -I- -I scripts/dtc/include-prefixes -D__DTS__ \
+          arch/arm64/boot/dts/amlogic/meson-sm1-hk1box-vontar-x3.dts \
+          | dtc -I dts -O dtb -@ -o $out/${dtbName}
+      '';
 in
 {
   hardware.deviceTree = {
