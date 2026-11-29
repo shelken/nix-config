@@ -12,7 +12,7 @@
 
 ## 约束
 
-- 未经用户允许，不使用 `just sw`（nix-darwin 范围变更）与 `just hm`（home-manager 范围变更）
+- 未经用户允许，不使用 `just sw/bd`（nix-darwin 范围变更）与 `just hm/hmb/hm-build`（home-manager 范围变更）
 - 安装包的方式必须与用户确认
 - 执行任何 nix 操作（eval/build）前，确保新增或删除的文件已被 git 跟踪
 - 新增或调整软件配置前，先读 `docs/agents/software-config.md`
