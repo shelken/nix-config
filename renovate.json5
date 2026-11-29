@@ -38,9 +38,8 @@
       description: "Nix 模块中通过 # renovate 注解跟踪的工具与 minor 版本（mise、k3s 等）",
       managerFilePatterns: ["/^modules/.+\\.nix$/"],
       matchStrings: [
-        '# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?[ \\t]*\\n[^\\n=]+=[ \\t]*"(?<currentValue>[^"\\n]+)"',
+        '# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)[ \\t]*\\n[^\\n=]+=[ \\t]*"(?<currentValue>[^"\\n]+)"',
       ],
-      extractVersionTemplate: "{{#if extractVersion}}{{{extractVersion}}}{{else}}^v?(?<version>.+)${{/if}}",
     },
     {
       customType: "regex",
@@ -63,8 +62,27 @@
   ],
 
   packageRules: [
+    // Nix 模块 # renovate 注解的 tag 版本提取规则按顺序叠加，具体包覆盖默认剥离前导 v
     {
-      description: "mise 的 major.minor 声明保持两段，patch 由 mise 解析；yt-dlp 使用日期版本",
+      description: "Nix 模块 # renovate 注解默认剥离前导 v",
+      matchManagers: ["custom.regex"],
+      matchFileNames: ["modules/**/*.nix"],
+      extractVersion: "^v?(?<version>.+)$",
+    },
+    {
+      matchManagers: ["custom.regex"],
+      matchFileNames: ["modules/**/*.nix"],
+      matchDepNames: ["openai/codex"],
+      extractVersion: "^rust-v(?<version>.+)$",
+    },
+    {
+      matchManagers: ["custom.regex"],
+      matchFileNames: ["modules/**/*.nix"],
+      matchDepNames: ["oven-sh/bun"],
+      extractVersion: "^bun-v(?<version>.+)$",
+    },
+    {
+      description: "mise 与 k3s 的 major.minor 声明保持两段；yt-dlp 使用日期版本",
       matchManagers: ["custom.regex"],
       matchFileNames: ["modules/**/*.nix"],
       matchDepNames: ["!yt-dlp/yt-dlp"],
@@ -185,6 +203,7 @@
       matchManagers: ["custom.regex"],
       matchFileNames: ["modules/features/homelab/k3s-node/default.nix"],
       matchDepNames: ["k3s-io/k3s"],
+      extractVersion: "^v(?<version>\\d+\\.\\d+\\.\\d+)\\+k3s\\d+$",
       automerge: false,
       prBodyNotes: [
         "合并前请确认当前 `flake.lock` 的 `nixpkgs` 已提供对应 `pkgs.k3s_<minor>`（若尚未收录需等下轮 `Nix Core Inputs` 更新）。",

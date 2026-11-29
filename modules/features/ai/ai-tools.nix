@@ -5,7 +5,7 @@
 }:
 {
   flake.modules.homeManager.ai.shelken.dev.tools = {
-    # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>.+)$
+    # renovate: datasource=github-releases depName=oven-sh/bun
     bun.mise = "1.4.5";
     omp = {
       sandboxCommand = "omp";

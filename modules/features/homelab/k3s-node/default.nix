@@ -13,7 +13,7 @@
       cfg = config.shelken.k3s;
       isServer = cfg.role == "server";
       yaml = pkgs.formats.yaml { };
-      # renovate: datasource=github-releases depName=k3s-io/k3s extractVersion=^v(?<version>\d+\.\d+\.\d+)\+k3s\d+$
+      # renovate: datasource=github-releases depName=k3s-io/k3s
       k3sMinor = "1.37";
 
       kubeletArgs = [
