@@ -188,13 +188,13 @@
                 message = "k3s-node: agent 节点必须导入 sops 模块（用于解密 k3s-token）";
               }
             ];
-
-            services.k3s = {
-              serverAddr = "https://${myvars.networking.hostAddress."sakamoto-k8s".address}:6443";
-              tokenFile = lib.mkIf (options ? sops) config.sops.secrets.k3s-token.path;
-            };
           }
           // lib.optionalAttrs (options ? sops) {
+            services.k3s = {
+              serverAddr = "https://${myvars.networking.hostAddress."sakamoto-k8s".address}:6443";
+              tokenFile = config.sops.secrets.k3s-token.path;
+            };
+
             sops.secrets.k3s-token = {
               sopsFile = inputs.secrets + "/sops/secrets/k8s.yaml";
             };
