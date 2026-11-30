@@ -1,0 +1,57 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  description: "pi 与 omp 插件追踪、调度与自动合并策略",
+  customManagers: [
+    {
+      customType: "regex",
+      description: "pi settings.json 中的 npm: 插件",
+      managerFilePatterns: ["/(^|/)modules/features/ai/pi/settings\\.json$/"],
+      matchStrings: ['"npm:(?<depName>@?[^@"\\\\\\s]+)@(?<currentValue>[^"\\\\\\s]+)"'],
+      datasourceTemplate: "npm",
+    },
+    {
+      customType: "regex",
+      description: "pi settings.json 中的 git:github.com 固定 commit 插件",
+      managerFilePatterns: ["/(^|/)modules/features/ai/pi/settings\\.json$/"],
+      matchStrings: [
+        '"git:github\\.com/(?<depName>[^@"\\\\\\s]+/[^@"\\\\\\s]+)@(?<currentDigest>[a-f0-9]{40})"',
+      ],
+      packageNameTemplate: "https://github.com/{{{depName}}}.git",
+      currentValueTemplate: "HEAD",
+      datasourceTemplate: "git-refs",
+    },
+  ],
+  packageRules: [
+    {
+      description: "第三方 pi / omp 插件：保持独立 PR，每周一检查",
+      matchFileNames: [
+        "modules/features/ai/pi/settings.json",
+        "modules/features/ai/omp/plugins/package.json",
+      ],
+      schedule: ["* 0-3 * * 1"],
+    },
+    {
+      description: "自维护 pi / omp 插件：每天检查，合为一个 PR 自动合并",
+      matchFileNames: [
+        "modules/features/ai/pi/settings.json",
+        "modules/features/ai/omp/plugins/package.json",
+      ],
+      matchPackageNames: ["@shelken/**"],
+      schedule: ["* 0-3 * * *"],
+      groupName: "shelken pi / omp plugins",
+      automerge: true,
+      ignoreTests: true,
+    },
+    {
+      description: "pi-posthorse patch 自动合并",
+      matchFileNames: [
+        "modules/features/ai/pi/settings.json",
+        "modules/features/ai/omp/plugins/package.json",
+      ],
+      matchPackageNames: ["pi-posthorse"],
+      matchUpdateTypes: ["patch"],
+      automerge: true,
+      ignoreTests: true,
+    },
+  ],
+}

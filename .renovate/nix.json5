@@ -1,0 +1,54 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  description: "Nix flake 依赖、静态资源与显式版本 tag 追踪",
+  nix: {
+    enabled: true,
+  },
+  // EXTERNAL: 不写 rev 的 flake input（nixpkgs、nix-darwin、home-manager 等）只能靠 lockFileMaintenance 更新
+  lockFileMaintenance: {
+    enabled: true,
+    schedule: ["* 0-3 * * 1"],
+  },
+  customManagers: [
+    {
+      customType: "regex",
+      description: "flake.nix 中显式钉 release tag 的 github input",
+      managerFilePatterns: ["/(^|/)flake\\.nix$/"],
+      matchStrings: [
+        '"github:(?<depName>[^/"\\s]+/[^/"\\s]+)/(?<currentValue>v?\\d+\\.\\d+(?:\\.\\d+)?(?:-[^"?\\s]+)?)[?"\\s]',
+      ],
+      datasourceTemplate: "github-releases",
+    },
+  ],
+  packageRules: [
+    {
+      matchManagers: ["nix"],
+      matchDepNames: ["secrets"],
+      enabled: false,
+    },
+    {
+      description: "skill 静态资源（除 rime-main / kitty-icon 外的固定 rev 输入）：每周合为一个 PR 手动合并",
+      matchManagers: ["nix"],
+      matchUpdateTypes: ["digest"],
+      matchDepNames: ["!rime-main", "!kitty-icon"],
+      groupName: "skill static assets",
+      schedule: ["* 0-3 * * 1"],
+    },
+    {
+      description: "非 skill 静态资源：digest 更新直接自动合并",
+      matchManagers: ["nix"],
+      matchDepNames: ["rime-main", "kitty-icon"],
+      commitMessageTopic: "{{depName}}",
+      automerge: true,
+      ignoreTests: true,
+    },
+    {
+      description: "flake.nix 显式版本 tag 升级提示",
+      matchManagers: ["custom.regex"],
+      matchFileNames: ["flake.nix"],
+      prBodyNotes: [
+        "此 PR 仅更新 `flake.nix` 中的版本 tag（Hosted Renovate 不会自动运行 `nix flake update`），合并前请切到此分支执行 `nix flake update` 同步 `flake.lock`。",
+      ],
+    },
+  ],
+}

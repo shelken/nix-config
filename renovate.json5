@@ -1,6 +1,14 @@
 {
   $schema: "https://docs.renovatebot.com/renovate-schema.json",
-  extends: ["config:recommended", "local>shelken/nix-config//.renovate/docker-sources.json5"],
+  extends: [
+    "config:recommended",
+    "local>shelken/nix-config//.renovate/nix.json5",
+    "local>shelken/nix-config//.renovate/containers.json5",
+    "local>shelken/nix-config//.renovate/docker-sources.json5",
+    "local>shelken/nix-config//.renovate/ai-plugins.json5",
+    "local>shelken/nix-config//.renovate/nix-annotations.json5",
+    "local>shelken/nix-config//.renovate/github-actions.json5",
+  ],
   timezone: "Asia/Shanghai",
   schedule: ["* 0-3 * * *"],
   labels: ["dependencies", "renovate"],
@@ -10,130 +18,4 @@
   prConcurrentLimit: 20,
   prHourlyLimit: 0,
   platformAutomerge: true,
-
-  nix: {
-    enabled: true,
-  },
-
-  // 不写 rev 的 flake 依赖（nixpkgs、nix-darwin、home-manager 等）只能靠 lockFileMaintenance 更新
-  lockFileMaintenance: {
-    enabled: true,
-    schedule: ["* 0-3 * * 1"],
-  },
-
-  customManagers: [
-    {
-      customType: "regex",
-      description: "pi settings.json 中的 npm: 插件",
-      managerFilePatterns: ["/(^|/)modules/features/ai/pi/settings\\.json$/"],
-      matchStrings: ['"npm:(?<depName>@?[^@"\\s]+)@(?<currentValue>[^"\\s]+)"'],
-      datasourceTemplate: "npm",
-    },
-    {
-      customType: "regex",
-      description: "通用 # renovate 注解（写两段保两段，写三段保三段）",
-      managerFilePatterns: ["/\\.nix$/"],
-      matchStrings: [
-        '# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)[ \\t]*\\n[^\\n=]+=[ \\t]*"(?<currentValue>\\d+\\.\\d+(?<patch>\\.\\d+)?)"',
-      ],
-      extractVersionTemplate: "{{#if patch}}^(?:[a-z]+-)?v?(?<version>\\d+\\.\\d+\\.\\d+)(?:\\+.*)?${{else}}^(?:[a-z]+-)?v?(?<version>\\d+\\.\\d+)(?:\\.\\d+)?(?:\\+.*)?${{/if}}",
-      versioningTemplate: "loose",
-    },
-    {
-      customType: "regex",
-      description: "服务声明里的容器镜像",
-      managerFilePatterns: ["/(^|/)hosts/.+/apps/.+\\.nix$/"],
-      matchStrings: [
-        'image = "(?<depName>[^"@]+):(?<currentValue>[^"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?"',
-      ],
-      datasourceTemplate: "docker",
-    },
-  ],
-
-  packageRules: [
-    {
-      description: "每月检查一次的 mise 工具",
-      matchDepNames: [
-        "google-antigravity/antigravity-cli",
-        "openai/codex",
-        "@anthropic-ai/claude-code",
-        "yt-dlp/yt-dlp",
-        "Infisical/cli",
-      ],
-      schedule: ["* 0-3 1 * *"],
-    },
-    {
-      matchManagers: ["github-actions"],
-      pinDigests: true,
-      automerge: true,
-      groupName: "GitHub Actions Dependencies",
-    },
-    {
-      // nix manager 的 depName 是 flake input 名，不是仓库路径
-      matchManagers: ["nix"],
-      matchDepNames: ["nixpkgs", "nixpkgs-darwin", "nix-darwin", "home-manager"],
-      groupName: "Nix Core Inputs",
-    },
-    {
-      matchManagers: ["nix"],
-      matchDepNames: ["secrets"],
-      enabled: false,
-    },
-    {
-      description: "skill 静态资源（除 rime-main / kitty-icon 外的固定 rev 输入）：每周合为一个 PR 手动合并",
-      matchManagers: ["nix"],
-      matchUpdateTypes: ["digest"],
-      matchDepNames: ["!rime-main", "!kitty-icon"],
-      groupName: "skill static assets",
-      schedule: ["* 0-3 * * 1"],
-    },
-    {
-      description: "非 skill 静态资源：digest 更新直接自动合并",
-      matchManagers: ["nix"],
-      matchDepNames: ["rime-main", "kitty-icon"],
-      commitMessageTopic: "{{depName}}",
-      automerge: true,
-      ignoreTests: true,
-    },
-    {
-      description: "自维护 pi / omp 插件：合为一个 PR 自动合并",
-      matchPackageNames: ["@shelken/**"],
-      groupName: "shelken pi / omp plugins",
-      automerge: true,
-      ignoreTests: true,
-    },
-    {
-      description: "pi-posthorse patch 自动合并",
-      matchPackageNames: ["pi-posthorse"],
-      matchUpdateTypes: ["patch"],
-      automerge: true,
-      ignoreTests: true,
-    },
-    {
-      description: "vps-cc 与 sakamoto 容器镜像合为一个 PR",
-      matchFileNames: ["hosts/**/apps/**"],
-      groupName: "homelab container images",
-    },
-    {
-      matchDatasources: ["docker"],
-      matchPackageNames: ["ghcr.io/shelken/mosdns"],
-      enabled: false,
-    },
-    {
-      description: "k3s minor 升级提示",
-      matchDepNames: ["k3s-io/k3s"],
-      versioning: "loose",
-      prBodyNotes: [
-        "合并前请确认当前 `flake.lock` 的 `nixpkgs` 已提供对应 `pkgs.k3s_<minor>`（若尚未收录需等下轮 `Nix Core Inputs` 更新）。",
-        "跨 minor 升级请按 `hosts/k8s/README.md` 先 `just k8s::deploy sakamoto-k8s`，健康后再部署 worker。",
-      ],
-    },
-    {
-      description: "路由器固件升级提示",
-      matchDepNames: ["immortalwrt/immortalwrt"],
-      prBodyNotes: [
-        "合并前请切到此 PR 分支运行 `just router::firmware-update` 更新 `firmware.lock.json` 并审查 diff；合并后再手动运行 `just router::acceptance` 与 `just router::upgrade` 刷机。",
-      ],
-    },
-  ],
 }

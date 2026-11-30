@@ -1,0 +1,50 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  description: "通用 # renovate 注解：mise 工具分组与基础设施版本追踪",
+  customManagers: [
+    {
+      customType: "regex",
+      description: "通用 # renovate 注解（写两段保两段，写三段保三段）",
+      managerFilePatterns: ["/\\.nix$/"],
+      matchStrings: [
+        '# renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)[ \\t]*\\n[^\\n=]+=[ \\t]*"(?<currentValue>\\d+\\.\\d+(?<patch>\\.\\d+)?)"',
+      ],
+      extractVersionTemplate: "{{#if patch}}^(?:[a-z]+-)?v?(?<version>\\d+\\.\\d+\\.\\d+)(?:\\+.*)?${{else}}^(?:[a-z]+-)?v?(?<version>\\d+\\.\\d+)(?:\\.\\d+)?(?:\\+.*)?${{/if}}",
+      versioningTemplate: "loose",
+    },
+  ],
+  packageRules: [
+    {
+      description: "mise 工具默认每周一合为一个 PR",
+      matchManagers: ["custom.regex"],
+      matchFileNames: ["modules/features/**/*.nix"],
+      matchPackageNames: ["!k3s-io/k3s"],
+      groupName: "mise tools",
+      schedule: ["* 0-3 * * 1"],
+    },
+    {
+      description: "独立开 PR 的 mise 工具白名单（仍在每周一检查）",
+      matchManagers: ["custom.regex"],
+      matchFileNames: ["modules/features/**/*.nix"],
+      matchPackageNames: ["rust-lang/rust", "oven-sh/bun"],
+      groupName: null,
+    },
+    {
+      description: "k3s minor 升级提示",
+      matchPackageNames: ["k3s-io/k3s"],
+      // EXTERNAL: 覆盖 config:recommended 内置的 k3s 正则 versioning
+      versioning: "loose",
+      prBodyNotes: [
+        "合并前请确认当前 `flake.lock` 的 `nixpkgs` 已提供对应 `pkgs.k3s_<minor>`（若尚未收录需等下轮 `Lock file maintenance` 更新）。",
+        "跨 minor 升级请按 `hosts/k8s/README.md` 先 `just k8s::deploy sakamoto-k8s`，健康后再部署 worker。",
+      ],
+    },
+    {
+      description: "路由器固件升级提示",
+      matchPackageNames: ["immortalwrt/immortalwrt"],
+      prBodyNotes: [
+        "合并前请切到此 PR 分支运行 `just router::firmware-update` 更新 `firmware.lock.json` 并审查 diff；合并后再手动运行 `just router::acceptance` 与 `just router::upgrade` 刷机。",
+      ],
+    },
+  ],
+}

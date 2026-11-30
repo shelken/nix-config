@@ -1,4 +1,5 @@
 {
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
   description: "容器镜像 sourceUrl 补充：镜像无 OCI source 标签时 Renovate 拿不到上游，这里手动补",
   packageRules: [
     {

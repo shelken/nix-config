@@ -1,0 +1,29 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  description: "容器镜像追踪、digest 锁定与分组策略",
+  customManagers: [
+    {
+      customType: "regex",
+      description: "服务声明里的容器镜像",
+      managerFilePatterns: ["/(^|/)hosts/.+/apps/.+\\.nix$/"],
+      matchStrings: [
+        'image = "(?<depName>[^"@]+):(?<currentValue>[^"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?"',
+      ],
+      datasourceTemplate: "docker",
+    },
+  ],
+  packageRules: [
+    {
+      description: "所有主机容器镜像统一锁 digest 并合为一个 PR",
+      matchFileNames: ["hosts/**/apps/**"],
+      matchDatasources: ["docker"],
+      pinDigests: true,
+      groupName: "container images",
+    },
+    {
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/shelken/mosdns"],
+      enabled: false,
+    },
+  ],
+}
