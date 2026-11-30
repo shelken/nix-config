@@ -21,6 +21,7 @@
 
   shelken.k3s = {
     role = "server";
+    dataMounts = [ "/mnt/lima-longhorn" ];
     # Longhorn 只在带此标签的节点建默认盘（createDefaultDiskLabeledNodes）
     nodeLabels = [ "node.longhorn.io/create-default-disk=true" ];
   };
@@ -39,6 +40,4 @@
       "x-systemd.device-timeout=30s"
     ];
   };
-  # 数据盘没挂上就不启动 k3s，避免 Longhorn 把副本写到根盘
-  systemd.services.k3s.unitConfig.RequiresMountsFor = [ "/mnt/lima-longhorn" ];
 }

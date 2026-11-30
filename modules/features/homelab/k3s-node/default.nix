@@ -111,6 +111,11 @@
           default = myvars.networking.hostAddress.${config.networking.hostName}.address;
           description = "节点通告的地址，默认取 vars/networking.nix 里同名主机的地址";
         };
+        dataMounts = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = "k3s 启动前必须已挂载的路径，用于数据盘缺席时不启动 k3s";
+        };
       };
 
       config = lib.mkMerge [
@@ -141,6 +146,9 @@
           systemd.services.k3s = {
             after = [ "iscsid.service" ];
             wants = [ "iscsid.service" ];
+            unitConfig = lib.optionalAttrs (cfg.dataMounts != [ ]) {
+              RequiresMountsFor = cfg.dataMounts;
+            };
           };
 
           boot.kernelModules = [

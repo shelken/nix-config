@@ -44,9 +44,6 @@ in
       ];
     };
   };
-  # 数据分区没挂上就不启动 k3s，避免 Longhorn 把副本写到根分区
-  systemd.services.k3s.unitConfig.RequiresMountsFor = [ "/mnt/lima-longhorn" ];
-
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   services.qemuGuest.enable = true;
@@ -56,6 +53,7 @@ in
 
   shelken.k3s = {
     role = "agent";
+    dataMounts = [ "/mnt/lima-longhorn" ];
     nodeLabels = [
       "intel.feature.node.kubernetes.io/gpu=true"
       "nvidia.com/gpu.present=true"
