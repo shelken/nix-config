@@ -171,9 +171,6 @@
             "net.ipv4.tcp_mtu_probing" = 1;
           };
 
-          # kubelet 在有 swap 时默认拒绝启动，覆盖 server 角色的 zram
-          zramSwap.enable = lib.mkForce false;
-
           networking.firewall.enable = false;
 
           # Lima 节点随宿主 macOS 睡眠暂停，恢复后时钟会瞬间偏差很大，必须允许任意次步进校时
