@@ -32,6 +32,11 @@ description: PR 提交规范：目标仓库与模板、分支与 commit 历史�
 - gh ≥ v2.99 使用 `gh pr edit <N> --body-file <f> --attach "<路径>#alt"`；body 中同路径引用自动改写为全局可渲染的 `user-attachments` URL
 - `--attach` 按目标仓库写权限校验，他人仓库可能返回 404；网页端 cookie 流只要求评论权限。无写权限时，先在 fork PR 中 attach 获取 URL，再写入上游 body
 
+## 评审回复与 GraphQL
+
+- 在本人仓库用 `gh api` 回复或编辑 PR 行内评审评论时，`agent-gh` 按端点白名单自动切换为 agent 身份
+- GraphQL mutation（如 `resolveReviewThread`、`archivePullRequest`）和白名单外的 `gh api` 保持用户身份；涉及仓库写权限的操作需用户身份，其余确需以 agent 身份发出的请求显式传 `GH_TOKEN=$AGENT_GITHUB_TOKEN`
+
 ## 归档
 
 - 仅在用户明确要求时归档 PR；归档后非管理员访问该 PR 会返回 404

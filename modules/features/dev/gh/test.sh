@@ -9,10 +9,28 @@ mkdir "$work/bin"
 
 cat >"$work/bin/gh" <<'EOF'
 #!/usr/bin/env bash
-if [[ "$1 $2" == "repo view" ]]; then
+if [[ "${1-} ${2-}" == "repo view" ]]; then
   echo view >>"$FAKE_LOG"
   [[ -n ${FAKE_VIEW_FAIL-} ]] && exit 1
-  echo "$FAKE_VIEW_OWNER"
+  echo "${FAKE_VIEW_OWNER-}"
+  exit 0
+fi
+if [[ "${1-} ${2-}" == "issue view" ]]; then
+  echo "issue-view:$*" >>"$FAKE_LOG"
+  [[ -n ${FAKE_ISSUE_FAIL-} ]] && exit 1
+  echo "${FAKE_ISSUE_AUTHOR-}"
+  exit 0
+fi
+if [[ "${1-}" == "api" && "${2-}" == "user" && "${3-}" == "--jq" && "${4-}" == ".login" ]]; then
+  echo "api-user:${GH_TOKEN-<unset>}" >>"$FAKE_LOG"
+  [[ -n ${FAKE_USER_FAIL-} ]] && exit 1
+  echo "${FAKE_AGENT_LOGIN-}"
+  exit 0
+fi
+if [[ "${1-}" == "api" && "${3-}" == "--jq" && "${4-}" == ".user.login" ]]; then
+  echo "api-comment:${2-}" >>"$FAKE_LOG"
+  [[ -n ${FAKE_COMMENT_FAIL-} ]] && exit 1
+  echo "${FAKE_COMMENT_AUTHOR-}"
   exit 0
 fi
 echo "TOKEN=${GH_TOKEN-<unset>} ARGS=$*"
@@ -42,10 +60,31 @@ check() {
   fi
 }
 
+check_no_log() {
+  local name=$1
+  shift
+  local envs=()
+  while [[ $1 != -- ]]; do
+    envs+=("$1")
+    shift
+  done
+  shift
+  : >"$work/log"
+  env -i PATH="$work/bin:/usr/bin:/bin" FAKE_LOG="$work/log" AGENT_GH_OWNER=shelken \
+    "${envs[@]}" "$BASH" -euo pipefail "$here/agent-gh.sh" "$@" >/dev/null
+  if [[ -s $work/log ]]; then
+    fail=$((fail + 1))
+    printf 'FAIL %s\n  unexpected log: %s\n' "$name" "$(tr '\n' ';' <"$work/log")"
+  else
+    pass=$((pass + 1))
+  fi
+}
+
 agent() { echo "TOKEN=agent-secret ARGS=$*"; }
 plain() { echo "TOKEN=<unset> ARGS=$*"; }
 T=AGENT_GITHUB_TOKEN=agent-secret
 V=FAKE_VIEW_OWNER=none
+U=FAKE_AGENT_LOGIN=hakase98
 
 check "issue create -R" "$(agent issue create -R shelken/x -t a)" $T $V -- issue create -R shelken/x -t a
 check "issue new 别名" "$(agent issue new -R shelken/x)" $T $V -- issue new -R shelken/x
@@ -71,32 +110,78 @@ check "当前目录解析失败时原样交给 gh" "$(plain issue create -t a)" 
 check "有 token 但 owner 为空：原样放行" "$(plain issue create -t a)" $T FAKE_VIEW_OWNER= -- issue create -t a
 
 check "pr create 不换" "$(plain pr create -R shelken/x)" $T $V -- pr create -R shelken/x
-check "issue close 不换" "$(plain issue close 1 -R shelken/x -c hi)" $T $V -- issue close 1 -R shelken/x -c hi
+check "issue edit 不换" "$(plain issue edit 1 -R shelken/x -t new)" $T $V -- issue edit 1 -R shelken/x -t new
 check "无参数" "$(plain)" $T $V --
 check "只有一个参数" "$(plain issue)" $T $V -- issue
 
-: >"$work/log"
-env -i PATH="$work/bin:/usr/bin:/bin" FAKE_LOG="$work/log" AGENT_GH_OWNER=shelken $T \
-  "$BASH" -euo pipefail "$here/agent-gh.sh" pr list >/dev/null
-if [[ -s $work/log ]]; then
-  fail=$((fail + 1))
-  echo "FAIL 未命中的命令不应调用 gh repo view"
-else
-  pass=$((pass + 1))
-fi
+check "pr review --comment 命中" "$(agent pr review 1 -R shelken/x -c -b hi)" $T $V -- pr review 1 -R shelken/x -c -b hi
+check "pr review --request-changes 命中" "$(agent pr review 1 -R shelken/x -r -b fix)" $T $V -- pr review 1 -R shelken/x -r -b fix
+check "pr review 无模式标志命中" "$(agent pr review 1 -R shelken/x)" $T $V -- pr review 1 -R shelken/x
+check "pr review 链接命中" "$(agent pr review https://github.com/shelken/x/pull/5 -c)" $T $V -- pr review https://github.com/shelken/x/pull/5 -c
+check "pr review 他人仓库不换" "$(plain pr review 1 -R other/x -c)" $T $V -- pr review 1 -R other/x -c
+check "pr review -a 不换" "$(plain pr review 1 -R shelken/x -a)" $T $V -- pr review 1 -R shelken/x -a
+check "pr review --approve 不换" "$(plain pr review 1 -R shelken/x --approve)" $T $V -- pr review 1 -R shelken/x --approve
+check "pr review --approve=true 不换" "$(plain pr review 1 -R shelken/x --approve=true)" $T $V -- pr review 1 -R shelken/x --approve=true
+check "pr review --approve=false 命中" "$(agent pr review 1 -R shelken/x --approve=false -c)" $T $V -- pr review 1 -R shelken/x --approve=false -c
+check "pr review 组合短参数 -ab 不换" "$(plain pr review 1 -R shelken/x -ab lgtm)" $T $V -- pr review 1 -R shelken/x -ab lgtm
+check "pr review 正文含 -a 命中" "$(agent pr review 1 -R shelken/x -b -a)" $T $V -- pr review 1 -R shelken/x -b -a
+
+check "issue close 作者是 agent（带 -c）" "$(agent issue close 1 -R shelken/x -c hi)" $T $V $U FAKE_ISSUE_AUTHOR=hakase98 -- issue close 1 -R shelken/x -c hi
+check "issue close 作者是 agent（不带 -c，大小写不敏感）" "$(agent issue close 1 -R shelken/x)" $T $V $U FAKE_ISSUE_AUTHOR=Hakase98 -- issue close 1 -R shelken/x
+check "issue close 作者不是 agent" "$(plain issue close 1 -R shelken/x -c hi)" $T $V $U FAKE_ISSUE_AUTHOR=shelken -- issue close 1 -R shelken/x -c hi
+check "issue close 链接目标命中" "$(agent issue close https://github.com/shelken/x/issues/1 -c hi)" $T $V $U FAKE_ISSUE_AUTHOR=hakase98 -- issue close https://github.com/shelken/x/issues/1 -c hi
+check "issue close -c 含外部链接不误判" "$(agent issue close -c https://github.com/other/y/issues/9 1 -R shelken/x)" $T $V $U FAKE_ISSUE_AUTHOR=hakase98 -- issue close -c https://github.com/other/y/issues/9 1 -R shelken/x
+check "issue close 他人仓库不换" "$(plain issue close 1 -R other/x)" $T $V $U FAKE_ISSUE_AUTHOR=hakase98 -- issue close 1 -R other/x
+check "issue close 查 issue 失败回落" "$(plain issue close 1 -R shelken/x)" $T $V $U FAKE_ISSUE_FAIL=1 -- issue close 1 -R shelken/x
+check "issue close 查 agent 身份失败回落" "$(plain issue close 1 -R shelken/x)" $T $V FAKE_USER_FAIL=1 FAKE_ISSUE_AUTHOR=hakase98 -- issue close 1 -R shelken/x
+check "issue reopen 作者是 agent" "$(agent issue reopen 1 -R shelken/x)" $T $V $U FAKE_ISSUE_AUTHOR=hakase98 -- issue reopen 1 -R shelken/x
+check "issue reopen 作者不是 agent" "$(plain issue reopen 1 -R shelken/x)" $T $V $U FAKE_ISSUE_AUTHOR=shelken -- issue reopen 1 -R shelken/x
+
+check "api POST PR 评审回复" "$(agent api -X POST repos/shelken/x/pulls/327/comments/100/replies -F body=@-)" $T $V -- api -X POST repos/shelken/x/pulls/327/comments/100/replies -F body=@-
+check "api 隐式 POST（-f）PR 行内评论" "$(agent api repos/shelken/x/pulls/327/comments -f body=hi)" $T $V -- api repos/shelken/x/pulls/327/comments -f body=hi
+check "api 隐式 POST（--input）带前导斜杠" "$(agent api /repos/shelken/x/issues/1/comments --input body.json)" $T $V -- api /repos/shelken/x/issues/1/comments --input body.json
+check "api 小写 post 建 issue" "$(agent api -X post repos/shelken/x/issues -f title=a)" $T $V -- api -X post repos/shelken/x/issues -f title=a
+check "api --method=POST 发 PR 评审" "$(agent api --method=POST repos/shelken/x/pulls/1/reviews -f event=COMMENT)" $T $V -- api --method=POST repos/shelken/x/pulls/1/reviews -f event=COMMENT
+check "api POST commit 评论" "$(agent api repos/shelken/x/commits/abc123/comments -f body=hi)" $T $V -- api repos/shelken/x/commits/abc123/comments -f body=hi
+check "api POST issue reaction" "$(agent api repos/shelken/x/issues/1/reactions -f content=+1)" $T $V -- api repos/shelken/x/issues/1/reactions -f content=+1
+check "api POST comment reaction" "$(agent api repos/shelken/x/pulls/comments/9/reactions -f content=heart)" $T $V -- api repos/shelken/x/pulls/comments/9/reactions -f content=heart
+check "api {owner} 占位符经 GH_REPO 命中" "$(agent api 'repos/{owner}/{repo}/issues/1/comments' -f body=hi)" $T $V GH_REPO=shelken/x -- api 'repos/{owner}/{repo}/issues/1/comments' -f body=hi
+check "api :owner 占位符经当前仓库命中" "$(agent api repos/:owner/:repo/pulls/1/comments/2/replies -F body=@-)" $T FAKE_VIEW_OWNER=shelken -- api repos/:owner/:repo/pulls/1/comments/2/replies -F body=@-
+check "api {owner} 不命中" "$(plain api 'repos/{owner}/{repo}/issues/1/comments' -f body=hi)" $T $V GH_REPO=other/x -- api 'repos/{owner}/{repo}/issues/1/comments' -f body=hi
+check "api 完整 URL 与 query 参数" "$(agent api https://api.github.com/repos/shelken/x/issues/1/comments?foo=1 -f body=hi)" $T $V -- api https://api.github.com/repos/shelken/x/issues/1/comments?foo=1 -f body=hi
+check "api 组合短参数 -iXPOST" "$(agent api -iXPOST repos/shelken/x/issues/1/comments)" $T $V -- api -iXPOST repos/shelken/x/issues/1/comments
+check "api 组合短参数 -iF" "$(agent api -iF body=hi repos/shelken/x/issues/1/comments)" $T $V -- api -iF body=hi repos/shelken/x/issues/1/comments
+check "api -- 后跟端点" "$(agent api -X POST -- repos/shelken/x/issues/1/comments)" $T $V -- api -X POST -- repos/shelken/x/issues/1/comments
+check "api 他人仓库不换" "$(plain api -X POST repos/other/x/issues/1/comments -f body=hi)" $T $V -- api -X POST repos/other/x/issues/1/comments -f body=hi
+check "api 默认 GET 不换" "$(plain api repos/shelken/x/issues/1/comments)" $T $V -- api repos/shelken/x/issues/1/comments
+check "api 显式 GET 带 -f 不换" "$(plain api -X GET repos/shelken/x/issues/1/comments -f per_page=10)" $T $V -- api -X GET repos/shelken/x/issues/1/comments -f per_page=10
+check "api 白名单外 PUT 仓库配置不换" "$(plain api -X PUT repos/:owner/:repo/actions/permissions/workflow -f default_workflow_permissions=read)" $T FAKE_VIEW_OWNER=shelken -- api -X PUT repos/:owner/:repo/actions/permissions/workflow -f default_workflow_permissions=read
+check "api 白名单外 POST merges 不换" "$(plain api -X POST repos/shelken/x/merges -f base=main)" $T $V -- api -X POST repos/shelken/x/merges -f base=main
+check "api 白名单外 PATCH issue 不换" "$(plain api -X PATCH repos/shelken/x/issues/1 -f state=closed)" $T $V -- api -X PATCH repos/shelken/x/issues/1 -f state=closed
+check "api graphql 不换" "$(plain api graphql -f query=mutation)" $T $V -- api graphql -f query=mutation
+check "api 非 github.com 不换" "$(plain api --hostname ghe.example.com -X POST repos/shelken/x/issues/1/comments -f body=hi)" $T $V -- api --hostname ghe.example.com -X POST repos/shelken/x/issues/1/comments -f body=hi
+
+check "api PATCH PR 评审评论（作者是 agent）" "$(agent api -X PATCH repos/shelken/x/pulls/comments/42 -F body=@-)" $T $V $U FAKE_COMMENT_AUTHOR=hakase98 -- api -X PATCH repos/shelken/x/pulls/comments/42 -F body=@-
+check "api PATCH PR 评审评论（作者不是 agent）" "$(plain api -X PATCH repos/shelken/x/pulls/comments/42 -F body=@-)" $T $V $U FAKE_COMMENT_AUTHOR=shelken -- api -X PATCH repos/shelken/x/pulls/comments/42 -F body=@-
+check "api DELETE issue 评论（作者是 agent）" "$(agent api -X DELETE repos/shelken/x/issues/comments/42)" $T $V $U FAKE_COMMENT_AUTHOR=hakase98 -- api -X DELETE repos/shelken/x/issues/comments/42
+check "api DELETE commit 评论（占位符 + 作者是 agent）" "$(agent api -X DELETE 'repos/{owner}/{repo}/comments/42')" $T $V $U GH_REPO=shelken/x FAKE_COMMENT_AUTHOR=hakase98 -- api -X DELETE 'repos/{owner}/{repo}/comments/42'
+check "api PATCH 查评论作者失败回落" "$(plain api -X PATCH repos/shelken/x/pulls/comments/42 -F body=@-)" $T $V $U FAKE_COMMENT_FAIL=1 -- api -X PATCH repos/shelken/x/pulls/comments/42 -F body=@-
+
+check_no_log "未命中命令不调 gh repo view" $T -- pr list
+check_no_log "pr review -a 不调 gh repo view" $T -- pr review 1 -a
+check_no_log "pr review --help 不调 gh repo view" $T -- pr review --help
+check_no_log "issue close 他人仓库不查作者" $T $U FAKE_ISSUE_AUTHOR=hakase98 -- issue close 1 -R other/x
+check_no_log "api GET 不调 gh repo view" $T -- api 'repos/{owner}/{repo}/issues/1/comments'
+check_no_log "api 白名单外写请求不调 gh repo view" $T -- api -X PUT repos/:owner/:repo/actions/permissions/workflow -f a=1
+check_no_log "api graphql 不调 gh repo view" $T -- api graphql -f query=mutation
+check_no_log "api PATCH 他人仓库不查评论作者" $T $U FAKE_COMMENT_AUTHOR=hakase98 -- api -X PATCH repos/other/x/pulls/comments/42 -F body=@-
+check_no_log "api --help 不调 gh repo view" $T -- api --help
 
 check "token 缺失时放行" "$(plain issue create -R shelken/x)" $V -- issue create -R shelken/x
 check "token 为空时放行" "$(plain pr comment 1 -R shelken/x)" AGENT_GITHUB_TOKEN= $V -- pr comment 1 -R shelken/x
-
-: >"$work/log"
-env -i PATH="$work/bin:/usr/bin:/bin" FAKE_LOG="$work/log" AGENT_GH_OWNER=shelken FAKE_VIEW_OWNER=shelken \
-  "$BASH" -euo pipefail "$here/agent-gh.sh" issue create -t a >/dev/null
-if [[ -s $work/log ]]; then
-  fail=$((fail + 1))
-  echo "FAIL 没有 token 时不应调用 gh repo view"
-else
-  pass=$((pass + 1))
-fi
+check "token 缺失时 api 放行" "$(plain api -X POST repos/shelken/x/issues/1/comments -f body=hi)" $V -- api -X POST repos/shelken/x/issues/1/comments -f body=hi
+check_no_log "没有 token 时不调 gh repo view" FAKE_VIEW_OWNER=shelken -- issue create -t a
+check_no_log "没有 token 时 issue close 不查作者" FAKE_VIEW_OWNER=shelken -- issue close 1
 
 printf '%d 通过，%d 失败\n' "$pass" "$fail"
 ((fail == 0))
