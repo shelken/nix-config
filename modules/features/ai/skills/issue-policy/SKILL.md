@@ -16,4 +16,5 @@ description: Issue/PR 的读取与 Issue 的创建、关闭规范（状态核对
 - 没有项目特别约定时，自己的 spec/ticket 使用中文
 - 正文和评论只引用与当前 Issue 有关的 Issue
 - 可检查的事项列为清单，关闭前逐项复核
+- 关闭非 agent 发起的本人仓库 Issue 且需留关闭说明时，先用 `gh issue comment` 以 agent 身份说明，再执行不带 `-c` 的 `gh issue close`；agent 发起的 Issue 可直接 `gh issue close`，由 `agent-gh` 自动切换身份
 - 创建后展示 Issue 链接并说明对应问题，方便用户直接访问
