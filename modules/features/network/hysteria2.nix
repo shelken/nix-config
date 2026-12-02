@@ -32,10 +32,22 @@
             description = "服务端下行带宽上限";
           };
         };
-        masqueradeUrl = lib.mkOption {
-          type = lib.types.str;
-          default = "https://www.bing.com";
-          description = "伪装反代目标 URL";
+        masquerade = {
+          statusCode = lib.mkOption {
+            type = lib.types.int;
+            default = 403;
+            description = "伪装响应的 HTTP 状态码";
+          };
+          contentType = lib.mkOption {
+            type = lib.types.str;
+            default = "text/plain; charset=utf-8";
+            description = "伪装响应的 Content-Type 头";
+          };
+          content = lib.mkOption {
+            type = lib.types.str;
+            default = "Forbidden";
+            description = "伪装响应正文";
+          };
         };
       };
 
@@ -83,10 +95,12 @@
               down: ${cfg.bandwidth.down}
 
             masquerade:
-              type: proxy
-              proxy:
-                url: ${cfg.masqueradeUrl}
-                rewriteHost: true
+              type: string
+              string:
+                content: ${builtins.toJSON cfg.masquerade.content}
+                headers:
+                  content-type: ${builtins.toJSON cfg.masquerade.contentType}
+                statusCode: ${toString cfg.masquerade.statusCode}
           '';
           restartUnits = [ "hysteria2.service" ];
         };
