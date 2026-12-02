@@ -2,7 +2,7 @@
 {
   imports = [
     self.modules.nixos.k8s
-    self.modules.nixos.lima
+    self.modules.nixos.lima-guest
   ];
 
   networking.hostName = "sakamoto-k8s";

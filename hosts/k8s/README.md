@@ -4,7 +4,7 @@ k3s 集群三台节点：Lima 控制面 `sakamoto-k8s`、Lima worker `yuuko-k8s`
 
 ## 组成与跨仓约束
 
-- `self.modules.nixos.k8s` / `self.modules.nixos.lima` / `<节点>/default.nix`：三台共有角色与 Lima guest 模块（见 `modules/profiles/k8s.nix`、`modules/features/homelab/k8s-network.nix`、`modules/features/virt/lima.nix`）加单机声明；worker 导入 `nixos.sops`，控制面不导入 `sops`；`homelab-1` 另含 OpenWrt 构建器（见 [openwrt](../../modules/features/network/openwrt/README.md)）与固定 6.12 内核的 vGPU（见 [k3s-nvidia-vgpu](../../modules/features/homelab/k3s-nvidia-vgpu/README.md)）
+- `self.modules.nixos.k8s` / `self.modules.nixos.lima-guest` / `<节点>/default.nix`：三台共有角色与 Lima guest 模块（见 `modules/profiles/k8s.nix`、`modules/features/homelab/k8s-network.nix`、`modules/features/homelab/lima-guest.nix`）加单机声明；worker 导入 `nixos.sops`，控制面不导入 `sops`；`homelab-1` 另含 OpenWrt 构建器（见 [openwrt](../../modules/features/network/openwrt/README.md)）与固定 6.12 内核的 vGPU（见 [k3s-nvidia-vgpu](../../modules/features/homelab/k3s-nvidia-vgpu/README.md)）
 - 私有 `secrets`：`hosts/<节点>/network.nix`（明文 MAC）、共享 `sops/secrets/k8s.yaml`（`k3s-token`）与 `homelab-1` 独有 `sops/secrets/hosts/homelab-1.yaml`（`nvidia-client-token`）
 - **跨仓约束**：`modules/features/homelab/k3s-node/registries.yaml` 的外部镜像源端点与 `home-ops` 的 Gatus CI 探测清单一一对应，修改端点时须同步检查两边
 - **首次启用 `lima-host` 约束**：宿主的 `~/.lima/_disks` 未设 `force` 以防覆盖数据盘，仅在设置了 `shelken.limaHost.externalDisk` 且宿主已存在旧 `~/.lima/_disks` 时（如 `sakamoto`，未设该项的 `yuuko` 不受影响），首次部署前须先手动移走旧目录
@@ -53,7 +53,7 @@ Lima 节点的数据盘按文件系统 label `lima-longhorn`（对应 Lima 附�
 
 ## 更新 Lima 实例与宿主 `socket_vmnet`
 
-`~/.lima/<节点>/lima.yaml` 为只读 Nix store 软链，改 `modules/features/virt/lima.nix` 或 `shelken.lima.*` 后在宿主生效并重启实例：
+`~/.lima/<节点>/lima.yaml` 为只读 Nix store 软链，改 `modules/features/homelab/lima-guest.nix` 或 `shelken.lima.*` 后在宿主生效并重启实例：
 
 ```bash
 just deploy <宿主>
