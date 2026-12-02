@@ -120,6 +120,13 @@
 
       config = lib.mkMerge [
         {
+          assertions = [
+            {
+              assertion = !config.zramSwap.enable && config.swapDevices == [ ];
+              message = "k3s-node: kubelet 在开启 swap 时默认拒绝启动，不得启用 zramSwap 或 swapDevices";
+            }
+          ];
+
           services.k3s = {
             enable = true;
             # 写死 minor：升级 minor 必须有意为之，先 server 后 agent
