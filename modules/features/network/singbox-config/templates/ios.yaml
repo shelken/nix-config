@@ -2,7 +2,6 @@ subs:
   - "{{ op://Projects/proxy/subs-miaona }}"
 nodes:
   - "{{ op://Projects/proxy/vps-hy2 }}"
-  - "{{ op://Projects/proxy/vps-hy2-v6 }}"
   - "{{ op://Projects/proxy/vps-oc-hy2 }}"
   - "{{ op://Projects/proxy/vps-anytls }}"
   - "{{ op://Projects/proxy/1024-tr }}"
