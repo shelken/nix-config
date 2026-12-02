@@ -22,7 +22,6 @@ in
       remoteBuild = false;
       fastConnection = false;
     };
-    deployDiff = false;
     nixos-modules = [ ./vps/vps-oc/amd-jp.nix ];
   };
 

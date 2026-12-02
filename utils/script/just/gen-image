@@ -43,7 +43,7 @@ out_dir="${XDG_DATA_HOME:-$HOME/.local/share}/nix-images/${host}"
 mkdir -p "$out_dir"
 
 attr=".#nixosConfigurations.${host}.config.system.build.images.${format}"
-toplevel_attr=".#nixosConfigurations.${host}.config.system.build.toplevel"
+toplevel_attr="${attr}.passthru.config.system.build.toplevel"
 self_host=$(hostname -s)
 
 if [[ -n $builder && ${builder#*@} != "$self_host" ]]; then
