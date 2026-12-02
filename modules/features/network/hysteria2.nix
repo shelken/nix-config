@@ -1,7 +1,4 @@
-{ config, ... }:
 {
-  flake.modules.nixos.vps.imports = [ config.flake.modules.nixos.hysteria2 ];
-
   flake.modules.nixos.hysteria2 =
     {
       config,

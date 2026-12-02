@@ -11,6 +11,7 @@ in
   imports = [
     self.modules.nixos.vps
     self.modules.nixos.tailscale
+    self.modules.nixos.hysteria2
     self.modules.nixos.disko
     self.modules.nixos.sops
     self.modules.nixos.sops-passwords

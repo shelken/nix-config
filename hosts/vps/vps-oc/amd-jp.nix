@@ -3,6 +3,7 @@
   imports = [
     self.modules.nixos.vps
     self.modules.nixos.sops
+    self.modules.nixos.hysteria2
   ];
 
   fileSystems = {
