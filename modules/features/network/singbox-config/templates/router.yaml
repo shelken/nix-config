@@ -6,6 +6,7 @@ subs:
 nodes:
   - "{{ op://Projects/proxy/vps-hy2 }}"
   - "{{ op://Projects/proxy/vps-hy2-v6 }}"
+  - "{{ op://Projects/proxy/vps-oc-hy2 }}"
   - "{{ op://Projects/proxy/vps-anytls }}"
 template_url: https://raw.githubusercontent.com/shelken/proxy/main/config/sing-box/template-router.json
 overlay: |

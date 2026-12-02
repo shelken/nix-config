@@ -1,6 +1,9 @@
-{ self, ... }:
+{ inputs, self, ... }:
 {
-  imports = [ self.modules.nixos.vps ];
+  imports = [
+    self.modules.nixos.vps
+    self.modules.nixos.sops
+  ];
 
   fileSystems = {
     "/" = {
@@ -16,7 +19,10 @@
   boot.growPartition = true;
 
   boot.loader = {
-    systemd-boot.enable = true;
+    systemd-boot = {
+      enable = true;
+      configurationLimit = 4;
+    };
     efi.canTouchEfiVariables = false;
   };
 
@@ -26,6 +32,8 @@
     hostName = "vps-oc-amd";
     useDHCP = true;
   };
+
+  sops.defaultSopsFile = inputs.secrets + "/sops/secrets/hosts/vps-oc-amd.yaml";
 
   system.stateVersion = "26.05";
 }

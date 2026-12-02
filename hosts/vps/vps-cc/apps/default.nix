@@ -19,7 +19,6 @@
     ./mosdns.nix
     ./sbtools-server.nix
     ./derp.nix
-    ./hysteria2
     ./anytls
     ./oci-arm-claim
   ];

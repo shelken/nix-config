@@ -25,7 +25,6 @@
   "hosts/vps/vps-cc/apps/default.nix": 4,
   "hosts/vps/vps-cc/apps/dnsmasq.nix": 5,
   "hosts/vps/vps-cc/apps/homepage-labels.nix": 6,
-  "hosts/vps/vps-cc/apps/hysteria2/default.nix": 2,
   "hosts/vps/vps-cc/apps/kopia/default.nix": 4,
   "hosts/vps/vps-cc/apps/openlist.nix": 2,
   "hosts/vps/vps-cc/default.nix": 3,
