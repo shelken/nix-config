@@ -22,14 +22,14 @@ k3s 集群三台节点：Lima 控制面 `sakamoto-k8s`、Lima worker `yuuko-k8s`
 
 ## Lima 节点的 Longhorn 数据盘 label
 
-Lima 节点的数据盘按文件系统 label `longhorn` 挂载，不用设备名或 UUID（`homelab-1` 为 PVE 同盘分区，由 disko 管理）。设备名会随实例重建变化，UUID 换盘后要回写配置，label 由建盘与格式化流程保证，重建后配置不用改
+Lima 节点的数据盘按文件系统 label `lima-longhorn`（对应 Lima 附加盘默认命名 `lima-<盘名>`）挂载，不用设备名或 UUID（`homelab-1` 为 PVE 同盘分区，由 disko 管理）。设备名会随实例重建变化，UUID 换盘后要回写配置，label 由建盘与格式化流程保证，重建后配置不用改
 
 - 首次建盘（宿主上）：`limactl disk create longhorn --size 100G`
-- 首次格式化（先用 `lsblk` 确认未挂载的空盘）：`mkfs.ext4 -L longhorn <设备>`
-- 换盘后：`mkfs.ext4 -L longhorn <设备>`，再执行 `just deploy <节点>`
-- 已有数据的盘只补 label：`e2label <设备> longhorn && udevadm trigger --subsystem-match=block`，不要重做格式化
+- 首次格式化（先用 `lsblk` 确认未挂载的空盘）：`mkfs.ext4 -L lima-longhorn <设备>`
+- 换盘后：`mkfs.ext4 -L lima-longhorn <设备>`，再执行 `just deploy <节点>`
+- 已有数据的盘只补 label：`e2label <设备> lima-longhorn && udevadm trigger --subsystem-match=block`，不要重做格式化
 
-部署前先用 `lsblk -o NAME,LABEL,MOUNTPOINT` 与 `ls -l /dev/disk/by-label/longhorn` 确认盘已挂载且 label 符号链接存在。label 缺失时盘挂不上，k3s 被 `RequiresMountsFor` 拦住不启动，节点能开机但不加入集群。若线上节点首次将 `/etc/fstab` 挂载源从 UUID 改为 label，`switch-to-configuration` 会判定设备变更并重启 `.mount` 单元（级联停止 k3s 并卸载正在被 Longhorn 占用的盘）；此时不要在线 `switch`，改用 `nixos-rebuild boot` 写入下次启动配置后，再按「整集群关机与开机」流程 `limactl stop` → `limactl start` 生效
+部署前先用 `lsblk -o NAME,LABEL,MOUNTPOINT` 与 `ls -l /dev/disk/by-label/lima-longhorn` 确认盘已挂载且 label 符号链接存在。label 缺失时盘挂不上，k3s 被 `RequiresMountsFor` 拦住不启动，节点能开机但不加入集群。若线上节点首次将 `/etc/fstab` 挂载源从 UUID 改为 label，`switch-to-configuration` 会判定设备变更并重启 `.mount` 单元（级联停止 k3s 并卸载正在被 Longhorn 占用的盘）；此时不要在线 `switch`，改用 `just deploy <节点> --boot` 写入下次启动配置后，再按「整集群关机与开机」流程 `limactl stop` → `limactl start` 生效
 
 ## 重装一台节点
 

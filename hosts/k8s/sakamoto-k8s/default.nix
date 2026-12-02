@@ -32,7 +32,7 @@
 
   # Lima 附加盘 longhorn：Longhorn 的 defaultDataPath。按 label 挂，换盘或重建实例后 label 不变
   fileSystems."/mnt/lima-longhorn" = {
-    label = "longhorn";
+    label = "lima-longhorn";
     fsType = "ext4";
     # 盘缺席时照常开机，只拦住 k3s；否则进 emergency 模式，SSH 不可用
     options = [
