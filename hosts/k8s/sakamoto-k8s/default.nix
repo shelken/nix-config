@@ -21,6 +21,7 @@
 
   shelken.k3s = {
     role = "server";
+    dataMounts = [ "/mnt/lima-longhorn" ];
     # Longhorn 只在带此标签的节点建默认盘（createDefaultDiskLabeledNodes）
     nodeLabels = [ "node.longhorn.io/create-default-disk=true" ];
   };
@@ -29,9 +30,9 @@
     "node-role.kubernetes.io/control-plane=true:PreferNoSchedule"
   ];
 
-  # Lima 附加盘 longhorn：Longhorn 的 defaultDataPath。按 UUID 挂，装机后设备名会变
+  # Lima 附加盘 longhorn：Longhorn 的 defaultDataPath。按 label 挂，换盘或重建实例后 label 不变
   fileSystems."/mnt/lima-longhorn" = {
-    device = "/dev/disk/by-uuid/02a38758-3122-4715-836a-2f1c8a32d906";
+    label = "lima-longhorn";
     fsType = "ext4";
     # 盘缺席时照常开机，只拦住 k3s；否则进 emergency 模式，SSH 不可用
     options = [
@@ -39,6 +40,4 @@
       "x-systemd.device-timeout=30s"
     ];
   };
-  # 数据盘没挂上就不启动 k3s，避免 Longhorn 把副本写到根盘（替代 Ansible 的 ExecStartPre=mountpoint）
-  systemd.services.k3s.unitConfig.RequiresMountsFor = [ "/mnt/lima-longhorn" ];
 }

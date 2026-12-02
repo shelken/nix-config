@@ -111,10 +111,22 @@
           default = myvars.networking.hostAddress.${config.networking.hostName}.address;
           description = "节点通告的地址，默认取 vars/networking.nix 里同名主机的地址";
         };
+        dataMounts = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = "k3s 启动前必须已挂载的路径，用于数据盘缺席时不启动 k3s";
+        };
       };
 
       config = lib.mkMerge [
         {
+          assertions = [
+            {
+              assertion = !config.zramSwap.enable && config.swapDevices == [ ];
+              message = "k3s-node: kubelet 在开启 swap 时默认拒绝启动，不得启用 zramSwap 或 swapDevices";
+            }
+          ];
+
           services.k3s = {
             enable = true;
             # 写死 minor：升级 minor 必须有意为之，先 server 后 agent
@@ -141,6 +153,9 @@
           systemd.services.k3s = {
             after = [ "iscsid.service" ];
             wants = [ "iscsid.service" ];
+            unitConfig = lib.optionalAttrs (cfg.dataMounts != [ ]) {
+              RequiresMountsFor = cfg.dataMounts;
+            };
           };
 
           boot.kernelModules = [
@@ -163,9 +178,6 @@
             "net.ipv4.tcp_mtu_probing" = 1;
           };
 
-          # kubelet 在有 swap 时默认拒绝启动，覆盖 server 角色的 zram
-          zramSwap.enable = lib.mkForce false;
-
           networking.firewall.enable = false;
 
           # Lima 节点随宿主 macOS 睡眠暂停，恢复后时钟会瞬间偏差很大，必须允许任意次步进校时
@@ -183,13 +195,13 @@
                 message = "k3s-node: agent 节点必须导入 sops 模块（用于解密 k3s-token）";
               }
             ];
-
-            services.k3s = {
-              serverAddr = "https://${myvars.networking.hostAddress."sakamoto-k8s".address}:6443";
-              tokenFile = lib.mkIf (options ? sops) config.sops.secrets.k3s-token.path;
-            };
           }
           // lib.optionalAttrs (options ? sops) {
+            services.k3s = {
+              serverAddr = "https://${myvars.networking.hostAddress."sakamoto-k8s".address}:6443";
+              tokenFile = config.sops.secrets.k3s-token.path;
+            };
+
             sops.secrets.k3s-token = {
               sopsFile = inputs.secrets + "/sops/secrets/k8s.yaml";
             };

@@ -9,6 +9,7 @@
 {
   imports = [
     self.modules.nixos.server
+    self.modules.nixos.zram
     self.modules.nixos.disko
     self.modules.nixos.sops
     self.modules.nixos.sops-passwords
