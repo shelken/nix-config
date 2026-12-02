@@ -14,7 +14,7 @@ volumes:
 
 services:
   caddy:
-    image: ghcr.io/shelken/caddy:2.11.9
+    image: ghcr.io/shelken/caddy:2.11.9@sha256:f555065510267ad5413a5b6b8ee34b1a2abbd4804c3e74a24e6a9c15f58a4dba
     container_name: caddy
     labels:
       - homepage.group=sakamoto
@@ -38,7 +38,7 @@ services:
       replicas: 1
 
   dockerproxy:
-    image: tecnativa/docker-socket-proxy:v0.5.0
+    image: tecnativa/docker-socket-proxy:v0.5.0@sha256:1f5038b54f06c3e18422902cf00ba21803d1c97805aae032e5e6673d532d3459
     container_name: dockerproxy
     restart: "no"
     labels:
@@ -87,7 +87,7 @@ services:
       replicas: 1
 
   nvidia-dls:
-    image: collinwebdesigns/fastapi-dls:2.0.3
+    image: collinwebdesigns/fastapi-dls:2.0.3@sha256:e5078363ef86548b41c998367dfa2641015c5b7ffb7b3db280332669f8b1b5f0
     container_name: nvidia-dls
     labels:
       - homepage.group=sakamoto
@@ -111,7 +111,7 @@ services:
       - ${DOCKER_DATA_DIR}/nvidia-dls/db:/app/database
 
   mirror-ghcr:
-    image: registry:3.1
+    image: registry:3.1@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
     container_name: "mirror-ghcr"
     labels:
       - homepage.group=sakamoto
@@ -134,7 +134,7 @@ services:
       replicas: 1
 
   mirror-quay:
-    image: registry:3.1
+    image: registry:3.1@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
     container_name: "mirror-quay"
     labels:
       - homepage.group=sakamoto
@@ -157,7 +157,7 @@ services:
       replicas: 1
 
   mirror-gcr:
-    image: registry:3.1
+    image: registry:3.1@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
     container_name: "mirror-gcr"
     labels:
       - homepage.group=sakamoto
@@ -180,7 +180,7 @@ services:
       replicas: 1
 
   mirror-k8s:
-    image: registry:3.1
+    image: registry:3.1@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
     container_name: "mirror-k8s"
     labels:
       - homepage.group=sakamoto
@@ -203,7 +203,7 @@ services:
       replicas: 1
 
   kopia:
-    image: kopia/kopia:0.23.1
+    image: kopia/kopia:0.23.1@sha256:89fd95ee2942880ca00eae964266958a394421ddbdf69bca62e38afc55f5900e
     container_name: kopia
     hostname: sakamoto
     networks:
@@ -241,7 +241,7 @@ services:
       replicas: 1
 
   kopia-local:
-    image: kopia/kopia:0.23.1
+    image: kopia/kopia:0.23.1@sha256:89fd95ee2942880ca00eae964266958a394421ddbdf69bca62e38afc55f5900e
     container_name: kopia-local
     hostname: sakamoto-local
     networks:
