@@ -1,5 +1,7 @@
-{ inputs, ... }:
+{ config, inputs, ... }:
 {
+  flake.modules.nixos.k8s.imports = [ config.flake.modules.nixos.disko ];
+
   flake.modules.nixos.disko =
     { config, lib, ... }:
     let

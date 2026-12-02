@@ -2,7 +2,6 @@
   inputs,
   pkgs,
   self,
-  modulesPath,
   ...
 }:
 let
@@ -17,11 +16,11 @@ let
 in
 {
   imports = [
-    ../common.nix
+    self.modules.nixos.k8s
     self.modules.nixos.sops
     self.modules.nixos.k3s-nvidia-vgpu
     self.modules.nixos.openwrt-builder
-    (modulesPath + "/profiles/qemu-guest.nix")
+    self.modules.nixos.qemu-guest
   ];
 
   sops.defaultSopsFile = inputs.secrets + "/sops/secrets/hosts/homelab-1.yaml";
@@ -60,4 +59,6 @@ in
       "node.longhorn.io/create-default-disk=true"
     ];
   };
+
+  system.stateVersion = "26.05";
 }

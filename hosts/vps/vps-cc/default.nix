@@ -1,16 +1,49 @@
-{ inputs, ... }:
+{
+  self,
+  inputs,
+  myvars,
+  ...
+}:
 let
   net = import (inputs.secrets + "/hosts/vps-cc/network.nix");
 in
 {
   imports = [
-    ../common.nix
+    self.modules.nixos.vps
+    self.modules.nixos.disko
+    self.modules.nixos.sops
+    self.modules.nixos.sops-passwords
+    self.modules.nixos.docker
     ./apps
   ];
 
+  shelken.disko = {
+    device = "/dev/vda";
+    layout = "ext4";
+    boot = "bios";
+  };
+
   networking = {
     hostName = "vps-cc";
+    usePredictableInterfaceNames = false;
     useDHCP = false;
+    nameservers = [
+      "127.0.0.1"
+      "8.8.8.8"
+    ];
+    resolvconf.extraConfig = "resolv_conf_local_only=NO";
+    firewall = {
+      allowedTCPPorts = [
+        443
+        8666
+        5444
+      ];
+      allowedUDPPorts = [
+        443
+        3478
+        10357
+      ];
+    };
     interfaces.${net.interface} = {
       inherit (net) mtu;
       tempAddress = "disabled";
@@ -34,6 +67,16 @@ in
     };
   };
 
+  services.openssh.ports = [ myvars.networking.hostAddress.vps-cc-ts.port ];
+
+  systemd.services.docker = {
+    after = [ "tailscaled.service" ];
+    wants = [ "tailscaled.service" ];
+  };
+  systemd.tmpfiles.rules = [ "d /data/docker 0755 root root -" ];
+
+  sops.defaultSopsFile = inputs.secrets + "/sops/secrets/hosts/vps-cc.yaml";
+
   # 服务商的路由器会发路由通告，内核据此在网卡上再生成自动地址，并排在静态地址之前。
   # 监听通配地址的 UDP 服务（hysteria2、derp 的 STUN）回包时，内核选自动地址当源地址，
   # 客户端请求的是固定地址，收到别的源地址的回包就丢弃。关掉通告与自动配置，只留静态地址
@@ -41,4 +84,6 @@ in
     "net.ipv6.conf.${net.interface}.accept_ra" = 0;
     "net.ipv6.conf.${net.interface}.autoconf" = 0;
   };
+
+  system.stateVersion = "26.05";
 }

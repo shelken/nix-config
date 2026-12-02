@@ -14,6 +14,7 @@ let
 in
 {
   flake.modules.darwin.core.imports = [ config.flake.modules.darwin.nix-icache ];
+  flake.modules.nixos.k8s.imports = [ config.flake.modules.nixos.nix-icache-system ];
 
   flake.modules.homeManager.nix-icache =
     {

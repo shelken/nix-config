@@ -1,8 +1,8 @@
-{ myvars, ... }:
+{ myvars, self, ... }:
 {
   imports = [
-    ../common.nix
-    ../lima.nix
+    self.modules.nixos.k8s
+    self.modules.nixos.lima
   ];
 
   networking.hostName = "sakamoto-k8s";
@@ -40,4 +40,6 @@
       "x-systemd.device-timeout=30s"
     ];
   };
+
+  system.stateVersion = "26.05";
 }
