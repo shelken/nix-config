@@ -56,32 +56,37 @@ if [[ -n $builder && ${builder#*@} != "$self_host" ]]; then
   echo "gen-image: 在 ${ssh_target} 上构建 ${host} (${format})"
   store_out=$(nix build --eval-store auto --store "ssh-ng://${ssh_target}" \
     --no-link --print-out-paths "$attr")
-  qemu_utils=$(nix build --eval-store auto --store "ssh-ng://${ssh_target}" \
-    --no-link --print-out-paths --impure \
-    --expr "(import (builtins.getFlake (toString ./.)).inputs.nixpkgs { system = \"${host_system}\"; }).qemu-utils")
   toplevel_path=$(nix eval --raw "${toplevel_attr}.outPath")
 
   remote_img=$(ssh -- "$ssh_target" "find '$store_out' -maxdepth 2 -type f ! -path '*/nix-support/*' | head -n 1")
   [[ -n $remote_img ]] || { echo "gen-image: 未在 ${store_out} 找到镜像文件" >&2; exit 1; }
+  ext="${remote_img##*.}"
+
+  qemu_img=""
+  if [[ $ext == "qcow2" ]]; then
+    qemu_utils=$(nix build --eval-store auto --store "ssh-ng://${ssh_target}" \
+      --no-link --print-out-paths --impure \
+      --expr "(import (builtins.getFlake (toString ./.)).inputs.nixpkgs { system = \"${host_system}\"; }).qemu-utils")
+    qemu_img="${qemu_utils}/bin/qemu-img"
+  fi
 
   echo "gen-image: 闭包与镜像体积："
   ssh -- "$ssh_target" "
     set -euo pipefail
     nix path-info -Sh '$toplevel_path' 2>/dev/null || true
     ls -lh '$remote_img'
-    if [[ '$remote_img' == *.qcow2 ]]; then
-      '$qemu_utils/bin/qemu-img' info '$remote_img' | grep -E '^(file format|virtual size|disk size):' || true
+    if [[ -n '$qemu_img' ]]; then
+      '$qemu_img' info '$remote_img' | grep -E '^(file format|virtual size|disk size):' || true
     fi
   "
 
-  ext="${remote_img##*.}"
   dest="${out_dir}/${host}-${format}.${ext}"
 
   if ((compress)) && [[ $ext == "qcow2" ]]; then
     remote_tmp="/tmp/gen-image-${host}-$$.qcow2"
     trap 'ssh -- "$ssh_target" "rm -f '\''$remote_tmp'\''" 2>/dev/null || true' EXIT
     echo "gen-image: 在 ${ssh_target} 压缩 qcow2..."
-    ssh -- "$ssh_target" "'$qemu_utils/bin/qemu-img' convert -c -O qcow2 '$remote_img' '$remote_tmp' && ls -lh '$remote_tmp'"
+    ssh -- "$ssh_target" "'$qemu_img' convert -c -O qcow2 '$remote_img' '$remote_tmp' && ls -lh '$remote_tmp'"
     scp -- "${ssh_target}:${remote_tmp}" "${dest}.part"
   else
     scp -- "${ssh_target}:${remote_img}" "${dest}.part"
@@ -90,13 +95,29 @@ if [[ -n $builder && ${builder#*@} != "$self_host" ]]; then
 else
   echo "gen-image: 本地构建 ${host} (${format})"
   store_out=$(nix build --no-link --print-out-paths "$attr")
+  toplevel_path=$(nix eval --raw "${toplevel_attr}.outPath")
   local_img=$(find "$store_out" -maxdepth 2 -type f ! -path '*/nix-support/*' | head -n 1)
   [[ -n $local_img ]] || { echo "gen-image: 未在 ${store_out} 找到镜像文件" >&2; exit 1; }
   ext="${local_img##*.}"
+
+  qemu_img=""
+  if [[ $ext == "qcow2" ]]; then
+    qemu_utils=$(nix build --no-link --print-out-paths --impure \
+      --expr "(import (builtins.getFlake (toString ./.)).inputs.nixpkgs { system = builtins.currentSystem; }).qemu-utils")
+    qemu_img="${qemu_utils}/bin/qemu-img"
+  fi
+
+  echo "gen-image: 闭包与镜像体积："
+  nix path-info -Sh "$toplevel_path" 2>/dev/null || true
+  ls -lh "$local_img"
+  if [[ -n $qemu_img ]]; then
+    "$qemu_img" info "$local_img" | grep -E '^(file format|virtual size|disk size):' || true
+  fi
+
   dest="${out_dir}/${host}-${format}.${ext}"
 
   if ((compress)) && [[ $ext == "qcow2" ]]; then
-    qemu-img convert -c -O qcow2 "$local_img" "${dest}.part"
+    "$qemu_img" convert -c -O qcow2 "$local_img" "${dest}.part"
   else
     cp -f "$local_img" "${dest}.part"
     chmod 644 "${dest}.part"

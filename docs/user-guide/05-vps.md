@@ -25,7 +25,7 @@ ip link show <网卡>         # MTU
 
 ### 3. 写主机配置并注册
 
-1. 复制 [hosts/vps/vps-cc/](../../hosts/vps/vps-cc/) 为 `hosts/vps/<主机>/`，改主机名与 `network.nix` 路径；磁盘选项见 [disko.nix](../../modules/features/system/disko.nix)（使用 `disko` 时硬件配置勿重复声明 `fileSystems`/`swapDevices`；新增第二台 VPS 时把 `hosts/vps/common.nix` 中针对 `vps-cc` 的 sops 路径、端口与防火墙拆回各主机）
+1. 新增主机配置并导入 `self.modules.nixos.vps` 主角色，再声明该机专属配置（可参考 [hosts/vps/vps-cc/](../../hosts/vps/vps-cc/) 或 [hosts/vps/vps-oc/amd-jp.nix](../../hosts/vps/vps-oc/amd-jp.nix)）；使用 [disko.nix](../../modules/features/system/disko.nix) 时勿重复声明 `fileSystems`/`swapDevices`，资源受限机型走镜像装机见 [hosts/vps/vps-oc/README.md](../../hosts/vps/vps-oc/README.md)
 2. 在 [hosts/default.nix](../../hosts/default.nix) 登记新主机，在 `~/.ssh/specific` 添加同名 SSH 别名（地址与端口）
 3. 执行 `git add hosts/vps/<主机>` 并验证构建：
 
