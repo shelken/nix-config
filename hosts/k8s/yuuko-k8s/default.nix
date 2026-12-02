@@ -1,8 +1,8 @@
 { myvars, self, ... }:
 {
   imports = [
-    ../common.nix
-    ../lima.nix
+    self.modules.nixos.k8s
+    self.modules.nixos.lima-guest
     self.modules.nixos.sops
   ];
 
@@ -22,4 +22,6 @@
     role = "agent";
     nodeLabels = [ "node-type=lightweight" ];
   };
+
+  system.stateVersion = "26.05";
 }

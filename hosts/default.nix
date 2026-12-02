@@ -14,6 +14,17 @@ in
     nixos-modules = [ ./vps/vps-cc ];
   };
 
+  vps-oc-amd = {
+    type = "nixos";
+    system = "x86_64-linux";
+    buildHost = "homelab-1";
+    deploy = rootDeploy // {
+      remoteBuild = false;
+      fastConnection = false;
+    };
+    nixos-modules = [ ./vps/vps-oc/amd-jp.nix ];
+  };
+
   hk1box = {
     type = "nixos";
     system = "aarch64-linux";

@@ -52,7 +52,6 @@ in
     };
   };
 
-  boot.kernelModules = [ "tcp_bbr" ];
   boot.kernel.sysctl = {
     "net.ipv4.ip_forward" = 1;
     # 单臂：进出是同一个网口，内核默认会给客户端发 ICMP 重定向，
@@ -61,7 +60,6 @@ in
     "net.ipv4.conf.default.send_redirects" = 0;
     "net.ipv4.conf.eth0.send_redirects" = 0;
     "net.core.default_qdisc" = "fq";
-    "net.ipv4.tcp_congestion_control" = "bbr";
   };
 
   sops.defaultSopsFile = inputs.secrets + "/sops/secrets/hosts/hk1box.yaml";

@@ -94,10 +94,10 @@ sudo darwin-uninstaller
 # 部署
 
 ```bash
-just deploy-diff                         # 检查各主机待部署差异
-just deploy-all                          # 确认后逐台部署有差异的主机
-just deploy <主机>                       # 远程部署单台主机
-just linux::gen-image <host> <variant>   # 构建镜像变体（iso / qemu 等）并 rsync 上传到 PVE（覆盖 latest）
+just deploy-diff                                              # 检查各主机待部署差异
+just deploy-all                                               # 确认后逐台部署有差异的主机
+just deploy <主机>                                            # 远程部署单台主机
+just gen-image <host> <format> [--builder ...] [--compress]   # 生成 NixOS 磁盘镜像并保存到 ~/.local/share/nix-images/
 ```
 
 完整配方见 `just --list`，远程装机与回滚见 [VPS 指南](docs/user-guide/05-vps.md)

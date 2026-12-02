@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  echo "用法: deploy-host <host> [--builder <build-host>] [deploy-rs 参数...]" >&2
+  exit 2
+}
+
+(($# >= 1)) || usage
+host=$1
+shift
+
+builder=""
+deploy_args=()
+while (($#)); do
+  case "$1" in
+    --builder)
+      (($# >= 2)) || usage
+      builder=$2
+      shift 2
+      ;;
+    --builder=*)
+      builder=${1#--builder=}
+      shift
+      ;;
+    *)
+      deploy_args+=("$1")
+      shift
+      ;;
+  esac
+done
+
+if [[ -z $builder ]]; then
+  builder=$(nix eval --impure --raw --expr "
+    let hs = import ./hosts;
+    in if builtins.hasAttr \"$host\" hs then (hs.\"$host\".buildHost or \"\") else \"\"
+  " 2>/dev/null || true)
+fi
+
+self_host=$(hostname -s)
+if [[ -n $builder && ${builder#*@} != "$self_host" ]]; then
+  if [[ $builder == *@* ]]; then
+    ssh_target=$builder
+  else
+    ssh_target="root@${builder}"
+  fi
+  echo "deploy-host: 使用 ${ssh_target} 构建 ${host}"
+  out=$(nix build --eval-store auto --store "ssh-ng://${ssh_target}" \
+    --no-link --print-out-paths \
+    ".#deploy.nodes.${host}.profiles.system.path")
+  nix copy --from "ssh-ng://${ssh_target}" --no-check-sigs "$out"
+fi
+
+exec deploy --skip-checks ".#${host}" "${deploy_args[@]}"

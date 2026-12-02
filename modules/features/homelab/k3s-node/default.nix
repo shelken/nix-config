@@ -1,5 +1,7 @@
-{ inputs, ... }:
+{ config, inputs, ... }:
 {
+  flake.modules.nixos.k8s.imports = [ config.flake.modules.nixos.k3s-node ];
+
   flake.modules.nixos.k3s-node =
     {
       config,
@@ -159,24 +161,11 @@
           };
 
           boot.kernelModules = [
-            "tcp_bbr"
             "iscsi_tcp"
             "dm_crypt"
             "cifs"
             "nls_utf8" # cifs 的 iocharset=utf8 依赖
           ];
-          boot.kernel.sysctl = {
-            # 默认 128 个实例；kubelet 与各容器里的文件监视会用尽，报 too many open files
-            "fs.inotify.max_user_instances" = 8192;
-            "fs.inotify.max_user_watches" = 1048576;
-            # QUIC（cloudflare-tunnel、tailscale）要至少 7.5MB 的 UDP 缓冲，默认只有 208KB
-            "net.core.rmem_max" = 67108864;
-            "net.core.wmem_max" = 67108864;
-            "net.ipv4.tcp_congestion_control" = "bbr";
-            "net.ipv4.tcp_rmem" = "4096 87380 33554432";
-            "net.ipv4.tcp_wmem" = "4096 65536 33554432";
-            "net.ipv4.tcp_mtu_probing" = 1;
-          };
 
           networking.firewall.enable = false;
 
