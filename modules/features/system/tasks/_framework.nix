@@ -15,7 +15,10 @@ let
     homeDir = userHome;
     secretsEnabled = config.shelken.secrets.enable;
     opTokenFile =
-      if config.shelken.secrets.enable then userSops.secrets."op/service-account-token".path else null;
+      if config.shelken.secrets.enable && (userSops.secrets ? "op/service-account-token") then
+        userSops.secrets."op/service-account-token".path
+      else
+        null;
   };
 
   userHome = config.users.users.${myvars.username}.home;

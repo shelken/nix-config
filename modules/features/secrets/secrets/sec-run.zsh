@@ -19,7 +19,7 @@ if [[ -n "${SEC_RUN_VERBOSE:-}" ]]; then
   print -u2 -- "🔐 [sec-run] 变量: ${(j: :)${(f)"$(key_names $_sources)"}}"
 fi
 
-if ! command -v op >/dev/null 2>&1; then
+if ! command -v op >/dev/null 2>&1 || { [[ -z "${OP_SERVICE_ACCOUNT_TOKEN:-}" ]] && [[ ! -r "$SEC_RUN_TOKEN_FILE" ]]; }; then
   [[ -s "$SPECIFIC_ZSH" ]] && source "$SPECIFIC_ZSH"
   exec "$@"
 fi

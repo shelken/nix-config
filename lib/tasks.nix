@@ -7,6 +7,7 @@
 }:
 let
   launchdEnv = "SHELKEN_TASK_LAUNCHD";
+  isOpRef = lib.hasPrefix "op://";
 in
 rec {
   taskDefaults = {
@@ -65,6 +66,10 @@ rec {
           assertion = !t.enable || builtins.attrNames t.secrets == [ ] || secretsEnabled;
           message = "shelken.tasks.${name}: 声明了 secrets，需要主机启用 secrets (shelken.secrets.enable = true)";
         }
+        {
+          assertion = !t.enable || !(lib.any isOpRef (lib.attrValues t.secrets)) || opTokenFile != null;
+          message = "shelken.tasks.${name}: 使用了 op:// 凭据，需要主机声明 sops.secrets.\"op/service-account-token\"";
+        }
       ]) tasks
     );
 
@@ -96,7 +101,7 @@ rec {
   mkPackage =
     name: t:
     let
-      isOpRef = lib.hasPrefix "op://";
+      opTokenPath = if opTokenFile != null then opTokenFile else "<op-token-disabled>";
 
       readFileSecret = var: secretPath: ''
         if [ ! -r "${secretPath}" ]; then
@@ -108,11 +113,11 @@ rec {
       '';
 
       readOpSecret = var: ref: ''
-        if [ ! -r "${opTokenFile}" ]; then
-          echo "Task '${name}': 1Password service account token is not readable: ${opTokenFile}" >&2
+        if [ ! -r "${opTokenPath}" ]; then
+          echo "Task '${name}': 1Password service account token is not readable: ${opTokenPath}" >&2
           exit 1
         fi
-        if ! ${var}="$(OP_SERVICE_ACCOUNT_TOKEN="$(<"${opTokenFile}")" ${pkgs._1password-cli}/bin/op read ${lib.escapeShellArg ref})"; then
+        if ! ${var}="$(OP_SERVICE_ACCOUNT_TOKEN="$(<"${opTokenPath}")" ${pkgs._1password-cli}/bin/op read ${lib.escapeShellArg ref})"; then
           echo "Task '${name}': failed to resolve secret ${var} from ${ref}" >&2
           exit 1
         fi

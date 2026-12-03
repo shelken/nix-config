@@ -79,7 +79,14 @@ check "全部解析" $'A=Agent/ItemA 的值\nB=Agent/ItemB 的值\nrc=0' -- "${P
 check "参数与退出码原样传递" $'x y  z\nrc=7' -- sh -c 'echo "$1 $2"; exit 7' _ x "y  z"
 check "token 不进入目标命令" $'OP_SERVICE_ACCOUNT_TOKEN=<unset>\nrc=0' -- "${P[@]}" OP_SERVICE_ACCOUNT_TOKEN
 check "token 交给 op" $'call token=tok-secret\nrc=0' -- cat "$work/log"
-check "没有 token 文件时不设置 token" $'call token=<unset>\nrc=0' SEC_RUN_TOKEN_FILE="$work/none" -- cat "$work/log"
+printf 'export FALLBACK_VAR="from-specific"\n' >"$overlay"
+check "无 token 文件且未设环境变量时跳过 op 并加载覆盖层" \
+  $'FALLBACK_VAR=from-specific\nop=not-called\nrc=0' \
+  SEC_RUN_TOKEN_FILE="$work/none" -- sh -c 'echo "FALLBACK_VAR=${FALLBACK_VAR-<unset>}"; test ! -s "$1" && echo "op=not-called"' _ "$work/log"
+rm -f "$overlay"
+check "无 token 文件但传入环境变量 token 时仍调用 op" \
+  $'call token=env-tok\nrc=0' \
+  SEC_RUN_TOKEN_FILE="$work/none" OP_SERVICE_ACCOUNT_TOKEN="env-tok" -- cat "$work/log"
 check "值含空格等号换行" $'A=x = y\nz:Agent/ItemA 的值\nrc=0' FAKE_VALUE_PREFIX=$'x = y\nz:' -- "${P[@]}" A
 
 check "op 没给出最后一个变量也算成功" $'A=Agent/ItemA 的值\nB=<unset>\nrc=0' FAKE_DROP_KEYS=B -- "${P[@]}" A B

@@ -35,7 +35,6 @@
 
   flake.modules.homeManager.secrets =
     {
-      mylib,
       config,
       lib,
       pkgs,
@@ -72,8 +71,7 @@
         + "\n"
       );
 
-      opTokenSecret = "op/service-account-token";
-      opTokenFile = config.sops.secrets."${opTokenSecret}".path;
+      opTokenFile = "${config.sops.defaultSymlinkPath}/op/service-account-token";
 
       # -f：不读启动文件。调用者环境里没有 __NIX_DARWIN_SET_ENVIRONMENT_DONE 时（hc 守护进程启动的子代理），
       # /etc/zshenv 会把 PATH 重置成系统默认，mise 装的目标命令就找不到了
@@ -189,31 +187,6 @@
       config = mkIf cfg.enable {
         sops.age.keyFile = "${config.home.homeDirectory}/.config/sops/age/keys.txt";
         home.sessionVariables.SOPS_AGE_KEY_FILE = config.sops.age.keyFile;
-
-        sops.secrets =
-          (mylib.mkSopsSecrets [
-            opTokenSecret
-            "github/cli-token"
-          ])
-          // {
-            "wakatime/conf" = mylib.mkDefaultSecret {
-              path = "${config.home.homeDirectory}/.wakatime.cfg";
-            };
-            "asciinema/install-id" = mylib.mkDefaultSecret {
-              path = "${config.home.homeDirectory}/.config/asciinema/install-id";
-            };
-          };
-
-        sops.templates."gh-hosts.yml" = {
-          path = "${config.home.homeDirectory}/.config/gh/hosts.yml";
-          content = ''
-            github.com:
-                user: ${config.home.username}
-                oauth_token: ${config.sops.placeholder."github/cli-token"}
-                git_protocol: ssh
-          '';
-          mode = "0600";
-        };
 
         home.packages = [
           pkgs.gopass

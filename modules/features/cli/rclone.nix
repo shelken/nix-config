@@ -6,7 +6,6 @@
     {
       config,
       lib,
-      mylib,
       pkgs,
       ...
     }:
@@ -26,11 +25,11 @@
           home.packages = [ pkgs.rclone ];
         }
         (mkIf cfg.enable {
-          sops.secrets."drive/s3/url" = mylib.mkDefaultSecret { };
-          sops.secrets."drive/url" = mylib.mkDefaultSecret { };
-          sops.secrets."drive/s3/access_key_id" = mylib.mkDefaultSecret { };
-          sops.secrets."drive/s3/secret_access_key" = mylib.mkDefaultSecret { };
-          sops.secrets."drive/rclone/pass" = mylib.mkDefaultSecret { };
+          sops.secrets."drive/s3/url" = { };
+          sops.secrets."drive/url" = { };
+          sops.secrets."drive/s3/access_key_id" = { };
+          sops.secrets."drive/s3/secret_access_key" = { };
+          sops.secrets."drive/rclone/pass" = { };
 
           sops.templates."rclone.conf" = {
             content = ''

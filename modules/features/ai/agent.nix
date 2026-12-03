@@ -81,10 +81,19 @@
 
       config = lib.mkMerge [
         {
+          assertions = [
+            {
+              assertion = config.shelken.secrets.enable;
+              message = "ai: 需要主机启用 secrets (shelken.secrets.enable = true)";
+            }
+          ];
           home.file = agentsLinks;
           shelken.dev.tools.omp.files = ownedBy ".omp";
           shelken.dev.tools.pi.files = ownedBy ".pi";
         }
+        (lib.mkIf config.shelken.secrets.enable {
+          sops.secrets."op/service-account-token" = { };
+        })
         {
           shelken.dev.tools = lib.mkIf (cfg.sandboxInstructions != "") (
             let

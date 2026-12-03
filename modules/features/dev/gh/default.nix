@@ -1,5 +1,7 @@
 { config, ... }:
 {
+  flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.gh-auth ];
+
   flake.modules.homeManager.tui.imports = [
     config.flake.modules.homeManager.gh
     config.flake.modules.homeManager.gh-dash
@@ -87,4 +89,32 @@
       ];
     };
   };
+
+  flake.modules.homeManager.gh-auth =
+    { config, lib, ... }:
+    {
+      config = lib.mkMerge [
+        {
+          assertions = [
+            {
+              assertion = config.shelken.secrets.enable;
+              message = "gh-auth: 需要主机启用 secrets (shelken.secrets.enable = true)";
+            }
+          ];
+        }
+        (lib.mkIf config.shelken.secrets.enable {
+          sops.secrets."github/cli-token" = { };
+          sops.templates."gh-hosts.yml" = {
+            path = "${config.home.homeDirectory}/.config/gh/hosts.yml";
+            content = ''
+              github.com:
+                  user: ${config.home.username}
+                  oauth_token: ${config.sops.placeholder."github/cli-token"}
+                  git_protocol: ssh
+            '';
+            mode = "0600";
+          };
+        })
+      ];
+    };
 }
