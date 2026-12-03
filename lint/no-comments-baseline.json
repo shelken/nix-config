@@ -8,7 +8,6 @@
   "hosts/hk1box/sing-box.nix": 6,
   "hosts/k8s/homelab-1/default.nix": 2,
   "hosts/k8s/sakamoto-k8s/default.nix": 4,
-  "hosts/mio/tasks/pi-ping.nix": 1,
   "hosts/router-mine/firmware.nix": 2,
   "hosts/router-mine/hardware.nix": 1,
   "hosts/router-mine/home-ops/avahi.nix": 1,

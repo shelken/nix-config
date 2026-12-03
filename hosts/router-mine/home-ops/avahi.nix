@@ -8,6 +8,7 @@
       content = ''
         [server]
         check-response-ttl=no
+        cache-entries-max=0
         use-ipv4=yes
         use-ipv6=no
         allow-interfaces=br-lan.6,br-lan.50
