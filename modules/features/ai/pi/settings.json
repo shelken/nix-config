@@ -5,6 +5,9 @@
   "compaction": {
     "reserveTokens": 22000,
     "modelOverrides": {
+      "mp/codex/gpt-6-sol": {
+        "reserveTokens": 22000
+      },
       "mp/qwenwork/deepseek-flash": {
         "reserveTokens": 750000
       },
@@ -35,8 +38,8 @@
       "mp/loomy/DeepSeek-V4.1-Flash": {
         "reserveTokens": 798576
       },
-      "mp/codex/gpt-6-sol": {
-        "reserveTokens": 22000
+      "mp/codex/gpt-6.1-sol": {
+        "reserveTokens": 250000
       }
     }
   },
@@ -45,6 +48,7 @@
     "+codemode"
   ],
   "enabledModels": [
+    "mp/codex/gpt-6-sol:high",
     "mp/qwenwork/deepseek-flash:high",
     "mp-agy/agy-cli/gemini-4-hydrogen:high",
     "mp-agy/agy-cli/gemini-4-neon:high",
@@ -56,7 +60,7 @@
     "mp/loomy/GLM-5.3-Flash:high",
     "anthropic/claude-sonnet-5-5:high",
     "mp/loomy/DeepSeek-V4.1-Flash:high",
-    "mp/codex/gpt-6-sol:high"
+    "mp/codex/gpt-6.1-sol:high"
   ],
   "extensions": [],
   "fullscreenScrollbar": "auto",
