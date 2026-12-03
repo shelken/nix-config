@@ -1,3 +1,4 @@
+{ inputs, ... }:
 {
   flake.modules.nixos.hysteria2 =
     {
@@ -9,6 +10,7 @@
     }:
     let
       cfg = config.shelken.hysteria2;
+      vpsSecrets = inputs.secrets + "/sops/secrets/vps.yaml";
     in
     {
       options.shelken.hysteria2 = {
@@ -60,12 +62,18 @@
       }
       // lib.optionalAttrs (options ? sops) {
         sops.secrets = {
-          "hysteria2/obfs-password" = { };
-          "hysteria2/auth-password" = { };
+          "hysteria2/obfs-password" = {
+            sopsFile = vpsSecrets;
+          };
+          "hysteria2/auth-password" = {
+            sopsFile = vpsSecrets;
+          };
           "hysteria2/tls-cert" = {
+            sopsFile = vpsSecrets;
             restartUnits = [ "hysteria2.service" ];
           };
           "hysteria2/tls-key" = {
+            sopsFile = vpsSecrets;
             restartUnits = [ "hysteria2.service" ];
           };
         };
