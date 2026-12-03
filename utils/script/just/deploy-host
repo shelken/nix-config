@@ -64,7 +64,7 @@ type=$(nix eval --raw --impure --expr "
   in if builtins.hasAttr \"$host\" hs then hs.\"$host\".type else \"\"
 " 2>/dev/null || true)
 
-key_file="" owner=""
+key_file="" owner="" ssh_user="root"
 if [[ $type == nixos ]]; then
   key_file=$(nix eval --raw ".#nixosConfigurations.${host}.config.sops.age.keyFile" 2>/dev/null || true)
 elif [[ $type == darwin ]]; then
@@ -72,12 +72,13 @@ elif [[ $type == darwin ]]; then
     --apply 'u: builtins.head (builtins.attrNames u)' 2>/dev/null | tr -d '"' || true)
   key_file=$(nix eval --raw ".#darwinConfigurations.${host}.config.home-manager.users.${user}.sops.age.keyFile" 2>/dev/null || true)
   owner=$user
+  ssh_user=$user
 fi
 
 if [[ -n $key_file && $dry_run == false ]]; then
   key=$(sops -d --output-type json "$secrets_path/sops/secrets/age.yaml" \
     | jq -er --arg host "$host" '.[$host] | select(type == "string" and length > 0)')
-  printf '%s\n' "$key" | ssh "root@${host}" \
+  printf '%s\n' "$key" | ssh "${ssh_user}@${host}" \
     "umask 077; mkdir -p '${key_file%/*}' && cat > '$key_file' && chmod 600 '$key_file'${owner:+ && chown '$owner' '$key_file'}"
   unset key
 fi
