@@ -1,7 +1,7 @@
 {
   self,
   myvars,
-  inputs,
+  mylib,
   ...
 }:
 let
@@ -62,7 +62,7 @@ in
     "net.core.default_qdisc" = "fq";
   };
 
-  sops.defaultSopsFile = inputs.secrets + "/sops/secrets/hosts/hk1box.yaml";
+  sops.defaultSopsFile = mylib.mkSopsFile "hosts/hk1box.yaml";
 
   system.stateVersion = "26.05";
 }

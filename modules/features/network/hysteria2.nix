@@ -1,4 +1,4 @@
-{ inputs, ... }:
+{ ... }:
 {
   flake.modules.nixos.hysteria2 =
     {
@@ -6,11 +6,12 @@
       lib,
       options,
       pkgs,
+      mylib,
       ...
     }:
     let
       cfg = config.shelken.hysteria2;
-      vpsSecrets = inputs.secrets + "/sops/secrets/vps.yaml";
+      vpsSecrets = mylib.mkSopsFile "vps.yaml";
     in
     {
       options.shelken.hysteria2 = {

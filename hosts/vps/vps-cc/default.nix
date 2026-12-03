@@ -1,6 +1,7 @@
 {
   self,
   inputs,
+  mylib,
   myvars,
   ...
 }:
@@ -81,7 +82,7 @@ in
   };
   systemd.tmpfiles.rules = [ "d /data/docker 0755 root root -" ];
 
-  sops.defaultSopsFile = inputs.secrets + "/sops/secrets/hosts/vps-cc.yaml";
+  sops.defaultSopsFile = mylib.mkSopsFile "hosts/vps-cc.yaml";
 
   # 服务商的路由器会发路由通告，内核据此在网卡上再生成自动地址，并排在静态地址之前。
   # 监听通配地址的 UDP 服务（hysteria2、derp 的 STUN）回包时，内核选自动地址当源地址，

@@ -1,6 +1,7 @@
 {
   inputs,
   lib,
+  mylib,
   myvars,
   hosts,
   ...
@@ -104,7 +105,7 @@ in
             }).json.overrideAttrs
               (old: {
                 passthru = (old.passthru or { }) // {
-                  sopsFile = inputs.secrets + "/sops/secrets/hosts/${name}.yaml";
+                  sopsFile = mylib.mkSopsFile "hosts/${name}.yaml";
                 };
               })
           )

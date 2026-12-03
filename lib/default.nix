@@ -16,6 +16,12 @@ rec {
   mkHomeManagerModule = import ./homeManagerModule.nix;
   mkHomeConfigurations = import ./homeConfigurations.nix { inherit lib myvars; };
   relativeToRoot = lib.path.append ../.;
+  mkSopsFile =
+    relPath:
+    builtins.path {
+      path = secrets + "/sops/secrets/${relPath}";
+      name = builtins.baseNameOf relPath;
+    };
 
   mkBoolOpt =
     default: description:
@@ -103,7 +109,7 @@ rec {
   mkDefaultSecret =
     overrides@{ ... }:
     {
-      sopsFile = secrets + "/sops/secrets/${myvars.username}/default.yaml";
+      sopsFile = mkSopsFile "${myvars.username}/default.yaml";
       mode = "0500";
     }
     // overrides;

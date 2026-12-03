@@ -1,4 +1,4 @@
-{ config, inputs, ... }:
+{ config, ... }:
 {
   flake.modules.nixos.k8s.imports = [ config.flake.modules.nixos.k3s-node ];
 
@@ -9,6 +9,7 @@
       options,
       pkgs,
       myvars,
+      mylib,
       ...
     }:
     let
@@ -192,7 +193,7 @@
             };
 
             sops.secrets.k3s-token = {
-              sopsFile = inputs.secrets + "/sops/secrets/k8s.yaml";
+              sopsFile = mylib.mkSopsFile "k8s.yaml";
             };
           }
         ))

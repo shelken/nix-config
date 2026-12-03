@@ -1,5 +1,5 @@
 {
-  inputs,
+  mylib,
   pkgs,
   self,
   ...
@@ -23,7 +23,7 @@ in
     self.modules.nixos.qemu-guest
   ];
 
-  sops.defaultSopsFile = inputs.secrets + "/sops/secrets/hosts/homelab-1.yaml";
+  sops.defaultSopsFile = mylib.mkSopsFile "hosts/homelab-1.yaml";
 
   networking.hostName = "homelab-1";
 
