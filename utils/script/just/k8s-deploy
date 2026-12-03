@@ -33,7 +33,7 @@ healthy() {
 echo "部署顺序: ${nodes[*]}"
 for n in "${nodes[@]}"; do
   echo "==> $n: 部署"
-  deploy --skip-checks ".#$n"
+  "$(dirname "$0")/deploy-host" "$n"
   echo "==> $n: 等待健康（最多 ${timeout}s）"
   deadline=$((SECONDS + timeout))
   until healthy "$n"; do
