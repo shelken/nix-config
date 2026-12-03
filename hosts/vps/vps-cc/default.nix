@@ -10,12 +10,19 @@ in
 {
   imports = [
     self.modules.nixos.vps
+    self.modules.nixos.tailscale
+    self.modules.nixos.hysteria2
     self.modules.nixos.disko
     self.modules.nixos.sops
     self.modules.nixos.sops-passwords
     self.modules.nixos.docker
     ./apps
   ];
+
+  shelken.hysteria2.bandwidth = {
+    up = "160 mbps";
+    down = "160 mbps";
+  };
 
   shelken.disko = {
     device = "/dev/vda";
@@ -41,7 +48,6 @@ in
       allowedUDPPorts = [
         443
         3478
-        10357
       ];
     };
     interfaces.${net.interface} = {

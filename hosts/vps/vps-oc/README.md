@@ -50,3 +50,8 @@ just deploy vps-oc-amd --builder <host>
 ```
 
 命令自动在 `buildHost`（`homelab-1`）编译 `deploy-rs` 闭包并拉回 `mio`，再以 `fastConnection = false` 推送到 `vps-oc-amd` 并启用 magic rollback
+
+## 服务与端口
+
+- Hysteria2 由 `modules/features/network/hysteria2.nix` 原生运行，监听 `10357/udp`，密码与自签证书由 `sops/secrets/hosts/vps-oc-amd.yaml` 解密注入（依赖机上 `/var/lib/sops-nix/key.txt`）
+- OCI 控制台 Subnet 的 Security List 需放行入站 `10357/udp`
