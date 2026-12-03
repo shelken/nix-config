@@ -95,7 +95,7 @@ sudo darwin-uninstaller
 
 ```bash
 just deploy-diff                                              # 检查各主机待部署差异
-just deploy-all                                               # 确认后逐台部署有差异的主机
+just deploy-all                                               # macOS 逐台、普通 NixOS 并发、k3s 滚动部署
 just deploy <主机>                                            # 远程部署单台主机
 just gen-image <host> <format> [--builder ...] [--compress]   # 生成 NixOS 磁盘镜像并保存到 ~/.local/share/nix-images/
 ```

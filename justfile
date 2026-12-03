@@ -48,7 +48,7 @@ gen-image host format *args:
 deploy-diff *hosts:
     @{{ justfile_directory() }}/utils/script/just/deploy_diff.py {{ hosts }}
 
-[doc('先 deploy-diff，确认后逐台部署需部署的主机，用法: just deploy-all [主机...]')]
+[doc('先 deploy-diff，确认后逐台部署 macOS、最多并发 3 台普通 NixOS、滚动部署 k3s，用法: just deploy-all [主机...]')]
 [group('build')]
 [macos]
 deploy-all *hosts:

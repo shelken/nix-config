@@ -9,8 +9,8 @@
 
 主机名单：hosts/default.nix 里带 deploy 的主机，排除 deployDiff = false 的
 
---deploy：检查完后列出需部署的主机，回车确认后逐台 just deploy，失败的跳过，最后汇总；
-  k3s 节点合并交给 just k8s::deploy，由它定顺序、逐台等健康
+--deploy：检查完后列出需部署的主机，回车确认后逐台部署 macOS，普通 NixOS 最多并发 3 台；
+  最后由 just k8s::deploy 逐台部署 k3s 并等健康，失败后继续其余步骤，最后汇总
 """
 import argparse
 import json
@@ -18,10 +18,12 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 EVAL_JOBS = 3
+DEPLOY_JOBS = 3
 PROBE_TIMEOUT = 45
 SHOW = 12
 
@@ -324,16 +326,34 @@ def deploy_steps(hosts):
     if r.returncode:
         sys.exit(f"读取 k3s 节点失败：{error_tail(r.stderr)}")
     k3s = set(json.loads(r.stdout))
-    steps = [(h, ["just", "deploy", h]) for h in hosts if h not in k3s]
-    nodes = [h for h in hosts if h in k3s]
+    steps = [(h, ["just", "deploy", h]) for h in sorted(hosts) if h not in k3s]
+    nodes = sorted(h for h in hosts if h in k3s)
     if nodes:
         steps.append(("k3s: " + " ".join(nodes), ["just", "k8s::deploy", *nodes]))
     return steps
 
 
-def deploy(hosts):
+def deploy_step(name, cmd, output_lock, interactive=False):
+    start = time.monotonic()
+    if interactive:
+        ok = subprocess.run(cmd).returncode == 0
+    else:
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1) as process:
+            for line in process.stdout:
+                with output_lock:
+                    print(f"[{name}] {line}", end="", flush=True)
+            ok = process.wait() == 0
+    return ok, time.monotonic() - start
+
+
+def deploy(hosts, kinds):
     steps = deploy_steps(hosts)
-    print(f"\n待部署 {len(hosts)} 台，分 {len(steps)} 步：")
+    ordinary = [(name, cmd) for name, cmd in steps if not name.startswith("k3s: ")]
+    darwin = [(name, cmd) for name, cmd in ordinary if kinds[name] == "darwin"]
+    nixos = [(name, cmd) for name, cmd in ordinary if kinds[name] == "nixos"]
+    k3s = steps[-1] if len(ordinary) != len(steps) else None
+    steps = darwin + nixos + ([k3s] if k3s else [])
+    print(f"\n待部署 {len(hosts)} 台：macOS 逐台、普通 NixOS 最多并发 {DEPLOY_JOBS} 台、k3s 滚动部署")
     for name, _ in steps:
         print(f"  {name}")
     try:
@@ -343,27 +363,40 @@ def deploy(hosts):
         print()
         return
     results = {}
-    for i, (name, cmd) in enumerate(steps, 1):
-        print(f"\n===== [{i}/{len(steps)}] 部署 {name} =====", flush=True)
-        start = time.monotonic()
-        ok = subprocess.run(cmd).returncode == 0
-        results[name] = f"{'成功' if ok else '失败'}  {time.monotonic() - start:.0f}s"
+    output_lock = threading.Lock()
+    for name, cmd in darwin:
+        print(f"\n===== 部署 {name} =====", flush=True)
+        results[name] = deploy_step(name, cmd, output_lock, interactive=True)
+    if nixos:
+        print(f"\n===== 并发部署 {len(nixos)} 台普通 NixOS 主机 =====", flush=True)
+        with ThreadPoolExecutor(max_workers=DEPLOY_JOBS) as pool:
+            futures = {pool.submit(deploy_step, name, cmd, output_lock): name for name, cmd in nixos}
+            for future in as_completed(futures):
+                name = futures[future]
+                results[name] = future.result()
+                print(f"[{name}] {'成功' if results[name][0] else '失败'}  {results[name][1]:.0f}s", flush=True)
+    if k3s:
+        name, cmd = k3s
+        print(f"\n===== 滚动部署 {name} =====", flush=True)
+        results[name] = deploy_step(name, cmd, output_lock)
     print("\n部署结果：")
-    for host, result in results.items():
-        print(f"  {host}  {result}")
-    if any(r.startswith("失败") for r in results.values()):
+    for name, _ in steps:
+        ok, duration = results[name]
+        print(f"  {name}  {'成功' if ok else '失败'}  {duration:.0f}s")
+    if any(not ok for ok, _ in results.values()):
         sys.exit(1)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("hosts", nargs="*", help="只检查这些主机，默认全部")
-    parser.add_argument("--deploy", action="store_true", help="检查完后逐台部署需部署的主机")
+    parser.add_argument("--deploy", action="store_true", help="检查完后部署需部署的主机")
     args = parser.parse_args()
 
-    outdated = diff(list_hosts(args.hosts))
+    hosts = list_hosts(args.hosts)
+    outdated = diff(hosts)
     if args.deploy and outdated:
-        deploy(outdated)
+        deploy(outdated, hosts)
 
 
 if __name__ == "__main__":
