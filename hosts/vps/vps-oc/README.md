@@ -53,5 +53,5 @@ just deploy vps-oc-amd --builder <host>
 
 ## 服务与端口
 
-- Hysteria2 由 `modules/features/network/hysteria2.nix` 原生运行，监听 `10357/udp`，密码与自签证书由 `sops/secrets/hosts/vps-oc-amd.yaml` 解密注入（依赖机上 `/var/lib/sops-nix/key.txt`）
-- OCI 控制台 Subnet 的 Security List 需放行入站 `10357/udp`
+- Hysteria2 由 `modules/features/network/hysteria2.nix` 原生运行，监听 `10357/udp`，密码与自签证书由共享文件 `sops/secrets/vps.yaml` 解密注入（依赖机上 `/var/lib/sops-nix/key.txt`）
+- OCI 控制台 Subnet 的 Security List 放行入站全部协议（`0.0.0.0/0` 与 `::/0`），由机内 NixOS `networking.firewall` 统一管理开放端口

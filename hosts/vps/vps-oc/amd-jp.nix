@@ -1,4 +1,4 @@
-{ inputs, self, ... }:
+{ self, ... }:
 {
   imports = [
     self.modules.nixos.vps
@@ -33,8 +33,6 @@
     hostName = "vps-oc-amd";
     useDHCP = true;
   };
-
-  sops.defaultSopsFile = inputs.secrets + "/sops/secrets/hosts/vps-oc-amd.yaml";
 
   system.stateVersion = "26.05";
 }
