@@ -51,4 +51,35 @@ if [[ -n $builder && ${builder#*@} != "$self_host" ]]; then
   nix copy --from "ssh-ng://${ssh_target}" --no-check-sigs "$out"
 fi
 
+secrets_path=$(nix eval --raw --impure --expr 'builtins.getFlake (toString ./.)' \
+  --apply 'f: f.inputs.secrets.outPath')
+
+dry_run=false
+for arg in "${deploy_args[@]}"; do
+  [[ $arg == --dry-activate ]] && dry_run=true
+done
+
+type=$(nix eval --raw --impure --expr "
+  let hs = import ./hosts;
+  in if builtins.hasAttr \"$host\" hs then hs.\"$host\".type else \"\"
+" 2>/dev/null || true)
+
+key_file="" owner=""
+if [[ $type == nixos ]]; then
+  key_file=$(nix eval --raw ".#nixosConfigurations.${host}.config.sops.age.keyFile" 2>/dev/null || true)
+elif [[ $type == darwin ]]; then
+  user=$(nix eval --json ".#darwinConfigurations.${host}.config.home-manager.users" \
+    --apply 'u: builtins.head (builtins.attrNames u)' 2>/dev/null | tr -d '"' || true)
+  key_file=$(nix eval --raw ".#darwinConfigurations.${host}.config.home-manager.users.${user}.sops.age.keyFile" 2>/dev/null || true)
+  owner=$user
+fi
+
+if [[ -n $key_file && $dry_run == false ]]; then
+  key=$(sops -d --output-type json "$secrets_path/sops/secrets/age.yaml" \
+    | jq -er --arg host "$host" '.[$host] | select(type == "string" and length > 0)')
+  printf '%s\n' "$key" | ssh "root@${host}" \
+    "umask 077; mkdir -p '${key_file%/*}' && cat > '$key_file' && chmod 600 '$key_file'${owner:+ && chown '$owner' '$key_file'}"
+  unset key
+fi
+
 exec deploy --skip-checks ".#${host}" "${deploy_args[@]}"
