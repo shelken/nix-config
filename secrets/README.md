@@ -22,7 +22,7 @@ age-keygen -o ~/.config/sops/age/keys.txt
 age-keygen -y ~/.config/sops/age/keys.txt   # 公钥填入 secrets.nix/.sops.yaml
 ```
 
-在 `secrets.nix` 中编辑密文：`sops sops/secrets/shelken/default.yaml`
+在 `secrets.nix` 中编辑密文：`sops sops/secrets/hosts/<主机>.yaml`
 
 ## 日常维护
 
