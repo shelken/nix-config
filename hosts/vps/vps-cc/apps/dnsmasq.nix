@@ -1,13 +1,18 @@
-{ config, myvars, ... }:
+{
+  config,
+  inputs,
+  myvars,
+  ...
+}:
 let
+  mainDomain = import (inputs.secrets + "/main-domain.nix");
   address = myvars.networking.hostAddress."vps-cc-ts".address;
 in
 #  这里试过走 nixpkgs 的原生 module，落不下来：`services.dnsmasq.configFile`
-#  是 readOnly 的，配置只能由 `settings` 生成，而这份配置里的主域名与集群网关
+#  是 readOnly 的，配置只能由 `settings` 生成，而这份配置里的集群网关
 #  地址来自 sops，sops 只能渲染整份文件，因此改为容器挂载 sops 渲染文件。
 {
   sops.secrets = {
-    "main-domain" = { };
     "cluster/k8s-gateway-address" = { };
   };
 
@@ -19,15 +24,11 @@ in
       no-resolv
       strict-order
 
-      server=/int.${config.sops.placeholder."main-domain"}/${
-        config.sops.placeholder."cluster/k8s-gateway-address"
-      }
-      server=/${config.sops.placeholder."main-domain"}/${
-        config.sops.placeholder."cluster/k8s-gateway-address"
-      }
+      server=/int.${mainDomain}/${config.sops.placeholder."cluster/k8s-gateway-address"}
+      server=/${mainDomain}/${config.sops.placeholder."cluster/k8s-gateway-address"}
 
-      server=/${config.sops.placeholder."main-domain"}/1.1.1.1
-      server=/${config.sops.placeholder."main-domain"}/8.8.8.8
+      server=/${mainDomain}/1.1.1.1
+      server=/${mainDomain}/8.8.8.8
       server=1.1.1.1
       server=8.8.8.8
     '';
