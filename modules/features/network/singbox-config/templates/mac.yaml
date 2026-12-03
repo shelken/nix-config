@@ -2,6 +2,6 @@ subs:
   - "{{ op://Projects/proxy/subs-miaona }}"
 nodes:
   - "{{ op://Projects/proxy/vps-hy2 }}"
-  - "{{ op://Projects/proxy/vps-oc-hy2 }}"
+  - "{{ op://Projects/proxy/vps-hy2-oc }}"
   - "{{ op://Projects/proxy/vps-anytls }}"
 template_url: https://raw.githubusercontent.com/shelken/proxy/main/config/sing-box/template.json
