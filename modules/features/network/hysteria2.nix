@@ -110,11 +110,11 @@
           serviceConfig = {
             DynamicUser = true;
             LoadCredential = [
-              "config:${config.sops.templates."hysteria2-config.yaml".path}"
+              "config.yaml:${config.sops.templates."hysteria2-config.yaml".path}"
               "tls-cert:${config.sops.secrets."hysteria2/tls-cert".path}"
               "tls-key:${config.sops.secrets."hysteria2/tls-key".path}"
             ];
-            ExecStart = "${pkgs.hysteria}/bin/hysteria server -c %d/config";
+            ExecStart = "${pkgs.hysteria}/bin/hysteria server -c %d/config.yaml";
             Restart = "always";
             RestartSec = "5s";
             AmbientCapabilities = lib.optional (cfg.port < 1024) "CAP_NET_BIND_SERVICE";
