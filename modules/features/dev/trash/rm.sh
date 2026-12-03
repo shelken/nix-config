@@ -1,4 +1,4 @@
-if [ "$EUID" -eq 0 ]; then
+if [ -n "${NIX_BUILD_TOP:-}" ] || [ "$EUID" -eq 0 ]; then
   exec /bin/rm "$@"
 fi
 
