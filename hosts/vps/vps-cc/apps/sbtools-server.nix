@@ -10,7 +10,7 @@
   };
 
   virtualisation.oci-containers.containers.sbtools-server = {
-    image = "ghcr.io/shelken/proxy/sbtools-server:v0.8.7@sha256:faa908422e8722ba4f2007740a0f7263fff74d05706c5638a657af4996fa51e9";
+    image = "ghcr.io/shelken/proxy/sbtools-server:v0.8.8@sha256:0f3bf13d9aa4e2e94d10a2a65a3ff5ce8169daf5e8ba716d7656d91eab2fecc3";
     autoStart = true;
     environment = {
       TZ = "Asia/Shanghai";
