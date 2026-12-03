@@ -4,6 +4,7 @@
 
   flake.modules.homeManager.trash =
     {
+      config,
       pkgs,
       lib,
       ...
@@ -14,20 +15,25 @@
           rmAsTrash = pkgs.writeShellScriptBin "rm" (
             "TRASH_BIN=${lib.escapeShellArg "${pkgs.darwin.trash}/bin/trash"}\n" + builtins.readFile ./rm.sh
           );
+          rmBin = "${rmAsTrash}/bin/rm";
+          bashEnv = pkgs.writeText "rm-as-trash-bash-env.sh" ''
+            if [ -n "''${BASH_EXECUTION_STRING:-}" ] && [ -z "''${NIX_BUILD_TOP:-}" ]; then
+              case "$BASH_EXECUTION_STRING" in
+                *"' stdlib)\" && __main__ "*) ;;
+                *) rm() { ${rmBin} "$@"; } ;;
+              esac
+            fi
+          '';
         in
         {
-          home.packages = [
-            pkgs.darwin.trash
-            rmAsTrash
-          ];
+          home.packages = [ pkgs.darwin.trash ];
+          home.shellAliases.rm = rmBin;
+          home.sessionVariables.BASH_ENV = "${bashEnv}";
 
-          programs.direnv.stdlib = ''
-            for _fn in use_flake use_nix; do
-              if declare -f "$_fn" >/dev/null 2>&1 && ! declare -f "_orig_$_fn" >/dev/null 2>&1; then
-                eval "_orig_$_fn() $(declare -f "$_fn" | sed '1d')"
-                eval "$_fn() { _orig_$_fn \"\$@\" && PATH_add \"${rmAsTrash}/bin\"; }"
-              fi
-            done
+          programs.zsh.envExtra = lib.mkIf config.programs.zsh.enable ''
+            if [[ ! -o interactive && -n "''${ZSH_EXECUTION_STRING:-}" && -z "''${NIX_BUILD_TOP:-}" ]]; then
+              rm() { ${rmBin} "$@"; }
+            fi
           '';
         }
       );
