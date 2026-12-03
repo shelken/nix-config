@@ -10,14 +10,13 @@ HK1 Box（Amlogic S905X3，4G 内存，千兆网口）单臂旁路由，只跑 s
 
 ## 订阅与 secrets
 
-订阅 URL 由 `singbox-config router` 生成（设计见 [singbox-config](../../modules/features/network/singbox-config/README.md)），按 [VPS 指南](../../docs/user-guide/05-vps.md) 在 `secrets` 仓库创建 `sops/secrets/hosts/hk1box.yaml`，写入 `sing-box-sub-url` 键并 `just upp secrets`
-
-更换 URL 并部署后不会自动重拉，手动触发：
+订阅 URL 是运行态文件 `/var/lib/sing-box-sub/url`，不进 secrets 仓库，由 Mac 推送并立即拉取（见 [singbox-config](../../modules/features/network/singbox-config/README.md)）：
 
 ```bash
-ssh root@hk1box systemctl start sing-box-sub-update
-ssh root@hk1box journalctl -u sing-box-sub-update -n 20
+singbox-config router --push hk1box
 ```
+
+重装 eMMC 后该文件不存在，`sing-box-sub-update` 会失败，推送一次即恢复。`sops/secrets/hosts/hk1box.yaml` 仍供登录口令使用
 
 ## 救援 U 盘与 eMMC 备份
 
@@ -58,7 +57,7 @@ scp hk1box-age.txt hk1box:/mnt/var/lib/sops-nix/key.txt
 ssh hk1box 'chmod 400 /mnt/var/lib/sops-nix/key.txt'
 ```
 
-装完顺序：**断电 → 拔 U 盘 → 通电**。设备无 RTC，开机头几分钟墙钟与 `uptime` 可能异常，待 NTP 同步后恢复；`sing-box-sub-update.timer` 开机 1 分钟后（加随机延迟）才拉订阅，首次开机可手动 `systemctl start sing-box-sub-update`
+装完顺序：**断电 → 拔 U 盘 → 通电**。设备无 RTC，开机头几分钟墙钟与 `uptime` 可能异常，待 NTP 同步后恢复；首次开机还没有订阅 URL，在 Mac 上执行 `singbox-config router --push hk1box`
 
 ### 别在 U 盘系统上跑 deploy / nixos-rebuild
 

@@ -3,10 +3,11 @@
 ## 生成订阅 URL
 
 ```bash
-singbox-config <mac|ios|router>
+singbox-config mac                   # 写进剪切板，粘到 SFM
+singbox-config router --push hk1box  # 推到主机并立即拉取
 ```
 
-改模板后先 `just hm` 让已安装生成器指向新模板再执行；router 的 URL 写入 secrets 仓库 `sops/secrets/hosts/hk1box.yaml` 的 `sing-box-sub-url`（见 `hosts/hk1box/README.md`）。仅模板、节点或 `clash-secret` 变化时需要重新生成
+平台即 `templates/` 下的文件名，对照 proxy 仓库的 `config/sing-box/platforms/`。改模板后先 `just hm` 让已安装生成器指向新模板再执行。`--push` 经 SSH 把 URL 写入主机的 `/var/lib/sing-box-sub/url`（0600），再启动 `sing-box-sub-update` 并打印其日志。仅模板、节点或 `clash-secret` 变化时需要重新生成
 
 ## 路由端 overlay 与约定
 

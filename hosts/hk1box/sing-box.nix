@@ -8,7 +8,7 @@ let
   stateDir = "/var/lib/sing-box-sub";
   configFile = "${stateDir}/config.json";
   sing-box = config.services.sing-box.package;
-  urlFile = config.sops.secrets.sing-box-sub-url.path;
+  urlFile = "${stateDir}/url";
 
   update = pkgs.writeShellApplication {
     name = "sing-box-sub-update";
@@ -55,8 +55,6 @@ in
     (lib.mkIf config.services.sing-box.enable {
       # system 栈的 TCP 经 TUN 回注内核，需在输入链的 conntrack 检查前放行。
       networking.firewall.trustedInterfaces = [ "tun0" ];
-
-      sops.secrets.sing-box-sub-url = { };
 
       systemd.tmpfiles.rules = [
         "d ${stateDir} 0750 root sing-box -"

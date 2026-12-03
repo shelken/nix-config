@@ -426,10 +426,10 @@
     "secrets": {
       "flake": false,
       "locked": {
-        "lastModified": 1796262467,
-        "narHash": "sha256-C5meZWEYTT/zT0EvGiTFN4/KZ2/LDTBhEj+/qY00b3c=",
+        "lastModified": 1796268427,
+        "narHash": "sha256-cmpRMzVPXUIEYyXn9WTQRzeikc+fQZljizVdW/h7zf8=",
         "ref": "refs/heads/main",
-        "rev": "cc50124eb7121a3a2a4ba4cbd4bd78cbcabc01df",
+        "rev": "28f571aa1176cbc56e58724860698c48546384c3",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/shelken/secrets.nix.git"
