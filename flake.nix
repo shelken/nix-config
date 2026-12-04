@@ -135,10 +135,6 @@
       url = "git+https://github.com/cursor/plugins?ref=main&rev=aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb&shallow=1";
       flake = false;
     };
-    diagram-design = {
-      url = "git+https://github.com/cathrynlavery/diagram-design?ref=main&rev=8a6398c954b61fd98e0a7cfbd4f384ec10e1b7d6&shallow=1";
-      flake = false;
-    };
     humanlayer-skills = {
       url = "git+https://github.com/humanlayer/skills?ref=main&rev=4d69d20f6e9b57b4fcf0d501ccfb1be961f0f329&shallow=1";
       flake = false;

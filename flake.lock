@@ -99,25 +99,6 @@
         "type": "github"
       }
     },
-    "diagram-design": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796168753,
-        "narHash": "sha256-9HOfOY14dBmv49oUBs8ETZCcRTaBf0+kA8X+/5r8uEE=",
-        "ref": "main",
-        "rev": "8a6398c954b61fd98e0a7cfbd4f384ec10e1b7d6",
-        "shallow": true,
-        "type": "git",
-        "url": "https://github.com/cathrynlavery/diagram-design"
-      },
-      "original": {
-        "ref": "main",
-        "rev": "8a6398c954b61fd98e0a7cfbd4f384ec10e1b7d6",
-        "shallow": true,
-        "type": "git",
-        "url": "https://github.com/cathrynlavery/diagram-design"
-      }
-    },
     "disko": {
       "inputs": {
         "nixpkgs": [
@@ -401,7 +382,6 @@
         "catppuccin": "catppuccin",
         "cursor-plugins": "cursor-plugins",
         "deploy-rs": "deploy-rs",
-        "diagram-design": "diagram-design",
         "disko": "disko",
         "flake-parts": "flake-parts",
         "home-manager": "home-manager",
