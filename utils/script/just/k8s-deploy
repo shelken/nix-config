@@ -37,7 +37,7 @@ healthy() {
     [ "$(systemctl is-system-running)" = running ] &&
     [ "$(curl -s -m 3 localhost:10248/healthz)" = ok ]' 2>/dev/null &&
   [ "$(ssh -o BatchMode=yes -o ConnectTimeout=5 "root@${server}" \
-    k3s kubectl get node "$1" -o "'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}'" 2>/dev/null)" = True ]
+    k3s kubectl --request-timeout=5s get node "$1" -o "'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}'" 2>/dev/null)" = True ]
 }
 
 echo "部署顺序: ${nodes[*]}"
