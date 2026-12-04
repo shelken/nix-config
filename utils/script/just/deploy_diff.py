@@ -9,11 +9,13 @@
 
 主机名单：hosts/default.nix 里带 deploy 的主机，排除 deployDiff = false 的
 
---deploy：检查完后列出需部署的主机，回车确认后逐台部署 macOS，普通 NixOS 最多并发 3 台；
-  最后由 just k8s::deploy 逐台部署 k3s 并等健康，失败后继续其余步骤，最后汇总
+--deploy：检查完后列出需部署的主机，回车确认后按 deploy.nodes 的 interactiveSudo 分流：
+  免交互非 k3s 主机直接并发部署，交互主机同步在同池按配置并发预构建/推送（最多并发 3 台），
+  随后逐台交互激活，最后由 just k8s::deploy 滚动部署 k3s；单机失败不阻断其余主机，最后逐项汇总
 """
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -42,6 +44,10 @@ builtins.mapAttrs (_: h: {
 """
 
 K3S_EXPR = "cs: builtins.filter (n: cs.${n}.config.services.k3s.enable) (builtins.attrNames cs)"
+INTERACTIVE_EXPR = (
+    "ns: builtins.filter (n: let p = ns.${n}.profiles.system; "
+    "in p.interactiveSudo or ns.${n}.interactiveSudo or false) (builtins.attrNames ns)"
+)
 
 PROBE = "readlink /run/current-system && nix-store -q --graph /run/current-system"
 
@@ -321,16 +327,11 @@ def diff(hosts):
     return outdated
 
 
-def deploy_steps(hosts):
-    r = run(["nix", "eval", "--json", ".#nixosConfigurations", "--apply", K3S_EXPR])
+def eval_host_set(attr, expr, label):
+    r = run(["nix", "eval", "--json", attr, "--apply", expr])
     if r.returncode:
-        sys.exit(f"读取 k3s 节点失败：{error_tail(r.stderr)}")
-    k3s = set(json.loads(r.stdout))
-    steps = [(h, ["just", "deploy", h]) for h in sorted(hosts) if h not in k3s]
-    nodes = sorted(h for h in hosts if h in k3s)
-    if nodes:
-        steps.append(("k3s: " + " ".join(nodes), ["just", "k8s::deploy", *nodes]))
-    return steps
+        sys.exit(f"读取{label}失败：{error_tail(r.stderr)}")
+    return set(json.loads(r.stdout))
 
 
 def deploy_step(name, cmd, output_lock, interactive=False):
@@ -346,15 +347,19 @@ def deploy_step(name, cmd, output_lock, interactive=False):
     return ok, time.monotonic() - start
 
 
-def deploy(hosts, kinds):
-    steps = deploy_steps(hosts)
-    ordinary = [(name, cmd) for name, cmd in steps if not name.startswith("k3s: ")]
-    darwin = [(name, cmd) for name, cmd in ordinary if kinds[name] == "darwin"]
-    nixos = [(name, cmd) for name, cmd in ordinary if kinds[name] == "nixos"]
-    k3s = steps[-1] if len(ordinary) != len(steps) else None
-    steps = darwin + nixos + ([k3s] if k3s else [])
-    print(f"\n待部署 {len(hosts)} 台：macOS 逐台、普通 NixOS 最多并发 {DEPLOY_JOBS} 台、k3s 滚动部署")
-    for name, _ in steps:
+def deploy(hosts):
+    k3s = eval_host_set(".#nixosConfigurations", K3S_EXPR, " k3s 节点")
+    interactive_set = eval_host_set(".#deploy.nodes", INTERACTIVE_EXPR, " deploy.nodes")
+    non_k3s = sorted(h for h in hosts if h not in k3s)
+    interactive = [h for h in non_k3s if h in interactive_set]
+    parallel = [h for h in non_k3s if h not in interactive_set]
+    k3s_nodes = sorted(h for h in hosts if h in k3s)
+    k3s_step = ("k3s: " + " ".join(k3s_nodes), ["just", "k8s::deploy", *k3s_nodes]) if k3s_nodes else None
+    ordered = parallel + interactive + ([k3s_step[0]] if k3s_step else [])
+    deploy_host = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deploy-host")
+
+    print(f"\n待部署 {len(hosts)} 台：最多并发 {DEPLOY_JOBS} 台（免交互直接部署、交互主机并发预构建推送后逐台激活），k3s 滚动部署")
+    for name in ordered:
         print(f"  {name}")
     try:
         if input("回车开始部署，输入 n 取消：").strip().lower() == "n":
@@ -362,25 +367,42 @@ def deploy(hosts, kinds):
     except (EOFError, KeyboardInterrupt):
         print()
         return
+
     results = {}
+    prep = {}
     output_lock = threading.Lock()
-    for name, cmd in darwin:
-        print(f"\n===== 部署 {name} =====", flush=True)
-        results[name] = deploy_step(name, cmd, output_lock, interactive=True)
-    if nixos:
-        print(f"\n===== 并发部署 {len(nixos)} 台普通 NixOS 主机 =====", flush=True)
+    if parallel or interactive:
+        print(f"\n===== 并发部署 {len(parallel)} 台免交互主机并预热 {len(interactive)} 台交互主机 =====", flush=True)
         with ThreadPoolExecutor(max_workers=DEPLOY_JOBS) as pool:
-            futures = {pool.submit(deploy_step, name, cmd, output_lock): name for name, cmd in nixos}
+            futures = {
+                pool.submit(deploy_step, h, ["just", "deploy", h], output_lock): ("deploy", h)
+                for h in parallel
+            }
+            for h in interactive:
+                futures[pool.submit(deploy_step, f"{h}:prep", [deploy_host, h, "--prep"], output_lock)] = ("prep", h)
             for future in as_completed(futures):
-                name = futures[future]
-                results[name] = future.result()
-                print(f"[{name}] {'成功' if results[name][0] else '失败'}  {results[name][1]:.0f}s", flush=True)
-    if k3s:
-        name, cmd = k3s
+                kind, name = futures[future]
+                ok, duration = future.result()
+                if kind == "deploy":
+                    results[name] = (ok, duration)
+                    print(f"[{name}] {'成功' if ok else '失败'}  {duration:.0f}s", flush=True)
+                else:
+                    prep[name] = (ok, duration)
+                    print(f"[{name}] 预热{'完成' if ok else '失败'}  {duration:.0f}s", flush=True)
+    for name in interactive:
+        prep_ok, prep_dur = prep[name]
+        if not prep_ok:
+            results[name] = (False, prep_dur)
+            continue
+        print(f"\n===== 激活 {name} =====", flush=True)
+        ok, act_dur = deploy_step(name, ["just", "deploy", name], output_lock, interactive=True)
+        results[name] = (ok, prep_dur + act_dur)
+    if k3s_step:
+        name, cmd = k3s_step
         print(f"\n===== 滚动部署 {name} =====", flush=True)
         results[name] = deploy_step(name, cmd, output_lock)
     print("\n部署结果：")
-    for name, _ in steps:
+    for name in ordered:
         ok, duration = results[name]
         print(f"  {name}  {'成功' if ok else '失败'}  {duration:.0f}s")
     if any(not ok for ok, _ in results.values()):
@@ -396,7 +418,7 @@ def main():
     hosts = list_hosts(args.hosts)
     outdated = diff(hosts)
     if args.deploy and outdated:
-        deploy(outdated, hosts)
+        deploy(outdated)
 
 
 if __name__ == "__main__":

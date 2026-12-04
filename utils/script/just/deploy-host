@@ -2,7 +2,7 @@
 set -euo pipefail
 
 usage() {
-  echo "用法: deploy-host <host> [--builder <build-host>] [deploy-rs 参数...]" >&2
+  echo "用法: deploy-host <host> [--builder <build-host>] [--prep] [deploy-rs 参数...]" >&2
   exit 2
 }
 
@@ -11,6 +11,7 @@ host=$1
 shift
 
 builder=""
+prep_only=false
 deploy_args=()
 while (($#)); do
   case "$1" in
@@ -21,6 +22,10 @@ while (($#)); do
       ;;
     --builder=*)
       builder=${1#--builder=}
+      shift
+      ;;
+    --prep)
+      prep_only=true
       shift
       ;;
     *)
@@ -49,6 +54,28 @@ if [[ -n $builder && ${builder#*@} != "$self_host" ]]; then
     --no-link --print-out-paths \
     ".#deploy.nodes.${host}.profiles.system.path")
   nix copy --from "ssh-ng://${ssh_target}" --no-check-sigs "$out"
+fi
+
+if [[ $prep_only == true ]]; then
+  IFS=$'\t' read -r target remote_build fast_conn < <(
+    nix eval --raw ".#deploy.nodes.${host}" --apply '
+      n: let
+        p = n.profiles.system;
+        h = n.hostname or "";
+        u = p.sshUser or n.sshUser or "";
+        t = if u != "" then "${u}@${h}" else h;
+        rb = if (p.remoteBuild or n.remoteBuild or false) then "1" else "0";
+        fc = if (p.fastConnection or n.fastConnection or false) then "1" else "0";
+      in "${t}\t${rb}\t${fc}\n"'
+  )
+  attr=".#deploy.nodes.${host}.profiles.system.path"
+  if [[ $remote_build == 1 && -z $builder ]]; then
+    exec nix build --eval-store auto --store "ssh-ng://${target}" --no-link "$attr"
+  fi
+  out=$(nix build --no-link --print-out-paths "$attr")
+  copy_args=(--to "ssh-ng://${target}")
+  [[ $fast_conn == 0 ]] && copy_args+=(--substitute-on-destination)
+  exec nix copy "${copy_args[@]}" "$out"
 fi
 
 secrets_path=$(nix eval --raw --impure --expr 'builtins.getFlake (toString ./.)' \
