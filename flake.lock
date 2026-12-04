@@ -61,17 +61,17 @@
     "cursor-plugins": {
       "flake": false,
       "locked": {
-        "lastModified": 1795929512,
-        "narHash": "sha256-03rGST7sqTAAvywOdz3iwKgiSgy740uvYJoHuJeWzak=",
+        "lastModified": 1796349621,
+        "narHash": "sha256-6wOkJsopuLqWx6L+3lY41EQVU7k956MBTOnxwnrr1kg=",
         "ref": "main",
-        "rev": "4d5593ed7f5d978ab643800443aad3d8c131d289",
+        "rev": "aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cursor/plugins"
       },
       "original": {
         "ref": "main",
-        "rev": "4d5593ed7f5d978ab643800443aad3d8c131d289",
+        "rev": "aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cursor/plugins"
@@ -102,17 +102,17 @@
     "diagram-design": {
       "flake": false,
       "locked": {
-        "lastModified": 1795722536,
-        "narHash": "sha256-C0L3iyMYOkTk39yPslIkwkUTCKx8Y7KM89oitHGp2PA=",
+        "lastModified": 1796168753,
+        "narHash": "sha256-9HOfOY14dBmv49oUBs8ETZCcRTaBf0+kA8X+/5r8uEE=",
         "ref": "main",
-        "rev": "795eec47fd376e5dda0b9e056a49520060cd2f13",
+        "rev": "8a6398c954b61fd98e0a7cfbd4f384ec10e1b7d6",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cathrynlavery/diagram-design"
       },
       "original": {
         "ref": "main",
-        "rev": "795eec47fd376e5dda0b9e056a49520060cd2f13",
+        "rev": "8a6398c954b61fd98e0a7cfbd4f384ec10e1b7d6",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cathrynlavery/diagram-design"
@@ -290,17 +290,17 @@
     "mattpocock-skills": {
       "flake": false,
       "locked": {
-        "lastModified": 1795962716,
-        "narHash": "sha256-zSTPPKKHqIUP6wuTnUIVAudiBkyABNVHiwRk3flawY8=",
+        "lastModified": 1796320682,
+        "narHash": "sha256-60VEq7tar9Cp98YSg6VqwP/a2c+GYA0IOlYrORXYzsk=",
         "ref": "main",
-        "rev": "255351f0a1d3a3a1b6fcf87200c1110f5e8c5777",
+        "rev": "58af1d77d729302e277e034758973e42561a63f8",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/mattpocock/skills"
       },
       "original": {
         "ref": "main",
-        "rev": "255351f0a1d3a3a1b6fcf87200c1110f5e8c5777",
+        "rev": "58af1d77d729302e277e034758973e42561a63f8",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/mattpocock/skills"
@@ -482,17 +482,17 @@
     "swipt-skills": {
       "flake": false,
       "locked": {
-        "lastModified": 1794510090,
-        "narHash": "sha256-CPA9mQMcazD02UnQuafKOsbJc59XCv18JivdPlDWOaY=",
+        "lastModified": 1796285577,
+        "narHash": "sha256-pEplcbgKUK3AhtOnbRIAEl3UDjtqsTFzqC0a5ZjB53Q=",
         "ref": "main",
-        "rev": "8edabfa0444ad5c4a03ad045d0c0641b157ef7b6",
+        "rev": "8778e6debd7442d2d835d2d2ba4788e4c3eb876d",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/swipt-automation/skills"
       },
       "original": {
         "ref": "main",
-        "rev": "8edabfa0444ad5c4a03ad045d0c0641b157ef7b6",
+        "rev": "8778e6debd7442d2d835d2d2ba4788e4c3eb876d",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/swipt-automation/skills"
