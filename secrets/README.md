@@ -18,7 +18,7 @@
 
 ```shell
 mkdir -p ~/.config/sops/age
-age-keygen -o ~/.config/sops/age/keys.txt
+age-keygen -pq -o ~/.config/sops/age/keys.txt
 age-keygen -y ~/.config/sops/age/keys.txt   # 公钥填入 secrets.nix/.sops.yaml
 ```
 
