@@ -69,8 +69,15 @@
           "warning-apply-duration=1000000000"
           "warning-unary-request-duration=1000000000"
         ];
-        etcd-disable-snapshots = true;
         etcd-expose-metrics = true;
+        etcd-s3 = true;
+        etcd-s3-bucket = "k3s-etcd";
+        etcd-s3-bucket-lookup-type = "path";
+        etcd-s3-endpoint = "rustfs.int.ooooo.space";
+        etcd-s3-retention = 14;
+        etcd-snapshot-compress = true;
+        etcd-snapshot-retention = 14;
+        etcd-snapshot-schedule-cron = "0 */6 * * *";
         flannel-backend = "none";
         kube-apiserver-arg = [
           "--feature-gates=ImageVolume=true,MutatingAdmissionPolicy=true,ResourceHealthStatus=true"
@@ -128,6 +135,10 @@
               assertion = !config.zramSwap.enable && config.swapDevices == [ ];
               message = "k3s-node: kubelet 在开启 swap 时默认拒绝启动，不得启用 zramSwap 或 swapDevices";
             }
+            {
+              assertion = options ? sops;
+              message = "k3s-node: 必须导入 self.modules.nixos.sops（控制面解密 etcd-s3 凭证，agent 解密 k3s-token）";
+            }
           ];
 
           services.k3s = {
@@ -177,16 +188,27 @@
           };
         }
 
-        (lib.mkIf (!isServer) (
-          {
-            assertions = [
-              {
-                assertion = options ? sops;
-                message = "k3s-node: agent 节点必须导入 sops 模块（用于解密 k3s-token）";
-              }
-            ];
+        (lib.mkIf isServer (
+          lib.optionalAttrs (options ? sops) {
+            sops.secrets = lib.genAttrs [
+              "etcd-s3/access-key"
+              "etcd-s3/secret-key"
+            ] (_: { });
+
+            sops.templates."k3s-etcd-s3.env" = {
+              content = ''
+                AWS_ACCESS_KEY_ID=${config.sops.placeholder."etcd-s3/access-key"}
+                AWS_SECRET_ACCESS_KEY=${config.sops.placeholder."etcd-s3/secret-key"}
+              '';
+              restartUnits = [ "k3s.service" ];
+            };
+
+            services.k3s.environmentFile = config.sops.templates."k3s-etcd-s3.env".path;
           }
-          // lib.optionalAttrs (options ? sops) {
+        ))
+
+        (lib.mkIf (!isServer) (
+          lib.optionalAttrs (options ? sops) {
             services.k3s = {
               serverAddr = "https://${myvars.networking.hostAddress."sakamoto-k8s".address}:6443";
               tokenFile = config.sops.secrets.k3s-token.path;

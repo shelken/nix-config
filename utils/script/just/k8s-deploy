@@ -3,13 +3,21 @@ set -euo pipefail
 
 timeout=${K8S_DEPLOY_TIMEOUT:-180}
 
+all=()
+server=""
 # shellcheck disable=SC2016  # 单引号里的 ${} 是 Nix 语法
-mapfile -t all < <(nix eval --raw .#nixosConfigurations --apply '
+while read -r role name; do
+  [[ -n $name ]] || continue
+  all+=("$name")
+  [[ $role == server && -z $server ]] && server=$name
+done < <(nix eval --raw .#nixosConfigurations --apply '
   cs: let
     names = builtins.filter (n: cs.${n}.config.services.k3s.enable) (builtins.attrNames cs);
     role = n: cs.${n}.config.services.k3s.role;
     sorted = builtins.filter (n: role n == "agent") names ++ builtins.filter (n: role n != "agent") names;
-  in builtins.concatStringsSep "\n" sorted' 2>/dev/null)
+  in builtins.concatStringsSep "\n" (map (n: "${role n} ${n}") sorted) + "\n"' 2>/dev/null)
+
+[[ -n $server ]] || { echo "未找到 k3s server 节点" >&2; exit 1; }
 
 if (($#)); then
   nodes=()
@@ -24,10 +32,12 @@ else
 fi
 
 healthy() {
-  ssh -o ConnectTimeout=5 "$1" '
+  ssh -o BatchMode=yes -o ConnectTimeout=5 "$1" '
     [ "$(systemctl is-active k3s)" = active ] &&
     [ "$(systemctl is-system-running)" = running ] &&
-    [ "$(curl -s -m 3 localhost:10248/healthz)" = ok ]' 2>/dev/null
+    [ "$(curl -s -m 3 localhost:10248/healthz)" = ok ]' 2>/dev/null &&
+  [ "$(ssh -o BatchMode=yes -o ConnectTimeout=5 "root@${server}" \
+    k3s kubectl --request-timeout=5s get node "$1" -o "'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}'" 2>/dev/null)" = True ]
 }
 
 echo "部署顺序: ${nodes[*]}"
@@ -38,7 +48,7 @@ for n in "${nodes[@]}"; do
   deadline=$((SECONDS + timeout))
   until healthy "$n"; do
     if ((SECONDS >= deadline)); then
-      echo "$n 不健康，停止。排查: ssh $n 'systemctl --failed; systemctl status k3s'" >&2
+      echo "$n 不健康，停止。排查: ssh $n 'systemctl --failed; systemctl status k3s' && ssh root@$server 'k3s kubectl get node $n'" >&2
       exit 1
     fi
     sleep 5
