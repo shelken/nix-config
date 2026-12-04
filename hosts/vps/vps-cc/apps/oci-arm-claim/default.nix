@@ -22,7 +22,7 @@
   };
 
   virtualisation.oci-containers.containers.oci-arm-claim = {
-    image = "ghcr.io/oracle/oci-cli:20261125@sha256:8e1b4831170a37b89921da4094d242c7b74b8bd82e7c46ea340d7a09eab310a0";
+    image = "ghcr.io/oracle/oci-cli:20261202@sha256:1c8d20a21aae00b346eb194099de74f3aa3eb8c000f045dd64dead61a26c64e3";
     autoStart = true;
     entrypoint = "/bin/sh";
     cmd = [
