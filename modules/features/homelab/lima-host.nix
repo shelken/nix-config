@@ -60,11 +60,13 @@
       lib,
       osConfig,
       pkgs,
+      myvars,
       self,
       ...
     }:
     let
       inherit (osConfig.shelken.limaHost) node externalDisk;
+      inherit (myvars.socketVmnet) socket;
 
       brewBin = "${osConfig.homebrew.prefix}/bin";
 
@@ -97,6 +99,18 @@
               exit 0
             fi
           ''}
+
+          socket=${lib.escapeShellArg socket}
+          waited=0
+          while [ ! -S "$socket" ]; do
+            if [ "$waited" -ge 30 ]; then
+              log "socket_vmnet 套接字 $socket 等待 30s 仍未就绪，跳过启动 ${node}"
+              exit 1
+            fi
+            sleep 1
+            waited=$((waited + 1))
+          done
+
           # 实例已在运行时 limactl 只提示并以 0 退出；否则它在后台起 hostagent、等到就绪后退出
           exec ${brewBin}/limactl start --tty=false ${node}
         '';
