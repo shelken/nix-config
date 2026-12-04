@@ -1,7 +1,6 @@
 {
   config,
-  lib,
-  mylib,
+  secretVars,
   myvars,
   hostname,
   ...
@@ -16,10 +15,13 @@
     ];
 
     sops = {
-      secrets.kopia-password = mylib.mkDefaultSecret { key = "kopia/password"; };
-      secrets.kopia-main-domain = mylib.mkDefaultSecret { key = "main-domain"; };
-      secrets.kopia-webdav-username = mylib.mkDefaultSecret { key = "drive/webdav/username"; };
-      secrets.kopia-webdav-password = mylib.mkDefaultSecret {
+      secrets.kopia-password = {
+        key = "kopia/password";
+      };
+      secrets.kopia-webdav-username = {
+        key = "drive/webdav/username";
+      };
+      secrets.kopia-webdav-password = {
         key = "drive/webdav/password";
       };
 
@@ -30,7 +32,7 @@
             "storage": {
               "type": "webdav",
               "config": {
-                "url": "https://drive.${config.sops.placeholder.kopia-main-domain}/dav/backup/kopia/main",
+                "url": "https://drive.${secretVars.mainDomain}/dav/backup/kopia/main",
                 "username": "${config.sops.placeholder.kopia-webdav-username}",
                 "password": "${config.sops.placeholder.kopia-webdav-password}",
                 "atomicWrites": true
@@ -44,7 +46,7 @@
              },
             "hostname": "${hostname}",
             "username": "${myvars.username}",
-            "description": "Repository in WebDAV: drive.${config.sops.placeholder.kopia-main-domain} /dav/backup/kopia/main",
+            "description": "Repository in WebDAV: drive.${secretVars.mainDomain} /dav/backup/kopia/main",
             "enableActions": false,
             "formatBlobCacheDuration": 900000000000
           }

@@ -106,22 +106,6 @@ rec {
       minute = baseMinute;
     };
 
-  mkDefaultSecret =
-    overrides@{ ... }:
-    {
-      sopsFile = mkSopsFile "${myvars.username}/default.yaml";
-      mode = "0500";
-    }
-    // overrides;
-
-  mkSopsSecrets =
-    secretsList:
-    lib.listToAttrs (
-      map (name: {
-        inherit name;
-        value = mkDefaultSecret { };
-      }) secretsList
-    );
   discoverSkills =
     dir:
     {

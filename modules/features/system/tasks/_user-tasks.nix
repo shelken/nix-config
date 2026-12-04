@@ -12,7 +12,10 @@ let
     homeDir = config.home.homeDirectory;
     secretsEnabled = config.shelken.secrets.enable;
     opTokenFile =
-      if config.shelken.secrets.enable then config.sops.secrets."op/service-account-token".path else null;
+      if config.shelken.secrets.enable && (config.sops.secrets ? "op/service-account-token") then
+        config.sops.secrets."op/service-account-token".path
+      else
+        null;
   };
 
   taskCfg = config.shelken.tasks;

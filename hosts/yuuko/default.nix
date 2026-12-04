@@ -7,6 +7,7 @@ in
     desktop
     homelab
     ai
+    gh-auth
   ];
 
   networking.hostName = hostname;

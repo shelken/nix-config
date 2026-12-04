@@ -19,7 +19,7 @@ usage() {
 $(platforms)
 
 模板里的 {{ op://... }} 由 1Password 填充，私密值只落在临时目录，退出即删。
-订阅服务地址取 sops 的 main-domain，拼成 https://subs.<main-domain>。
+订阅服务地址取 secrets.nix 的 vars/default.nix（mainDomain），拼成 https://subs.<main-domain>。
 EOF
   exit 2
 }
@@ -46,8 +46,8 @@ done
 template="$TEMPLATES_DIR/$platform.yaml"
 [[ -n $platform && -f $template ]] || usage
 
-if ! main_domain=$(< "$MAIN_DOMAIN_FILE") || [[ -z $main_domain ]]; then
-  echo "读不到 sops 的 main-domain：$MAIN_DOMAIN_FILE（本机未启用 secrets，或还没激活过）" >&2
+if [[ -z ${MAIN_DOMAIN:-} ]]; then
+  echo "缺少 MAIN_DOMAIN 环境变量" >&2
   exit 1
 fi
 
@@ -61,7 +61,7 @@ chmod 600 "$yaml"
 
 # 不跑 sbtools check：那一步要启动 sing-box 内核，本机没装就报「启动内核失败（sing-box）」。
 echo "→ 生成订阅 URL"
-url=$(mise exec -- sbtools encode -s "https://subs.$main_domain" -c "$yaml" | tail -n 1)
+url=$(mise exec -- sbtools encode -s "https://subs.$MAIN_DOMAIN" -c "$yaml" | tail -n 1)
 
 if [[ -z $push_host ]]; then
   echo "✓ 已写入剪切板"

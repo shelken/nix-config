@@ -7,46 +7,33 @@
 
   flake.modules.homeManager.singbox-config =
     {
-      config,
-      lib,
-      mylib,
       pkgs,
+      secretVars,
       ...
     }:
     let
       script = pkgs.writeShellApplication {
         name = "singbox-config";
-        runtimeInputs = [ pkgs.coreutils ];
+        runtimeInputs = [
+          pkgs.coreutils
+          pkgs._1password-cli
+        ];
         runtimeEnv = {
           TEMPLATES_DIR = "${./templates}";
-          MAIN_DOMAIN_FILE = config.sops.secrets.singbox-main-domain.path;
+          MAIN_DOMAIN = secretVars.mainDomain;
         };
         text = builtins.readFile ./singbox-config.sh;
       };
     in
     {
-      config = lib.mkMerge [
-        {
-          assertions = [
-            {
-              assertion = config.shelken.secrets.enable;
-              message = "singbox-config: 需要主机启用 secrets (shelken.secrets.enable = true)";
-            }
-          ];
-        }
-        (lib.mkIf config.shelken.secrets.enable {
-          sops.secrets.singbox-main-domain = mylib.mkDefaultSecret { key = "main-domain"; };
+      programs.mise.globalConfig.tools = {
+        "github:shelken/proxy" = {
+          version = "latest";
+          matching = "sbtools";
+          minimum_release_age = "0h";
+        };
+      };
 
-          programs.mise.globalConfig.tools = {
-            "github:shelken/proxy" = {
-              version = "latest";
-              matching = "sbtools";
-              minimum_release_age = "0h";
-            };
-          };
-
-          home.packages = [ script ];
-        })
-      ];
+      home.packages = [ script ];
     };
 }

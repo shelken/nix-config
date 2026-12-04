@@ -1,7 +1,7 @@
 {
   config,
+  secretVars,
   lib,
-  mylib,
   pkgs,
   ...
 }:
@@ -38,7 +38,6 @@ let
   envFile = config.sops.templates."sakamoto-compose.env".path;
 
   secretNames = [
-    "main-domain"
     "kopia/password"
     "kopia/webhook-url"
     "compose-sakamoto/cloudflare-api-token"
@@ -200,11 +199,11 @@ in
     }
 
     (mkIf config.shelken.secrets.enable {
-      sops.secrets = genAttrs secretNames (_: mylib.mkDefaultSecret { });
+      sops.secrets = genAttrs secretNames (_: { });
 
       sops.templates."sakamoto-compose.env" = {
         content = ''
-          MAIN_DOMAIN=${placeholder "main-domain"}
+          MAIN_DOMAIN=${secretVars.mainDomain}
           DOCKER_DATA_DIR=${placeholder "compose-sakamoto/data-dir"}
           MINIO_ROOT_USER=${placeholder "compose-sakamoto/rustfs-user"}
           MINIO_ROOT_PASSWORD=${placeholder "compose-sakamoto/rustfs-password"}

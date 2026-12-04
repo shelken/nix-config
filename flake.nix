@@ -11,6 +11,7 @@
     let
       inherit (inputs.nixpkgs) lib;
       myvars = import ./vars { inherit lib; };
+      secretVars = import (inputs.secrets + "/vars");
       mylib = import ./lib {
         inherit lib myvars;
         inherit (inputs) secrets;
@@ -22,6 +23,7 @@
           self
           mylib
           myvars
+          secretVars
           ;
       };
       args = {
