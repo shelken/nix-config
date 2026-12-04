@@ -99,7 +99,7 @@
     "npm:@shelken/copy-cut@0.2.3",
     "npm:@shelken/pi-sounds@0.1.2",
     "npm:@ssk_dev/rpiv-todo-lean@2.16.0",
-    "npm:@ssk_dev/rpiv-ask-user-question-lean@2.15.0",
+    "npm:@ssk_dev/rpiv-ask-user-question-lean@2.16.0",
     "npm:@ff-labs/pi-fff@0.11.0",
     {
       "source": "npm:pi-intercom@0.19.0",
