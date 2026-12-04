@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 import oci
 
 BACKOFF_SCHEDULE_SECONDS = (300, 900, 1800)
+TRANSIENT_RETRY_DELAY_SECONDS = 60
+TRANSIENT_RETRY_MAX_ATTEMPTS = 10
 ACTIVE_LIFECYCLE_STATES = frozenset(
     {"MOVING", "PROVISIONING", "RUNNING", "STARTING", "STOPPED", "STOPPING"}
 )
@@ -355,9 +357,7 @@ def fetch_public_ip(
     compartment_id: str,
     instance_id: str,
 ) -> str:
-    for _ in range(6):
-        if _stop_requested:
-            return "未知（进程退出）"
+    def lookup() -> str | None:
         attachments = compute_client.list_vnic_attachments(
             compartment_id=compartment_id,
             instance_id=instance_id,
@@ -367,8 +367,53 @@ def fetch_public_ip(
                 vnic = vnet_client.get_vnic(attachment.vnic_id).data
                 if vnic.public_ip:
                     return vnic.public_ip
+        return None
+
+    for _ in range(6):
+        if _stop_requested:
+            return "未知（进程退出）"
+        public_ip = retry_transient(lookup, "查询公网 IP")
+        if public_ip:
+            return public_ip
         sleep_interruptible(5)
     return "尚未分配（请在 OCI 控制台查看）"
+
+
+class StopRequested(Exception):
+    pass
+
+
+class TransientRetryExhausted(Exception):
+    pass
+
+
+def is_transient_network_error(exc: BaseException) -> bool:
+    if isinstance(exc, (oci.exceptions.RequestException, oci.exceptions.ConnectTimeout)):
+        return True
+    if not isinstance(exc, oci.exceptions.ServiceError):
+        return False
+    return (
+        classify_service_error(exc.status, exc.code, exc.message) == "transient"
+        or exc.status is not None and exc.status >= 500
+    )
+
+
+def retry_transient(fn, describe: str):
+    for attempt in range(1, TRANSIENT_RETRY_MAX_ATTEMPTS + 1):
+        if _stop_requested:
+            raise StopRequested()
+        try:
+            return fn()
+        except Exception as exc:
+            if not is_transient_network_error(exc):
+                raise
+            log(
+                "WARN",
+                f"{describe} 遇到临时故障（{attempt}/{TRANSIENT_RETRY_MAX_ATTEMPTS}），"
+                f"{TRANSIENT_RETRY_DELAY_SECONDS}s 后重试：{exc}",
+            )
+            sleep_interruptible(TRANSIENT_RETRY_DELAY_SECONDS)
+    raise TransientRetryExhausted(describe)
 
 
 def run_claim_loop(settings: Settings) -> None:
@@ -378,8 +423,11 @@ def run_claim_loop(settings: Settings) -> None:
     vnet_client = oci.core.VirtualNetworkClient(oci_cfg)
     limits_client = oci.limits.LimitsClient(oci_cfg)
 
-    existing = find_existing_arm_instance(
-        compute_client, settings.compartment_ocid, settings.shape
+    existing = retry_transient(
+        lambda: find_existing_arm_instance(
+            compute_client, settings.compartment_ocid, settings.shape
+        ),
+        "检查已有 A1 实例",
     )
     if existing is not None:
         notify_wecom(
@@ -395,23 +443,35 @@ def run_claim_loop(settings: Settings) -> None:
         idle_forever(f"已有运行/存在的 A1 实例 {existing.id}")
         return
 
-    ads = discover_availability_domains(identity_client, settings.compartment_ocid)
-    subnet_id, subnet_name = discover_public_subnet(
-        vnet_client, settings.compartment_ocid, settings.subnet_ocid
+    ads = retry_transient(
+        lambda: discover_availability_domains(identity_client, settings.compartment_ocid),
+        "发现 Availability Domain",
     )
-    image_id, image_name = discover_arm_image(
-        compute_client,
-        settings.compartment_ocid,
-        settings.shape,
-        settings.image_os,
-        settings.image_os_version,
+    subnet_id, subnet_name = retry_transient(
+        lambda: discover_public_subnet(
+            vnet_client, settings.compartment_ocid, settings.subnet_ocid
+        ),
+        "发现公有 Subnet",
     )
-    ocpus, memory_gb, quota_note = resolve_effective_shape(
-        limits_client,
-        settings.tenancy_ocid,
-        ads[0],
-        settings.target_ocpus,
-        settings.target_memory_gb,
+    image_id, image_name = retry_transient(
+        lambda: discover_arm_image(
+            compute_client,
+            settings.compartment_ocid,
+            settings.shape,
+            settings.image_os,
+            settings.image_os_version,
+        ),
+        "发现 ARM 镜像",
+    )
+    ocpus, memory_gb, quota_note = retry_transient(
+        lambda: resolve_effective_shape(
+            limits_client,
+            settings.tenancy_ocid,
+            ads[0],
+            settings.target_ocpus,
+            settings.target_memory_gb,
+        ),
+        "查询 A1 配额",
     )
     if ocpus <= 0 or memory_gb <= 0:
         notify_wecom(
@@ -447,8 +507,11 @@ def run_claim_loop(settings: Settings) -> None:
     attempt = 0
     rate_limit_streak = 0
     while not _stop_requested:
-        existing = find_existing_arm_instance(
-            compute_client, settings.compartment_ocid, settings.shape
+        existing = retry_transient(
+            lambda: find_existing_arm_instance(
+                compute_client, settings.compartment_ocid, settings.shape
+            ),
+            "检查已有 A1 实例",
         )
         if existing is not None:
             notify_wecom(
@@ -559,6 +622,20 @@ def main() -> int:
     try:
         settings = load_settings()
         run_claim_loop(settings)
+    except StopRequested:
+        return 0
+    except TransientRetryExhausted as exc:
+        reason = (
+            f"{exc} 连续 {TRANSIENT_RETRY_MAX_ATTEMPTS} 次临时故障"
+            f"（约 {TRANSIENT_RETRY_MAX_ATTEMPTS * TRANSIENT_RETRY_DELAY_SECONDS // 60} 分钟），退出等待 systemd 重拉"
+        )
+        log("ERROR", reason)
+        notify_wecom(
+            os.environ.get("WECOM_WEBHOOK_URL", "").strip(),
+            "OCI ARM 自动申领因持续网络故障重启",
+            [f"**说明**: `{reason}`"],
+        )
+        return 1
     except Exception as exc:
         log("ERROR", f"初始化失败：{exc}")
         webhook_url = os.environ.get("WECOM_WEBHOOK_URL", "").strip()
