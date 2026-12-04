@@ -1,9 +1,17 @@
-{ myvars, self, ... }:
+{
+  mylib,
+  myvars,
+  self,
+  ...
+}:
 {
   imports = [
     self.modules.nixos.k8s
     self.modules.nixos.lima-guest
+    self.modules.nixos.sops
   ];
+
+  sops.defaultSopsFile = mylib.mkSopsFile "hosts/sakamoto-k8s.yaml";
 
   networking.hostName = "sakamoto-k8s";
 
