@@ -132,11 +132,11 @@
       flake = false;
     };
     cursor-plugins = {
-      url = "git+https://github.com/cursor/plugins?ref=main&rev=4d5593ed7f5d978ab643800443aad3d8c131d289&shallow=1";
+      url = "git+https://github.com/cursor/plugins?ref=main&rev=aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb&shallow=1";
       flake = false;
     };
     diagram-design = {
-      url = "git+https://github.com/cathrynlavery/diagram-design?ref=main&rev=795eec47fd376e5dda0b9e056a49520060cd2f13&shallow=1";
+      url = "git+https://github.com/cathrynlavery/diagram-design?ref=main&rev=8a6398c954b61fd98e0a7cfbd4f384ec10e1b7d6&shallow=1";
       flake = false;
     };
     humanlayer-skills = {
@@ -156,7 +156,7 @@
       flake = false;
     };
     mattpocock-skills = {
-      url = "git+https://github.com/mattpocock/skills?ref=main&rev=255351f0a1d3a3a1b6fcf87200c1110f5e8c5777&shallow=1";
+      url = "git+https://github.com/mattpocock/skills?ref=main&rev=58af1d77d729302e277e034758973e42561a63f8&shallow=1";
       flake = false;
     };
     rime-main = {
@@ -168,7 +168,7 @@
       flake = false;
     };
     swipt-skills = {
-      url = "git+https://github.com/swipt-automation/skills?ref=main&rev=8edabfa0444ad5c4a03ad045d0c0641b157ef7b6&shallow=1";
+      url = "git+https://github.com/swipt-automation/skills?ref=main&rev=8778e6debd7442d2d835d2d2ba4788e4c3eb876d&shallow=1";
       flake = false;
     };
   };
