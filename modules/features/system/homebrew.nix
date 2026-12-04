@@ -39,7 +39,7 @@
         enable = true;
 
         onActivation = {
-          autoUpdate = lib.mkDefault true;
+          autoUpdate = lib.mkDefault false;
           cleanup = lib.mkDefault "uninstall";
         };
 
