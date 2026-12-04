@@ -1,13 +1,10 @@
 {
   config,
-  inputs,
+  secretVars,
   myvars,
   hostname,
   ...
 }:
-let
-  mainDomain = import (inputs.secrets + "/main-domain.nix");
-in
 {
   config = {
     assertions = [
@@ -35,7 +32,7 @@ in
             "storage": {
               "type": "webdav",
               "config": {
-                "url": "https://drive.${mainDomain}/dav/backup/kopia/main",
+                "url": "https://drive.${secretVars.mainDomain}/dav/backup/kopia/main",
                 "username": "${config.sops.placeholder.kopia-webdav-username}",
                 "password": "${config.sops.placeholder.kopia-webdav-password}",
                 "atomicWrites": true
@@ -49,7 +46,7 @@ in
              },
             "hostname": "${hostname}",
             "username": "${myvars.username}",
-            "description": "Repository in WebDAV: drive.${mainDomain} /dav/backup/kopia/main",
+            "description": "Repository in WebDAV: drive.${secretVars.mainDomain} /dav/backup/kopia/main",
             "enableActions": false,
             "formatBlobCacheDuration": 900000000000
           }

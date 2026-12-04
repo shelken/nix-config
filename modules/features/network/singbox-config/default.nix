@@ -8,11 +8,10 @@
   flake.modules.homeManager.singbox-config =
     {
       pkgs,
-      inputs,
+      secretVars,
       ...
     }:
     let
-      mainDomain = import (inputs.secrets + "/main-domain.nix");
       script = pkgs.writeShellApplication {
         name = "singbox-config";
         runtimeInputs = [
@@ -21,7 +20,7 @@
         ];
         runtimeEnv = {
           TEMPLATES_DIR = "${./templates}";
-          MAIN_DOMAIN = mainDomain;
+          MAIN_DOMAIN = secretVars.mainDomain;
         };
         text = builtins.readFile ./singbox-config.sh;
       };

@@ -1,12 +1,11 @@
 {
   config,
-  inputs,
+  secretVars,
   lib,
   pkgs,
   ...
 }:
 let
-  mainDomain = import (inputs.secrets + "/main-domain.nix");
   inherit (lib)
     concatStringsSep
     genAttrs
@@ -204,7 +203,7 @@ in
 
       sops.templates."sakamoto-compose.env" = {
         content = ''
-          MAIN_DOMAIN=${mainDomain}
+          MAIN_DOMAIN=${secretVars.mainDomain}
           DOCKER_DATA_DIR=${placeholder "compose-sakamoto/data-dir"}
           MINIO_ROOT_USER=${placeholder "compose-sakamoto/rustfs-user"}
           MINIO_ROOT_PASSWORD=${placeholder "compose-sakamoto/rustfs-password"}

@@ -1,11 +1,10 @@
 {
   config,
-  inputs,
+  secretVars,
   myvars,
   ...
 }:
 let
-  mainDomain = import (inputs.secrets + "/main-domain.nix");
   address = myvars.networking.hostAddress."vps-cc-ts".address;
   dataDir = "/data/docker/caddy";
   logDir = "/var/log/caddy";
@@ -28,7 +27,7 @@ in
 
   sops.templates."caddy.env" = {
     content = ''
-      MAIN_DOMAIN=${mainDomain}
+      MAIN_DOMAIN=${secretVars.mainDomain}
       ENVOY_EXTERNAL_IP=${config.sops.placeholder."envoy-external-ip"}
       CLOUDFLARE_API_TOKEN=${config.sops.placeholder."caddy/cloudflare-api-token"}
       CROWDSEC_LOCAL_API_URL=${config.sops.placeholder."crowdsec/lapi-url"}

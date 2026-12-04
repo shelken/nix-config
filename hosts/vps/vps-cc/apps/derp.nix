@@ -1,14 +1,11 @@
-{ inputs, ... }:
-let
-  mainDomain = import (inputs.secrets + "/main-domain.nix");
-in
+{ secretVars, ... }:
 {
   virtualisation.oci-containers.containers.derp = {
     image = "fredliang/derper:v1.104.7@sha256:e6f5025ebf4c87f593bc40ee0caa37f889759bceb87d4d9a165a383973e7d236";
     autoStart = true;
     environment = {
       TZ = "Asia/Shanghai";
-      DERP_DOMAIN = "derp.${mainDomain}";
+      DERP_DOMAIN = "derp.${secretVars.mainDomain}";
       DERP_ADDR = ":8666";
       DERP_STUN_PORT = "3478";
       DERP_VERIFY_CLIENTS = "false";

@@ -1,11 +1,10 @@
 {
   config,
-  inputs,
+  secretVars,
   myvars,
   ...
 }:
 let
-  mainDomain = import (inputs.secrets + "/main-domain.nix");
   address = myvars.networking.hostAddress."vps-cc-ts".address;
 in
 #  这里试过走 nixpkgs 的原生 module，落不下来：`services.dnsmasq.configFile`
@@ -24,11 +23,11 @@ in
       no-resolv
       strict-order
 
-      server=/int.${mainDomain}/${config.sops.placeholder."cluster/k8s-gateway-address"}
-      server=/${mainDomain}/${config.sops.placeholder."cluster/k8s-gateway-address"}
+      server=/int.${secretVars.mainDomain}/${config.sops.placeholder."cluster/k8s-gateway-address"}
+      server=/${secretVars.mainDomain}/${config.sops.placeholder."cluster/k8s-gateway-address"}
 
-      server=/${mainDomain}/1.1.1.1
-      server=/${mainDomain}/8.8.8.8
+      server=/${secretVars.mainDomain}/1.1.1.1
+      server=/${secretVars.mainDomain}/8.8.8.8
       server=1.1.1.1
       server=8.8.8.8
     '';

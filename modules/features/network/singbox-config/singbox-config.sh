@@ -19,7 +19,7 @@ usage() {
 $(platforms)
 
 模板里的 {{ op://... }} 由 1Password 填充，私密值只落在临时目录，退出即删。
-订阅服务地址取 secrets.nix 的 main-domain，拼成 https://subs.<main-domain>。
+订阅服务地址取 secrets.nix 的 vars/default.nix（mainDomain），拼成 https://subs.<main-domain>。
 EOF
   exit 2
 }
