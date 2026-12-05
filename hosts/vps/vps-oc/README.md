@@ -14,8 +14,8 @@
 `vps-oc-arm` 内存充足，直接走 [just/anywhere.just](../../../just/anywhere.just) 原地切换为 NixOS（Ubuntu 初始镜像拦截直连 `root`，阶段一用 `ubuntu@<ip>` 触发免密 `sudo`）
 
 ```bash
-# 阶段一：切入 kexec 安装环境（不碰磁盘；ARM 过渡较慢，可用 OCI Serial Console 观察）
-just anywhere::kexec vps-oc-arm ubuntu@<ip>
+# 阶段一：切入 kexec 安装环境（不碰磁盘；加 --remote-download 由 OCI 直下 kexec 镜像，ARM 过渡较慢，可用 OCI Serial Console 观察）
+just anywhere::kexec vps-oc-arm ubuntu@<ip> --remote-download
 
 # 阶段一后核对：确认进入 nixos-installer、盘符为 /dev/sda
 ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no root@<ip> 'hostname; lsblk'
