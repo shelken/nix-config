@@ -32,14 +32,14 @@ in
           settings.activate_shims = false;
           tools = {
             # renovate: datasource=github-releases depName=yt-dlp/yt-dlp
-            yt-dlp = "2026.08";
+            yt-dlp = "2026.11";
             rust = {
               version = rustVersion;
               mr_boxington = true;
               components = "rust-analyzer";
             };
             # renovate: datasource=github-releases depName=jdx/mr-boxington
-            mr-boxington = "1.31";
+            mr-boxington = "1.32";
           };
         };
       };
