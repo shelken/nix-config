@@ -15,7 +15,7 @@ description: 审计并清理 nix-config 代码注释、把决策记录迁入 ADR
 python3 lint/no-comments.py --dump [路径...]
 ```
 
-不传路径时扫描全部已跟踪代码文件。完成标准：拿到目标范围内全部非豁免注释块的精确文件路径与行号。
+完成标准：拿到目标范围内全部非豁免注释块的精确文件路径与行号。
 
 ### 2. 逐条归类
 
@@ -43,7 +43,7 @@ python3 lint/no-comments.py --tighten
 python3 lint/no-comments.py --check
 ```
 
-`--tighten` 拒绝任何文件行数上升并在注释减少时自动收紧基线，`--check` 为只读校验（行数上升或基线未收紧均失败）。新增或删除文件后先 `git add` 再执行 Nix 校验。
+新增或删除文件后先 `git add` 再执行 Nix 校验。
 
 按受影响范围运行最小验证：
 

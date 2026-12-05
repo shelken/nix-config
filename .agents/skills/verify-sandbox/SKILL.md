@@ -15,7 +15,7 @@ description: 验证 nix-config 的 Agent 沙箱（sb、omp-sb、sb sync、launch
 
 ```bash
 V="$(git rev-parse --show-toplevel)/.agents/skills/verify-sandbox/scripts/verify.sh"   # 必须是绝对路径：run 会切到测试项目执行
-eval "$($V env)" # MODEL、GATEWAY_URL、GATEWAY_ADDR、CPUS、MEMORY：从仓库事实源现算，文档不写死
+eval "$($V env)"
 $V setup          # 构建当前分支的 Home Manager 产物（主机由 SB_VERIFY_HOST 选）、发布隔离配置、建测试项目
 $V doctor
 $V sb up          # 首次创建数据卷与主 VM，并自动 sb sync 一次
@@ -32,7 +32,7 @@ $V sb status      # 就绪：VM 状态 Running、上限一致 consistent、缺�
 $V doctor
 ```
 
-检查 msb 版本、`sec-run`、共用 mise 目录、构建产物与 GC root、隔离配置已发布、测试项目、msb 配置的 `home` 指向隔离目录、Linux 构建器。任何一项失败即停止，先修前置条件。行为异常时先跑它
+doctor 任何一项失败即停止，先修前置条件。行为异常时先跑它
 
 ## Drive
 
@@ -47,7 +47,7 @@ $V doctor
 $V run <名字> -- $V sb run uname -m
 ```
 
-在 `/private/tmp/sb-verify/<RUN>/evidence/` 写 `<名字>.cmd/.out/.err/.rc`（`/tmp` 重启后清空，需要长期保留的证据自行拷走）。证明标准：
+证据写在 `/tmp`，重启后清空，需要长期保留的自行拷走。证明标准：
 
 - 走用户路径（`sb`、`omp-sb`），不手改 guest 内状态冒充结果；`msb exec` 只用于读取旁证
 - 同时记录动作与结果状态，例如改 `sb.yaml` 前后各一份 `sb status`
@@ -60,7 +60,7 @@ $V run <名字> -- $V sb run uname -m
 $V cleanup
 ```
 
-只经隔离 `MSB_HOME` 删除本次创建的 VM 与卷，删除工作目录与测试项目，保留 evidence 目录。不要按进程名 kill：日常主 VM 同样叫 `sb-main`。每次失败的迭代后也执行
+不要按进程名 kill：日常主 VM 同样叫 `sb-main`。每次失败的迭代后也执行
 
 ## 未覆盖的部分
 
