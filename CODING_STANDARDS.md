@@ -8,6 +8,7 @@
 - commit 前先 `git add`，然后运行一次 `prek run`
 - 优先使用 Conventional Commits 格式提交，标题英文，正文中文
 - 项目级 skill 放仓库根 `.agents/skills/`，全局与按功能 skill 的放置规则见 `modules/features/ai/skills/README.md`
+- 读取 `secrets.nix` 的共享非密文变量（如 `mainDomain`）时直接从模块参数接收 `secretVars`，不要自行 `import (inputs.secrets + "/vars")`
 
 ## 验证
 
