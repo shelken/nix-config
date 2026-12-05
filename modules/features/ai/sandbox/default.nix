@@ -5,10 +5,11 @@
       lib,
       pkgs,
       inputs,
+      mylib,
       ...
     }:
     let
-      manifest = import ./_manifest.nix { inherit config lib; };
+      manifest = import ./_manifest.nix { inherit config lib mylib; };
 
       guest = import ./_guest.nix {
         inherit (inputs) nixpkgs;

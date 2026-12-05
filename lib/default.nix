@@ -147,13 +147,24 @@ rec {
       root = toString (relativeToRoot ".");
       abs = toString path;
       relPath = lib.removePrefix "${root}/" abs;
+      storePath = "${path}";
     in
     assert lib.assertMsg (lib.hasPrefix "${root}/" abs) "mkConfigLink: ${abs} 不在仓库内";
     assert lib.assertMsg (builtins.pathExists path) "mkConfigLink: ${relPath} 不存在";
     if config.shelken.dotfiles.liveEdit or false then
-      config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nix-config/${relPath}"
+      let
+        link = config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/nix-config/${relPath}";
+      in
+      link
+      // {
+        passthru = (link.passthru or { }) // {
+          inherit storePath;
+        };
+      }
     else
-      "${path}";
+      storePath;
+
+  storePathOf = src: src.passthru.storePath or src;
 
   mkConfigFile = config: path: {
     source = mkConfigLink config path;

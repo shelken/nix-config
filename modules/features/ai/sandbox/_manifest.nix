@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  mylib,
 }:
 let
   devTools = config.shelken.dev.tools;
@@ -31,9 +32,9 @@ let
     tool:
     lib.mapAttrsToList (target: file: {
       inherit target;
-      path =
-        sandboxOverrides.${target}
-          or (if builtins.isAttrs file && file ? source then file.source else file);
+      path = mylib.storePathOf (
+        sandboxOverrides.${target} or (if builtins.isAttrs file && file ? source then file.source else file)
+      );
     }) (tool.files // tool.sandboxFiles)
   ) (builtins.attrValues devTools);
 
@@ -55,6 +56,12 @@ let
     {
       assertion = lib.all (a: lib.all (b: a == b || !(under a b)) devWritableRoots) devWritableRoots;
       message = "shelken.dev.sandbox.writableRoots: 根之间不能嵌套：${builtins.toJSON devWritableRoots}";
+    }
+    {
+      assertion = builtins.length targets == builtins.length (lib.unique targets);
+      message = "shelken.dev.tools.*.files 存在重复目标路径：${
+        builtins.toJSON (lib.unique (builtins.filter (t: lib.count (x: x == t) targets > 1) targets))
+      }";
     }
     {
       assertion = lib.all (

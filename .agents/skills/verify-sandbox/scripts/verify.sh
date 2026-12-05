@@ -36,9 +36,7 @@ cmd_setup() {
       sys = flake.darwinConfigurations.$HOST or flake.nixosConfigurations.$HOST;
       user = flake.homeConfigurations.$HOST.config.home.username;
     in
-    (sys.extendModules {
-      modules = [ ({ lib, ... }: { home-manager.users.\${user}.shelken.dotfiles.liveEdit = lib.mkForce false; }) ];
-    }).config.home-manager.users.\${user}.home.activationPackage"
+    sys.config.home-manager.users.\${user}.home.activationPackage"
 
   sed "s/^memory: .*/memory: \"${SB_VERIFY_MEMORY:-4G}\"/" "$REPO/modules/features/ai/sandbox/sb.yaml" > "$WORK/sb.yaml"
 
