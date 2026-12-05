@@ -159,8 +159,6 @@ git reset --hard HEAD
 git remote add origin https://github.com/<user>/<project>.git
 ```
 
-filter-repo 会移除 origin remote,这是它的设计行为(防止误推回原仓),所以 rewrite 后要手动重连。
-
 验证同副本四项。filter-repo 默认 `--prune-empty auto` 会剪除因重写变空的 commit,无需手动处理空 commit。
 
 ### 7. 推送开源仓 + 改 public
