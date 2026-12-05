@@ -31,46 +31,99 @@ let
     let
       inherit (guest) guestEnvSh;
     in
-    pkgs.writeShellScript "publish-sandbox-config" ''
-      set -euo pipefail
-      export PATH="${
-        lib.makeBinPath [
-          pkgs.coreutils
-          pkgs.findutils
-        ]
-      }:$PATH"
-      cfg_root="''${1:-${publishDir}}"
-      mkdir -p "$cfg_root"
-      version="v$(date +%Y%m%d%H%M%S)-$$"
-      dst="$cfg_root/$version"
-      tmp="''${dst}.tmp"
-      rm -rf "$tmp"
-      mkdir -p "$tmp"
-      while IFS=$'\t' read -r target src; do
-        [[ -n "$target" ]] || continue
-        mkdir -p "$tmp/$(dirname "$target")"
-        real="$(realpath "$src")"
-        if [[ "$real" == /nix/store/* ]]; then
-          ln -sfn "$real" "$tmp/$target"
-        else
-          cp -RL "$src" "$tmp/$target"
-          chmod -R u+w "$tmp/$target"
-        fi
-      done < ${configManifest}
-      mkdir -p "$tmp/bin"
-      ln -sfn ${guest.miseBin} "$tmp/bin/mise"
-      ln -sfn ${miseToml} "$tmp/mise.toml"
-      ln -sfn ${guestEnvSh} "$tmp/guest-env.sh"
-      ln -sfn ${declaredPaths} "$tmp/declared-paths"
-      ln -sfn ${writableRootsFile} "$tmp/writable-roots"
-      mv "$tmp" "$dst"
-      ln -sfn "$version" "$cfg_root/current.new"
-      mv -Tf "$cfg_root/current.new" "$cfg_root/current"
-      find "$cfg_root" -mindepth 1 -maxdepth 1 -name 'v*' -mmin +$((7 * 24 * 60)) -print0 \
-        | while IFS= read -r -d "" old; do
-            [[ "$old" == "$dst" || "$(basename "$old")" == "$(readlink "$cfg_root/current")" ]] && continue
-            rm -rf "$old"
-          done
+    pkgs.writeScript "publish-sandbox-config" ''
+      #!${pkgs.python3}/bin/python3
+      import os
+      import shutil
+      import stat
+      import sys
+      import time
+
+
+      def ensure_writable(path):
+          st = os.lstat(path)
+          if not stat.S_ISLNK(st.st_mode) and not (st.st_mode & stat.S_IWUSR):
+              os.chmod(path, st.st_mode | stat.S_IWUSR)
+
+
+      def copy_deref_writable(src, dst):
+          real = os.path.realpath(src)
+          if os.path.isdir(real):
+              os.makedirs(dst, exist_ok=True)
+              ensure_writable(dst)
+              with os.scandir(real) as it:
+                  for entry in it:
+                      copy_deref_writable(entry.path, os.path.join(dst, entry.name))
+          else:
+              shutil.copy2(real, dst)
+              ensure_writable(dst)
+
+
+      def replace_symlink(target, link_path):
+          if os.path.lexists(link_path):
+              os.unlink(link_path)
+          os.symlink(target, link_path)
+
+
+      def main():
+          cfg_root = sys.argv[1] if len(sys.argv) > 1 else ${builtins.toJSON publishDir}
+          os.makedirs(cfg_root, exist_ok=True)
+          version = f"v{time.strftime('%Y%m%d%H%M%S')}-{os.getpid()}"
+          dst = os.path.join(cfg_root, version)
+          tmp = f"{dst}.tmp"
+          if os.path.lexists(tmp):
+              shutil.rmtree(tmp)
+          os.makedirs(tmp, exist_ok=True)
+
+          with open(${builtins.toJSON "${configManifest}"}, encoding="utf-8") as f:
+              for raw in f:
+                  line = raw.rstrip("\n")
+                  if not line:
+                      continue
+                  target, src = line.split("\t", 1)
+                  if not target:
+                      continue
+                  out_path = os.path.join(tmp, target)
+                  os.makedirs(os.path.dirname(out_path), exist_ok=True)
+                  real = os.path.realpath(src)
+                  if real.startswith("/nix/store/"):
+                      replace_symlink(real, out_path)
+                  else:
+                      if os.path.lexists(out_path):
+                          if os.path.isdir(out_path) and not os.path.islink(out_path):
+                              shutil.rmtree(out_path)
+                          else:
+                              os.unlink(out_path)
+                      copy_deref_writable(src, out_path)
+
+          os.makedirs(os.path.join(tmp, "bin"), exist_ok=True)
+          replace_symlink(${builtins.toJSON "${guest.miseBin}"}, os.path.join(tmp, "bin", "mise"))
+          replace_symlink(${builtins.toJSON "${miseToml}"}, os.path.join(tmp, "mise.toml"))
+          replace_symlink(${builtins.toJSON "${guestEnvSh}"}, os.path.join(tmp, "guest-env.sh"))
+          replace_symlink(${builtins.toJSON "${declaredPaths}"}, os.path.join(tmp, "declared-paths"))
+          replace_symlink(${builtins.toJSON "${writableRootsFile}"}, os.path.join(tmp, "writable-roots"))
+
+          os.rename(tmp, dst)
+          cur = os.path.join(cfg_root, "current")
+          cur_new = os.path.join(cfg_root, "current.new")
+          replace_symlink(version, cur_new)
+          os.replace(cur_new, cur)
+
+          active = os.readlink(cur)
+          cutoff = time.time() - 7 * 24 * 60 * 60
+          with os.scandir(cfg_root) as it:
+              for entry in it:
+                  if not entry.name.startswith("v") or entry.name in (version, active):
+                      continue
+                  try:
+                      if entry.stat(follow_symlinks=False).st_mtime < cutoff:
+                          shutil.rmtree(entry.path)
+                  except OSError:
+                      pass
+
+
+      if __name__ == "__main__":
+          main()
     '';
 in
 {
