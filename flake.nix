@@ -111,6 +111,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    agent-sandbox = {
+      url = "github:shelken/agent-sandbox";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     secrets = {
       url = "git+https://github.com/shelken/secrets.nix.git?shallow=1";
       flake = false;

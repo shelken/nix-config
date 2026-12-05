@@ -1,5 +1,25 @@
 {
   "nodes": {
+    "agent-sandbox": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796452705,
+        "narHash": "sha256-793LyEe9q6tyQHPBxIXGVPXPLWP3quxC34GXKZK3QzE=",
+        "owner": "shelken",
+        "repo": "agent-sandbox",
+        "rev": "89d41bb3af53205611e06311abc321b4ce137577",
+        "type": "github"
+      },
+      "original": {
+        "owner": "shelken",
+        "repo": "agent-sandbox",
+        "type": "github"
+      }
+    },
     "anti-slop": {
       "flake": false,
       "locked": {
@@ -377,6 +397,7 @@
     },
     "root": {
       "inputs": {
+        "agent-sandbox": "agent-sandbox",
         "anti-slop": "anti-slop",
         "caldo-skills": "caldo-skills",
         "catppuccin": "catppuccin",

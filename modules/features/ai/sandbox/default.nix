@@ -12,6 +12,7 @@
 
       guest = import ./_guest.nix {
         inherit (inputs) nixpkgs;
+        agentSandbox = inputs.agent-sandbox;
         inherit
           pkgs
           lib
@@ -29,6 +30,7 @@
       };
 
       host = import ./_host.nix {
+        agentSandbox = inputs.agent-sandbox;
         inherit
           pkgs
           lib
@@ -36,12 +38,31 @@
           guest
           ;
         policyFile = ./sb.yaml;
+        delegate = config.shelken.dev.sandbox.delegate;
         hostSecretFiles = lib.optionalAttrs config.shelken.secrets.enable {
           GITHUB_TOKEN = config.sops.secrets."github/cli-token".path;
         };
       };
     in
     {
+      options.shelken.dev.sandbox.delegate = {
+        defaultNode = lib.mkOption {
+          type = lib.types.str;
+          default = "yuuko";
+          description = "默认远端执行节点（SSH 主机名）";
+        };
+        nodes = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ "yuuko" ];
+          description = "sb nodes 查询的远端节点清单";
+        };
+        rootDir = lib.mkOption {
+          type = lib.types.str;
+          default = "${config.home.homeDirectory}/Code/.delegate";
+          description = "节点上委派任务与仓库缓存根目录（须位于 mount_roots 内）";
+        };
+      };
+
       config = lib.mkMerge [
         {
           assertions = manifest.assertions ++ [
