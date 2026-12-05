@@ -14,6 +14,7 @@ in
     self.modules.nixos.zram
     self.modules.nixos.sops
     self.modules.nixos.sops-passwords
+    self.modules.nixos.cfsm-agent
     self.modules.nixos.nix-icache-system
     ./hardware.nix
     ./disk.nix
