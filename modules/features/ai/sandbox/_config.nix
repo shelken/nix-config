@@ -40,23 +40,18 @@ let
       import time
 
 
-      def ensure_writable(path):
-          st = os.lstat(path)
-          if not stat.S_ISLNK(st.st_mode) and not (st.st_mode & stat.S_IWUSR):
-              os.chmod(path, st.st_mode | stat.S_IWUSR)
-
-
       def copy_deref_writable(src, dst, umask):
           real = os.path.realpath(src)
-          if os.path.isdir(real):
+          st = os.stat(real)
+          mode = (st.st_mode & 0o777 & ~umask) | stat.S_IWUSR
+          if stat.S_ISDIR(st.st_mode):
               os.makedirs(dst, exist_ok=True)
               with os.scandir(real) as it:
                   for entry in it:
                       copy_deref_writable(entry.path, os.path.join(dst, entry.name), umask)
-              os.chmod(dst, (os.stat(real).st_mode & 0o777 & ~umask) | stat.S_IWUSR)
           else:
               shutil.copy2(real, dst)
-              ensure_writable(dst)
+          os.chmod(dst, mode)
 
 
       def replace_symlink(target, link_path):
