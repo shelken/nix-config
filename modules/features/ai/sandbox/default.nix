@@ -72,6 +72,7 @@
             }
           ];
 
+          shelken.dev.ai.skills = [ "${inputs.agent-sandbox}/skills/sb-delegate" ];
           shelken.dev.sandbox.hostCommands = {
             sb = "sb 是宿主沙箱管理 CLI，沙箱内部无法嵌套管理沙箱 VM";
             just = "just hm / just sw 是宿主系统切换命令，沙箱内无法修改宿主系统配置";
