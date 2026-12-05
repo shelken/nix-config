@@ -190,15 +190,8 @@ For other engineering projects or English posts, apply the same structure (commu
 
 | What happened | Rule |
 |---------------|------|
-| Reorganized headings without being asked | Do not restructure; edit in place unless structure changes are explicitly requested |
-| Appended a "changes made" list after the rewrite | Output is the edited text only. No changelog, no commentary. |
 | Used formal register for a blog draft | Match the target audience's register. Blog is conversational, not academic. |
 | Applied Chinese/English spacing rules to a pure-English text | Bilingual spacing rules (半角/全角) only apply when the text mixes Chinese and English |
 | Polished the user's voice into generic launch copy | Preserve the author's cadence and stance. Use real product artifacts to sharpen facts, not to replace the voice. |
-| Drafted release or social copy from memory or a handoff | Read the current release page, changelog, issue/PR, runnable artifact, product page, screenshot, or supplied source before making factual claims. |
 | Wrote launch copy in one pass without checking the live screenshots | Iterate: draft, compare against the real product screenshot or page, tighten wording to match what ships, repeat until copy and artifact agree |
 | Polished a review report until it sounded timeless | Keep snapshots labeled as snapshots, or distill them into stable rules. Do not make dated claims sound evergreen |
-
-## Output
-
-Return only the edited prose. If the text was truncated or if multiple versions were possible, note that in one sentence after the body. Otherwise, no wrapper, no preamble, no postscript.
