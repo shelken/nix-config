@@ -110,7 +110,7 @@
       <g transform="translate(124, 0)">
         <rect width="114" height="26" rx="4" fill="#1e2030" stroke="#363a4f" stroke-width="1" />
         <circle cx="12" cy="13" r="2.5" fill="#8aadf4" />
-        <text x="22" y="17" class="font-mono" font-size="9.5" fill="#cad3f5">NIXOS · 5</text>
+        <text x="22" y="17" class="font-mono" font-size="9.5" fill="#cad3f5">NIXOS · 7</text>
       </g>
       <g transform="translate(248, 0)">
         <rect width="124" height="26" rx="4" fill="#1e2030" stroke="#363a4f" stroke-width="1" />
@@ -122,86 +122,103 @@
 
   <!-- ================= 第一行：终端 · 网络 · 云端 (y: 84 ~ 218, h: 134) ================= -->
 
-  <!-- 1. 控制端与终端 (x: 48 ~ 444, w: 396) -->
+  <!-- 1. 控制端与终端 (x: 48 ~ 380, w: 332) -->
   <g transform="translate(48, 84)">
-    <rect width="396" height="134" rx="7" fill="url(#panel-bg)" stroke="#f5bde6" stroke-opacity="0.45" stroke-width="1" filter="url(#card-shadow)" />
+    <rect width="332" height="134" rx="7" fill="url(#panel-bg)" stroke="#f5bde6" stroke-opacity="0.45" stroke-width="1" filter="url(#card-shadow)" />
     <use href="#ico-laptop" x="14" y="12" />
     <text x="40" y="26" font-size="12.5" font-weight="700" fill="#cad3f5">个人终端</text>
-    <text x="104" y="26" class="font-mono" font-size="9.5" fill="#8087a2">nix-darwin</text>
+    <text x="102" y="26" class="font-mono" font-size="9.5" fill="#8087a2">nix-darwin</text>
 
     <!-- mio -->
-    <g transform="translate(14, 44)">
-      <rect width="212" height="76" rx="5" fill="#181926" stroke="#f5bde6" stroke-opacity="0.7" stroke-width="1" />
-      <text x="12" y="24" font-size="13" font-weight="700" fill="#f5bde6">mio</text>
-      <rect x="120" y="10" width="80" height="19" rx="3" fill="#24273a" stroke="#f5bde6" stroke-opacity="0.45" stroke-width="0.8" />
-      <text x="160" y="23" text-anchor="middle" class="font-mono" font-size="9" fill="#f5bde6">workstation</text>
-      <text x="12" y="45" class="font-mono" font-size="9.5" fill="#91d7e3">192.168.6.248</text>
-      <text x="12" y="64" font-size="10" fill="#a5adcb">主控机 · deploy-rs / nuci</text>
+    <g transform="translate(12, 44)">
+      <rect width="182" height="76" rx="5" fill="#181926" stroke="#f5bde6" stroke-opacity="0.7" stroke-width="1" />
+      <text x="10" y="23" font-size="13" font-weight="700" fill="#f5bde6">mio</text>
+      <rect x="98" y="9" width="74" height="19" rx="3" fill="#24273a" stroke="#f5bde6" stroke-opacity="0.45" stroke-width="0.8" />
+      <text x="135" y="22" text-anchor="middle" class="font-mono" font-size="8.5" fill="#f5bde6">workstation</text>
+      <text x="10" y="45" class="font-mono" font-size="9.5" fill="#91d7e3">192.168.6.248</text>
+      <text x="10" y="64" font-size="9.5" fill="#a5adcb">主控机 · deploy-rs / nuci</text>
     </g>
 
     <!-- ling -->
-    <g transform="translate(238, 44)">
-      <rect width="144" height="76" rx="5" fill="#181926" stroke="#494d64" stroke-width="1" />
-      <text x="12" y="24" font-size="13" font-weight="700" fill="#cad3f5">ling</text>
-      <rect x="94" y="10" width="38" height="19" rx="3" fill="#24273a" stroke="#494d64" stroke-width="0.8" />
-      <text x="113" y="23" text-anchor="middle" class="font-mono" font-size="9" fill="#a5adcb">gui</text>
-      <text x="12" y="47" font-size="10" fill="#a5adcb">独立桌面机</text>
-      <text x="12" y="64" class="font-mono" font-size="9" fill="#8087a2">nix-darwin</text>
+    <g transform="translate(204, 44)">
+      <rect width="116" height="76" rx="5" fill="#181926" stroke="#494d64" stroke-width="1" />
+      <text x="10" y="23" font-size="13" font-weight="700" fill="#cad3f5">ling</text>
+      <rect x="72" y="9" width="34" height="19" rx="3" fill="#24273a" stroke="#494d64" stroke-width="0.8" />
+      <text x="89" y="22" text-anchor="middle" class="font-mono" font-size="8.5" fill="#a5adcb">gui</text>
+      <text x="10" y="46" font-size="9.5" fill="#a5adcb">独立桌面机</text>
+      <text x="10" y="64" class="font-mono" font-size="9" fill="#8087a2">nix-darwin</text>
     </g>
   </g>
 
-  <!-- 2. 家庭网络层 (x: 468 ~ 1020, w: 552) -->
-  <g transform="translate(468, 84)">
-    <rect width="552" height="134" rx="7" fill="url(#panel-bg)" stroke="#eed49f" stroke-opacity="0.45" stroke-width="1" filter="url(#card-shadow)" />
+  <!-- 2. 家庭网络层 (x: 400 ~ 886, w: 486) -->
+  <g transform="translate(400, 84)">
+    <rect width="486" height="134" rx="7" fill="url(#panel-bg)" stroke="#eed49f" stroke-opacity="0.45" stroke-width="1" filter="url(#card-shadow)" />
     <use href="#ico-router" x="14" y="12" />
     <text x="40" y="26" font-size="12.5" font-weight="700" fill="#cad3f5">家庭网络</text>
-    <text x="104" y="26" class="font-mono" font-size="9.5" fill="#8087a2">192.168.6.0/24</text>
+    <text x="102" y="26" class="font-mono" font-size="9.5" fill="#8087a2">192.168.6.0/24</text>
 
     <!-- router-f50 -->
-    <g transform="translate(14, 44)">
-      <rect width="152" height="76" rx="5" fill="#181926" stroke="#6e738d" stroke-dasharray="4 3" stroke-width="1" />
-      <text x="12" y="24" font-size="12.5" font-weight="700" fill="#a5adcb">router-f50</text>
-      <text x="12" y="44" class="font-mono" font-size="9.5" fill="#8087a2">192.168.10.1</text>
-      <text x="12" y="64" font-size="10" fill="#f5a97f">上游 WAN · 非本仓</text>
+    <g transform="translate(12, 44)">
+      <rect width="132" height="76" rx="5" fill="#181926" stroke="#6e738d" stroke-dasharray="4 3" stroke-width="1" />
+      <text x="10" y="23" font-size="12" font-weight="700" fill="#a5adcb">router-f50</text>
+      <text x="10" y="44" class="font-mono" font-size="9" fill="#8087a2">192.168.10.1</text>
+      <text x="10" y="64" font-size="9.5" fill="#f5a97f">上游 WAN · 非本仓</text>
     </g>
 
     <!-- router-mine -->
-    <g transform="translate(192, 44)">
-      <rect width="166" height="76" rx="5" fill="#181926" stroke="#eed49f" stroke-opacity="0.7" stroke-width="1" />
-      <text x="12" y="24" font-size="12.5" font-weight="700" fill="#eed49f">router-mine</text>
-      <text x="12" y="44" class="font-mono" font-size="9.5" fill="#91d7e3">192.168.6.1 · OpenWrt</text>
-      <text x="12" y="64" font-size="10" fill="#a5adcb">主路由 · nuci 声明</text>
+    <g transform="translate(164, 44)">
+      <rect width="152" height="76" rx="5" fill="#181926" stroke="#eed49f" stroke-opacity="0.7" stroke-width="1" />
+      <text x="10" y="23" font-size="12" font-weight="700" fill="#eed49f">router-mine</text>
+      <text x="10" y="44" class="font-mono" font-size="9" fill="#91d7e3">192.168.6.1 · OpenWrt</text>
+      <text x="10" y="64" font-size="9.5" fill="#a5adcb">主路由 · nuci 声明</text>
     </g>
 
     <!-- hk1box -->
-    <g transform="translate(384, 44)">
-      <rect width="154" height="76" rx="5" fill="#181926" stroke="#8aadf4" stroke-opacity="0.7" stroke-width="1" />
-      <text x="12" y="24" font-size="12.5" font-weight="700" fill="#8aadf4">hk1box</text>
-      <text x="12" y="44" class="font-mono" font-size="9.5" fill="#91d7e3">192.168.6.3 · NixOS</text>
-      <text x="12" y="64" font-size="10" fill="#a5adcb">旁路由 · 分流 DNS</text>
+    <g transform="translate(336, 44)">
+      <rect width="138" height="76" rx="5" fill="#181926" stroke="#8aadf4" stroke-opacity="0.7" stroke-width="1" />
+      <text x="10" y="23" font-size="12" font-weight="700" fill="#8aadf4">hk1box</text>
+      <text x="10" y="44" class="font-mono" font-size="9" fill="#91d7e3">192.168.6.3 · NixOS</text>
+      <text x="10" y="64" font-size="9.5" fill="#a5adcb">旁路由 · sing-box</text>
     </g>
 
     <!-- 网关连线 -->
-    <path d="M 166 82 L 192 82" class="wire track" />
-    <path d="M 166 82 L 192 82" class="wire signal" stroke="#eed49f" pathLength="100" />
-    <path d="M 358 82 L 384 82" class="wire track" />
-    <path d="M 358 82 L 384 82" class="wire signal" stroke="#eed49f" pathLength="100" />
+    <path d="M 144 82 L 164 82" class="wire track" />
+    <path d="M 144 82 L 164 82" class="wire signal" stroke="#eed49f" pathLength="100" />
+    <path d="M 316 82 L 336 82" class="wire track" />
+    <path d="M 316 82 L 336 82" class="wire signal" stroke="#eed49f" pathLength="100" />
   </g>
 
-  <!-- 3. 云端 (x: 1044 ~ 1392, w: 348) -->
-  <g transform="translate(1044, 84)">
-    <rect width="348" height="134" rx="7" fill="url(#panel-bg)" stroke="#c6a0f6" stroke-opacity="0.45" stroke-width="1" filter="url(#card-shadow)" />
+  <!-- 3. 云端 (x: 906 ~ 1392, w: 486) -->
+  <g transform="translate(906, 84)">
+    <rect width="486" height="134" rx="7" fill="url(#panel-bg)" stroke="#c6a0f6" stroke-opacity="0.45" stroke-width="1" filter="url(#card-shadow)" />
     <use href="#ico-cloud" x="14" y="12" />
     <text x="40" y="26" font-size="12.5" font-weight="700" fill="#cad3f5">云端主机</text>
-    <text x="104" y="26" class="font-mono" font-size="9.5" fill="#8087a2">公网边缘</text>
+    <text x="102" y="26" class="font-mono" font-size="9.5" fill="#8087a2">公网边缘 · OCI</text>
 
-    <g transform="translate(14, 44)">
-      <rect width="320" height="76" rx="5" fill="#181926" stroke="#c6a0f6" stroke-opacity="0.7" stroke-width="1" />
-      <text x="14" y="24" font-size="13" font-weight="700" fill="#c6a0f6">vps-cc</text>
-      <rect x="206" y="10" width="100" height="19" rx="3" fill="#24273a" stroke="#c6a0f6" stroke-opacity="0.45" stroke-width="0.8" />
-      <text x="256" y="23" text-anchor="middle" class="font-mono" font-size="9" fill="#c6a0f6">NixOS x86_64</text>
-      <text x="14" y="45" class="font-mono" font-size="9.5" fill="#91d7e3">Tailscale 100.97.0.8</text>
-      <text x="14" y="64" font-size="10" fill="#a5adcb">公网入口 · 中继 · remoteBuild</text>
+    <!-- vps-oc-amd -->
+    <g transform="translate(12, 44)">
+      <rect width="142" height="76" rx="5" fill="#181926" stroke="#c6a0f6" stroke-opacity="0.55" stroke-width="1" />
+      <text x="10" y="23" font-size="12" font-weight="700" fill="#c6a0f6">vps-oc-amd</text>
+      <text x="10" y="44" class="font-mono" font-size="9" fill="#91d7e3">NixOS x86_64 · 1c1g</text>
+      <text x="10" y="64" font-size="9.5" fill="#a5adcb">OCI JP · homelab-1 构建</text>
+    </g>
+
+    <!-- vps-oc-arm -->
+    <g transform="translate(162, 44)">
+      <rect width="142" height="76" rx="5" fill="#181926" stroke="#c6a0f6" stroke-opacity="0.55" stroke-width="1" />
+      <text x="10" y="23" font-size="12" font-weight="700" fill="#c6a0f6">vps-oc-arm</text>
+      <text x="10" y="44" class="font-mono" font-size="9" fill="#91d7e3">NixOS arm64 · 2c12g</text>
+      <text x="10" y="64" font-size="9.5" fill="#a5adcb">OCI JP · Hysteria2</text>
+    </g>
+
+    <!-- vps-cc -->
+    <g transform="translate(312, 44)">
+      <rect width="162" height="76" rx="5" fill="#181926" stroke="#c6a0f6" stroke-opacity="0.75" stroke-width="1" />
+      <text x="10" y="23" font-size="12" font-weight="700" fill="#c6a0f6">vps-cc</text>
+      <rect x="86" y="9" width="66" height="18" rx="3" fill="#24273a" stroke="#c6a0f6" stroke-opacity="0.45" stroke-width="0.8" />
+      <text x="119" y="21.5" text-anchor="middle" class="font-mono" font-size="8.5" fill="#c6a0f6">x86_64</text>
+      <text x="10" y="44" class="font-mono" font-size="9" fill="#91d7e3">TS 100.97.0.8</text>
+      <text x="10" y="64" font-size="9" fill="#a5adcb">公网入口 · 中继 · remoteBuild</text>
     </g>
   </g>
 
@@ -306,9 +323,9 @@
   <!-- ================= 连线层 ================= -->
   <g id="wires">
     <!-- mio 部署控制总线 (y = 250) -->
-    <path d="M 168 218 L 168 250 L 1218 250" class="wire track" />
-    <path d="M 168 218 L 168 250 L 1218 250" class="wire beam" stroke="#f5bde6" pathLength="100" />
-    <circle cx="168" cy="218" r="3" class="pin" stroke="#f5bde6" />
+    <path d="M 151 218 L 151 250 L 1299 250" class="wire track" />
+    <path d="M 151 218 L 151 250 L 1299 250" class="wire beam" stroke="#f5bde6" pathLength="100" />
+    <circle cx="151" cy="218" r="3" class="pin" stroke="#f5bde6" />
 
     <!-- 下行分支 → sakamoto / yuuko / homelab-1 -->
     <path d="M 264 250 L 264 282" class="wire track" />
@@ -323,22 +340,30 @@
     <path d="M 1176 250 L 1176 282" class="wire beam" stroke="#f5bde6" pathLength="100" />
     <circle cx="1176" cy="282" r="3" class="pin" stroke="#f5bde6" />
 
-    <!-- 上行分支 → router-mine / hk1box / vps-cc -->
-    <path d="M 743 250 L 743 218" class="wire track" />
-    <path d="M 743 250 L 743 218" class="wire beam" stroke="#f5bde6" pathLength="100" />
-    <circle cx="743" cy="218" r="3" class="pin" stroke="#f5bde6" />
+    <!-- 上行分支 → router-mine / hk1box / vps-oc-amd / vps-oc-arm / vps-cc -->
+    <path d="M 640 250 L 640 218" class="wire track" />
+    <path d="M 640 250 L 640 218" class="wire beam" stroke="#f5bde6" pathLength="100" />
+    <circle cx="640" cy="218" r="3" class="pin" stroke="#f5bde6" />
 
-    <path d="M 929 250 L 929 218" class="wire track" />
-    <path d="M 929 250 L 929 218" class="wire beam" stroke="#f5bde6" pathLength="100" />
-    <circle cx="929" cy="218" r="3" class="pin" stroke="#f5bde6" />
+    <path d="M 805 250 L 805 218" class="wire track" />
+    <path d="M 805 250 L 805 218" class="wire beam" stroke="#f5bde6" pathLength="100" />
+    <circle cx="805" cy="218" r="3" class="pin" stroke="#f5bde6" />
 
-    <path d="M 1218 250 L 1218 218" class="wire track" />
-    <path d="M 1218 250 L 1218 218" class="wire beam" stroke="#f5bde6" pathLength="100" />
-    <circle cx="1218" cy="218" r="3" class="pin" stroke="#f5bde6" />
+    <path d="M 989 250 L 989 218" class="wire track" />
+    <path d="M 989 250 L 989 218" class="wire beam" stroke="#f5bde6" pathLength="100" />
+    <circle cx="989" cy="218" r="3" class="pin" stroke="#f5bde6" />
+
+    <path d="M 1139 250 L 1139 218" class="wire track" />
+    <path d="M 1139 250 L 1139 218" class="wire beam" stroke="#f5bde6" pathLength="100" />
+    <circle cx="1139" cy="218" r="3" class="pin" stroke="#f5bde6" />
+
+    <path d="M 1299 250 L 1299 218" class="wire track" />
+    <path d="M 1299 250 L 1299 218" class="wire beam" stroke="#f5bde6" pathLength="100" />
+    <circle cx="1299" cy="218" r="3" class="pin" stroke="#f5bde6" />
 
     <!-- 总线标签 -->
-    <rect x="424" y="239" width="192" height="22" rx="3" fill="#181926" stroke="#f5bde6" stroke-opacity="0.5" stroke-width="0.8" />
-    <text x="520" y="253.5" text-anchor="middle" class="font-mono" font-size="9.5" fill="#f5bde6">deploy-rs · nuci 部署总线</text>
+    <rect x="372" y="239" width="192" height="22" rx="3" fill="#181926" stroke="#f5bde6" stroke-opacity="0.5" stroke-width="0.8" />
+    <text x="468" y="253.5" text-anchor="middle" class="font-mono" font-size="9.5" fill="#f5bde6">deploy-rs · nuci 部署总线</text>
 
     <!-- Tailscale 覆盖隧道：vps-cc ↔ homelab-1 -->
     <path d="M 1392 166 L 1416 166 L 1416 462 L 1376 462" class="wire track" />

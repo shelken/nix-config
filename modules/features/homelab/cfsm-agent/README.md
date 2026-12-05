@@ -7,6 +7,7 @@
 - 通过 `darwin.homelab` 自动启用：`sakamoto`、`yuuko`（LaunchAgent，状态目录 `~/.cf-probe`）
 - 通过 `nixos.vps` 自动启用：`vps-cc`、`vps-oc-amd`、`vps-oc-arm`（systemd `DynamicUser`，状态目录 `/var/lib/cf-probe`）
 - 单机导入：`hk1box`（[hosts/hk1box/default.nix](../../../../hosts/hk1box/default.nix)）
+- 非本仓主机：`pve` 不受 `nix-config` 管理，直接在目标机执行 `cf-edge` 中 `just cfsm-bootstrap` 输出的单行 `install.sh` 命令（`-auto_update=0`）安装为 systemd 服务 `cf-probe`
 
 ## 运行机制
 
