@@ -25,9 +25,9 @@
             allow_low_downloads = true;
           };
           # renovate: datasource=npm depName=@llamaindex/liteparse
-          "npm:@llamaindex/liteparse" = "2.19.0";
+          "npm:@llamaindex/liteparse" = "2.22.0";
           # renovate: datasource=github-releases depName=rtk-ai/rtk
-          rtk = "1.2";
+          rtk = "1.3";
         };
       };
     };
