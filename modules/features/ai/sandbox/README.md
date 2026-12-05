@@ -26,7 +26,7 @@ flowchart LR
   H -- /opt/sandbox-mise --> M
 ```
 
-入口 [default.nix](./default.nix) 装配 `_manifest.nix`、`_guest.nix`、`_config.nix`、`_host.nix` 四个模块，随 `ai` 能力默认启用
+入口 [default.nix](./default.nix) 装配 `_manifest.nix`、`_guest.nix`、`_config.nix`、`_host.nix` 四个模块，随 `ai` 能力默认启用。远端任务委派与节点运维（`sb delegate`、`sb nodes`、`sb gc`）由 [py/sb/delegate.py](./py/sb/delegate.py) 与 [py/sb/nodes.py](./py/sb/nodes.py) 实现，节点与缓存路径通过 `shelken.dev.sandbox.delegate`（`defaultNode`、`nodes`、`rootDir`）声明并写入 `sb-config.json`
 
 ## 术语与不变量
 

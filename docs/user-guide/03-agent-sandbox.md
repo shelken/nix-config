@@ -99,3 +99,23 @@ sb plan            # 查看当前项目实际授权与批准状态
 sb down            # 停止主 VM（空闲超时也会自动停止）
 sb rm              # 删除主 VM（保留数据卷；--force 强删）
 ```
+
+## 远程委派、节点状态与清理
+
+通过 `sb delegate` 可把任务派发到远端节点（默认 `yuuko`，传 `--node local` 在本机执行）在沙箱中后台运行，支持 PR 交付（默认）与只读报告两种模式：
+
+```bash
+sb delegate run "修复登录页空指针"                          # 派发并在完成后自动推送分支、开 PR
+sb delegate run --mode report --wait "梳理鉴权模块调用链"    # 只读报告模式并阻塞等待结果
+sb delegate ls                                             # 查看默认节点任务列表
+sb delegate log <任务ID>                                   # 查看任务元信息、输出与日志
+sb delegate wait <任务ID> --json                           # 等待任务进入终态并输出 JSON
+```
+
+查看本机与远端节点的 VM、任务和磁盘占用，或清理过期任务与未引用仓库缓存：
+
+```bash
+sb nodes                                                   # 汇总本机与配置节点状态
+sb gc --node yuuko --dry-run                               # 预览清理 7 天前的终态任务
+sb gc --node yuuko --days 7 --all-repos                    # 清理过期任务及无引用 bare 仓库缓存
+```
