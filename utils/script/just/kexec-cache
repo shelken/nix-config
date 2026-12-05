@@ -2,7 +2,12 @@
 # 下载并缓存 nixos-anywhere 的 kexec 安装环境；stdout 只输出缓存文件路径，
 # 供 KEXEC=$(just anywhere::kexec-cache x86_64 nixos-26.05) 使用，其余信息走 stderr。
 set -euo pipefail
-arch="${1:?用法: kexec-cache <arch> [release]}"
+url_only=0
+if [[ "${1:-}" == "--url" ]]; then
+    url_only=1
+    shift
+fi
+arch="${1:-aarch64}"
 release="${2:-}"
 if [[ -z "$release" ]]; then
     pkg=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#nixos-anywhere)
@@ -11,6 +16,11 @@ if [[ -z "$release" ]]; then
     release=$(sed -E 's#.*/releases/download/([^/]+)/.*#\1#' <<<"$tmpl")
 fi
 url="https://github.com/nix-community/nixos-images/releases/download/${release}/nixos-kexec-installer-noninteractive-${arch}-linux.tar.gz"
+if ((url_only)); then
+    echo "release: $release  目标机直下: $url" >&2
+    echo "$url"
+    exit 0
+fi
 dir="${XDG_CACHE_HOME:-$HOME/.cache}/nixos-anywhere"
 file="$dir/${release}-${arch}-linux.tar.gz"
 mkdir -p "$dir"

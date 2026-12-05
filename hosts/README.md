@@ -20,6 +20,7 @@
 | `hk1box`            | 物理机（ARM 盒子，旁路由）    | NixOS (`aarch64-linux`)       | [hk1box/](./hk1box/default.nix)                     | `just deploy hk1box`（`remoteBuild`）        |
 | `vps-cc`            | 云主机（公网边缘）            | NixOS (`x86_64-linux`)        | [vps/vps-cc/](./vps/vps-cc/default.nix)             | `just deploy vps-cc`（`remoteBuild`）        |
 | `vps-oc-amd`        | 云主机（Oracle AMD 1c1g）     | NixOS (`x86_64-linux`)        | [vps/vps-oc/amd-jp.nix](./vps/vps-oc/amd-jp.nix)    | `just deploy vps-oc-amd`（`homelab-1` 构建） |
+| `vps-oc-arm`        | 云主机（Oracle ARM 2c12g）    | NixOS (`aarch64-linux`)       | [vps/vps-oc/arm-jp.nix](./vps/vps-oc/arm-jp.nix)    | `just deploy vps-oc-arm`（`remoteBuild`）    |
 | `router-mine`       | 物理路由器（主路由）          | OpenWrt / ImmortalWrt         | [router-mine/](./router-mine/default.nix)           | `just router::deploy`（nuci）                |
 | `pve`、`router-f50` | 物理宿主机 / 上游出口         | Proxmox VE / ZTE F50          | 非本仓管理                                          | 手动维护                                     |
 
