@@ -7,8 +7,26 @@
 | flake 主机名 | 配置文件                   | 规格与平台                                           | 固件与引导                  | 构建方式                                      |
 | ------------ | -------------------------- | ---------------------------------------------------- | --------------------------- | --------------------------------------------- |
 | `vps-oc-amd` | [amd-jp.nix](./amd-jp.nix) | `VM.Standard.E2.1.Micro`（AMD 1c1g，`x86_64-linux`） | `UEFI_64`（`systemd-boot`） | `homelab-1` 原生构建（`remoteBuild = false`） |
+| `vps-oc-arm` | [arm-jp.nix](./arm-jp.nix) | `VM.Standard.A1.Flex`（ARM 2c12g，`aarch64-linux`）  | `UEFI`（`systemd-boot`）    | 目标机原生构建（`remoteBuild = true`）        |
 
-## 首次装机（OCI 自定义镜像）
+## 首次装机（ARM：`nixos-anywhere` 两阶段安装）
+
+`vps-oc-arm` 内存充足，直接走 [just/anywhere.just](../../../just/anywhere.just) 原地切换为 NixOS（Ubuntu 初始镜像拦截直连 `root`，阶段一用 `ubuntu@<ip>` 触发免密 `sudo`）
+
+```bash
+# 阶段一：切入 kexec 安装环境（不碰磁盘；ARM 过渡较慢，可用 OCI Serial Console 观察）
+just anywhere::kexec vps-oc-arm ubuntu@<ip>
+
+# 阶段一后核对：确认进入 nixos-installer、盘符为 /dev/sda
+ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no root@<ip> 'hostname; lsblk'
+
+# 阶段二：disko 分区、目标机远程构建并重启
+just anywhere::install vps-oc-arm <ip>
+```
+
+装机重启后清理旧主机指纹（`ssh-keygen -R <ip>`），立刻执行一次 `just deploy vps-oc-arm` 补齐 deploy-rs 激活器，再去掉 `hosts/default.nix` 中的 `deployDiff = false`
+
+## 首次装机（AMD：OCI 自定义镜像）
 
 1c1g 内存不足以在目标机运行 `nixos-anywhere` 或本机编译，在 `homelab-1` 上生成 `.qcow2` 镜像后通过 OCI Custom Image 创建实例
 

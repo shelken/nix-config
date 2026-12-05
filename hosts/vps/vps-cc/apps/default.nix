@@ -20,7 +20,6 @@
     ./sbtools-server.nix
     ./derp.nix
     ./anytls
-    ./oci-arm-claim
   ];
 
   config = {

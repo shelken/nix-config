@@ -25,6 +25,16 @@ in
     nixos-modules = [ ./vps/vps-oc/amd-jp.nix ];
   };
 
+  vps-oc-arm = {
+    type = "nixos";
+    system = "aarch64-linux";
+    deployDiff = false;
+    deploy = rootDeploy // {
+      remoteBuild = true;
+    };
+    nixos-modules = [ ./vps/vps-oc/arm-jp.nix ];
+  };
+
   hk1box = {
     type = "nixos";
     system = "aarch64-linux";
