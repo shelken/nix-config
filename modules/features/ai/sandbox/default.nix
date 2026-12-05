@@ -1,4 +1,9 @@
+{ inputs, ... }:
 {
+  flake.modules.homeManager.workstation.shelken.dev.ai.skills = [
+    "${inputs.agent-sandbox}/skills/sb-delegate"
+  ];
+
   flake.modules.homeManager.ai =
     {
       config,
