@@ -3,7 +3,14 @@
   imports = [
     self.modules.nixos.vps
     self.modules.nixos.disko
+    self.modules.nixos.sops
+    self.modules.nixos.hysteria2
   ];
+
+  shelken.hysteria2.bandwidth = {
+    up = "200 mbps";
+    down = "200 mbps";
+  };
 
   shelken.disko = {
     device = "/dev/sda";

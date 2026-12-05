@@ -218,12 +218,19 @@ def discover_availability_domains(
     return names
 
 
+def subnet_has_ipv6(subnet: oci.core.models.Subnet) -> bool:
+    return bool(
+        getattr(subnet, "ipv6_cidr_blocks", None)
+        or getattr(subnet, "ipv6_cidr_block", None)
+    )
+
+
 def discover_public_subnet(
     vnet_client: oci.core.VirtualNetworkClient, compartment_id: str, override_id: str
-) -> tuple[str, str]:
+) -> tuple[str, str, bool]:
     if override_id:
         subnet = vnet_client.get_subnet(override_id).data
-        return subnet.id, subnet.display_name or subnet.id
+        return subnet.id, subnet.display_name or subnet.id, subnet_has_ipv6(subnet)
     subnets = oci.pagination.list_call_get_all_results(
         vnet_client.list_subnets,
         compartment_id=compartment_id,
@@ -233,7 +240,7 @@ def discover_public_subnet(
             subnet.lifecycle_state == "AVAILABLE"
             and not subnet.prohibit_public_ip_on_vnic
         ):
-            return subnet.id, subnet.display_name or subnet.id
+            return subnet.id, subnet.display_name or subnet.id, subnet_has_ipv6(subnet)
     raise RuntimeError("未在 compartment 中找到可用的公有 Subnet")
 
 
@@ -324,6 +331,7 @@ def launch_arm_instance(
     settings: Settings,
     ad: str,
     subnet_id: str,
+    assign_ipv6: bool,
     image_id: str,
     ocpus: int,
     memory_gb: int,
@@ -340,6 +348,7 @@ def launch_arm_instance(
         create_vnic_details=oci.core.models.CreateVnicDetails(
             subnet_id=subnet_id,
             assign_public_ip=True,
+            assign_ipv6_ip=assign_ipv6,
         ),
         source_details=oci.core.models.InstanceSourceViaImageDetails(
             source_type="image",
@@ -447,7 +456,7 @@ def run_claim_loop(settings: Settings) -> None:
         lambda: discover_availability_domains(identity_client, settings.compartment_ocid),
         "发现 Availability Domain",
     )
-    subnet_id, subnet_name = retry_transient(
+    subnet_id, subnet_name, assign_ipv6 = retry_transient(
         lambda: discover_public_subnet(
             vnet_client, settings.compartment_ocid, settings.subnet_ocid
         ),
@@ -488,7 +497,7 @@ def run_claim_loop(settings: Settings) -> None:
     log(
         "INFO",
         f"启动完成：region={settings.region} ads={ads} shape={ocpus}C/{memory_gb}G "
-        f"subnet={subnet_name} image={image_name} ({quota_note})",
+        f"subnet={subnet_name} ipv6={'on' if assign_ipv6 else 'off'} image={image_name} ({quota_note})",
     )
     notify_wecom(
         settings.wecom_webhook_url,
@@ -537,6 +546,7 @@ def run_claim_loop(settings: Settings) -> None:
                     settings,
                     ad,
                     subnet_id,
+                    assign_ipv6,
                     image_id,
                     ocpus,
                     memory_gb,
