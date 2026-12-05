@@ -73,7 +73,7 @@ if [[ $prep_only == true ]]; then
     exec nix build --eval-store auto --store "ssh-ng://${target}" --no-link "$attr"
   fi
   out=$(nix build --no-link --print-out-paths "$attr")
-  copy_args=(--to "ssh-ng://${target}")
+  copy_args=(--to "ssh-ng://${target}" --no-check-sigs)
   [[ $fast_conn == 0 ]] && copy_args+=(--substitute-on-destination)
   exec nix copy "${copy_args[@]}" "$out"
 fi
