@@ -46,5 +46,12 @@
         "合并前请切到此 PR 分支运行 `just router::firmware-update` 更新 `firmware.lock.json` 并审查 diff；合并后再手动运行 `just router::acceptance` 与 `just router::upgrade` 刷机。",
       ],
     },
+    {
+      description: "跳过受 microsandbox#2121 回归影响的版本（0.7.16–0.8.4）",
+      matchPackageNames: ["superradcompany/microsandbox"],
+      // EXTERNAL: https://github.com/superradcompany/microsandbox/issues/2121（#2125 修复待 v0.8.5 发版）
+      versioning: "semver",
+      allowedVersions: "<=0.7.15 || >=0.8.5",
+    },
   ],
 }
