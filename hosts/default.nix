@@ -28,7 +28,6 @@ in
   vps-oc-arm = {
     type = "nixos";
     system = "aarch64-linux";
-    deployDiff = false;
     deploy = rootDeploy // {
       remoteBuild = true;
     };
