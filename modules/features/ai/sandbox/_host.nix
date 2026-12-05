@@ -1,9 +1,11 @@
 {
   pkgs,
   lib,
+  agentSandbox,
   manifest,
   guest,
   policyFile,
+  delegate,
   hostSecretFiles,
 }:
 let
@@ -43,26 +45,15 @@ let
       guest_mount = manifest.miseLayer.guestMount;
       url_replacements_file = manifest.miseUrlReplacementsFile;
     };
+    delegate = {
+      default_node = delegate.defaultNode;
+      nodes = delegate.nodes;
+      root_dir = delegate.rootDir;
+    };
   };
 
-  # -P 不把当前目录放进 sys.path：用户项目里恰好有名为 sb 的目录也不会抢走模块
-  sb = pkgs.writeShellApplication {
-    name = "sb";
-    runtimeInputs = [
-      pkgs.python3
-      pkgs.yq-go
-      pkgs.git
-    ];
-    text = ''
-      export SB_CONFIG_FILE="''${SB_TEST_CONFIG:-${sbConfig}}"
-      export PYTHONPATH=${
-        lib.fileset.toSource {
-          root = ./py;
-          fileset = ./py/sb;
-        }
-      }
-      exec python3 -P -m sb "$@"
-    '';
+  sb = agentSandbox.lib.mkSb {
+    inherit pkgs sbConfig;
   };
 
   harnessSbs = lib.concatMap (

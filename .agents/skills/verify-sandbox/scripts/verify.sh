@@ -99,7 +99,9 @@ cmd_run() {
 }
 
 cmd_smoke() {
-  cmd_run smoke -- env SB_BIN="$(sb_bin)" SB_TEST_CONFIG="$WORK/sb-config.json" bash "$REPO/modules/features/ai/sandbox/e2e/smoke.sh"
+  local smoke
+  smoke="$(nix eval --impure --raw --expr "(builtins.getFlake \"path:$REPO\").inputs.agent-sandbox.outPath")/e2e/smoke.sh"
+  cmd_run smoke -- env SB_BIN="$(sb_bin)" SB_TEST_CONFIG="$WORK/sb-config.json" bash "$smoke"
   tail -n 3 "$EVIDENCE/smoke.out"
 }
 

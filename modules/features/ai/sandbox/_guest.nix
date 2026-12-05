@@ -2,6 +2,7 @@
   pkgs,
   lib,
   nixpkgs,
+  agentSandbox,
   manifest,
 }:
 let
@@ -142,7 +143,7 @@ let
       text = ''
         ${guestEnvPrelude}
         export SB_POSTINSTALL_HOOK="${postInstallHook}"
-        ${stripShebang ./sync-guest.sh}
+        ${stripShebang agentSandbox.lib.guest.syncGuest}
       '';
     }
   }/bin/sync-guest";
@@ -158,7 +159,7 @@ let
       ];
       text = ''
         ${guestEnvPrelude}
-        ${stripShebang ./guest-status.sh}
+        ${stripShebang agentSandbox.lib.guest.guestStatus}
       '';
     }
   }/bin/guest-status";
@@ -172,12 +173,12 @@ let
           lib.mapAttrsToList (name: value: "export ${name}=${lib.escapeShellArg value}") miseLayer.contextEnv
         )}
 
-        ${builtins.readFile ./guest/plan.sh}
-        ${builtins.readFile ./guest/netns.sh}
-        ${builtins.readFile ./guest/registry.sh}
-        ${builtins.readFile ./guest/layout.sh}
+        ${builtins.readFile agentSandbox.lib.guest.plan}
+        ${builtins.readFile agentSandbox.lib.guest.netns}
+        ${builtins.readFile agentSandbox.lib.guest.registry}
+        ${builtins.readFile agentSandbox.lib.guest.layout}
 
-        ${stripShebang ./launcher.sh}
+        ${stripShebang agentSandbox.lib.guest.launcher}
       '';
     }
   }/bin/sb-launcher";

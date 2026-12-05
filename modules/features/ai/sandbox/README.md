@@ -26,7 +26,7 @@ flowchart LR
   H -- /opt/sandbox-mise --> M
 ```
 
-入口 [default.nix](./default.nix) 装配 `_manifest.nix`、`_guest.nix`、`_config.nix`、`_host.nix` 四个模块，随 `ai` 能力默认启用
+入口 [default.nix](./default.nix) 装配 `_manifest.nix`、`_guest.nix`、`_config.nix`、`_host.nix` 四个模块，随 `ai` 能力默认启用。`sb` CLI（含 `sb delegate`、`sb nodes`、`sb gc`）与 guest 隔离脚本本体维护在独立仓库 [shelken/agent-sandbox](https://github.com/shelken/agent-sandbox)，此处通过 `inputs.agent-sandbox` 引入并绑定本仓库的 `sb.yaml`、共享工具清单与 `shelken.dev.sandbox.delegate` 选项
 
 ## 术语与不变量
 
@@ -35,7 +35,7 @@ flowchart LR
 - **能力上限 (Capability Ceiling)**：主 VM 创建时固定的挂载根、VM 级网络策略、secret 与空闲超时，只能通过重建 VM 改变
 - **能力授权 (Capability Grant)**：单次执行上下文实际获得的额外路径、导入文件和私网目标
 - **批准 (Approval)**：宿主上对项目 `.sandbox.yaml` 规范化内容哈希的记录
-- **执行计划 (Plan)**：host 到 guest 的唯一契约，类型在 [py/sb/plan.py](./py/sb/plan.py)，guest 仅 [guest/plan.sh](./guest/plan.sh) 解析，[py/test_contract.py](./py/test_contract.py) 校验两端一致
+- **执行计划 (Plan)**：host 到 guest 的唯一契约，由上游 [agent-sandbox](https://github.com/shelken/agent-sandbox) 的 `py/sb/plan.py` 与 `guest/plan.sh` 共同维护并做契约测试
 - **发布目录 (Published Config)**：宿主 `~/.config/sandbox/current` 指向的版本化目录，只读挂进 VM `/run/sandbox-config`，旧版本保留 7 天
 - **共用安装层 (Shared Install Layer)**：宿主 `~/Data/sandboxes/mise/aarch64-linux` 挂到所有 VM `/opt/sandbox-mise` 的 mise 安装产物与下载缓存
 - **声明配置 (Declared Config)**：共享工具登记表 `files` 发布的配置，上下文内由挂载强制只读；同目录里的**运行状态 (Runtime State)**（如数据库、登录态）照常可写、跨上下文共用、不写回宿主
@@ -51,7 +51,7 @@ flowchart LR
 
 ## 两层能力
 
-**能力上限**定义在 [sb.yaml](./sb.yaml)（由 [py/sb/ceiling.py](./py/sb/ceiling.py) 解析），在主 VM 创建时固定；**能力授权**由项目根 `.sandbox.yaml` 声明（由 [py/sb/plan.py](./py/sb/plan.py) 校验，用法见 [用户指南](../../../../docs/user-guide/03-agent-sandbox.md)）。其中额外路径受 `mount_roots` 约束，导入文件与私网目标由 `sb trust` 批准决定
+**能力上限**定义在 [sb.yaml](./sb.yaml)，在主 VM 创建时固定；**能力授权**由项目根 `.sandbox.yaml` 声明（用法见 [用户指南](../../../../docs/user-guide/03-agent-sandbox.md)）。其中额外路径受 `mount_roots` 约束，导入文件与私网目标由 `sb trust` 批准决定
 
 - **空闲超时**：`idle_timeout` 只把附着的 `msb exec` 会话算作活跃，上下文内 `nohup` 后台进程会随 VM 停止；`sb status` 执行一次 `msb exec` 会重置计时
 - **secret 注入时机**：真实值只在 VM 创建与启动时由 `sb` 交给 msb，`exec` 与 `copy` 不注入，日常 `sb run` 不触发 `op run`
@@ -59,7 +59,7 @@ flowchart LR
 
 ## 隔离边界与生命周期
 
-执行上下文的隔离由 [launcher.sh](./launcher.sh) 与 `guest/` 实现，主 VM 的复用、重建与加锁状态机见 [py/sb/vm.py](./py/sb/vm.py)。有两个非显式约束需要注意：
+执行上下文的隔离与主 VM 生命周期状态机由上游 [agent-sandbox](https://github.com/shelken/agent-sandbox) 提供（`guest/launcher.sh` 与 `py/sb/vm.py`）。有两个非显式约束需要注意：
 
 - `/.msb/tls` 必须只读挂进上下文，它是 msb 的 CA，缺失时 OMP 的模型发现会全部失败
 - 每个上下文独占 PID 命名空间，主命令退出后立即清场（TERM 后最多等 0.3 秒再 KILL），避免 detach 守护（如 `pi-intercom` broker）拖住 bubblewrap 退出，且不影响其他上下文
@@ -105,7 +105,7 @@ flowchart LR
 
 ### 项目授权由宿主侧批准决定，私网在 VM 级整体放开
 
-早期在 `sb.yaml` 逐项写允许的私网 IP 进 VM 配置有两个痛点：改一次授权就要等空闲重建 VM；上限是全局的，放进白名单的 IP 会被任意仓库的 `.sandbox.yaml` 直接申请。msb 的 `allow` 支持 `private` 组，而每个上下文已有按源地址隔离的 iptables 链（[launcher.sh](./launcher.sh)），VM 级逐项列 IP 是重复层
+早期在 `sb.yaml` 逐项写允许的私网 IP 进 VM 配置有两个痛点：改一次授权就要等空闲重建 VM；上限是全局的，放进白名单的 IP 会被任意仓库的 `.sandbox.yaml` 直接申请。msb 的 `allow` 支持 `private` 组，而每个上下文已有按源地址隔离的 iptables 链（`guest/launcher.sh`），VM 级逐项列 IP 是重复层
 
 因此 VM 级放开私网，逐项限制交给上下文 iptables 链，导入文件与私网目标改由宿主 `sb trust` 批准决定（`paths` 仍受 `mount_roots` 约束）。放弃了「保留逐项上限」「批准绑定路径（每个 worktree 都要重批）」「交互式确认（会卡住后台脚本）」
 
@@ -159,14 +159,4 @@ pi 启动时按 `settings.json` 的 `packages` 现场补装，包落在可写根
 
 ## 测试
 
-一次性 `MSB_HOME` 端到端冒烟测试（需要宿主有 `msb`、ubuntu 镜像缓存、公网与 Linux 构建器，可用 `SB_BIN` 覆盖现场构建）：
-
-```bash
-bash modules/features/ai/sandbox/e2e/smoke.sh
-```
-
-完整行为验证流程见项目技能 [verify-sandbox](../../../../.agents/skills/verify-sandbox/SKILL.md)。宿主 CLI 单元测试（无需 VM，PR 由 [sandbox-host-tests](../../../../.github/workflows/sandbox-host-tests.yml) 自动运行）：
-
-```bash
-cd modules/features/ai/sandbox/py && nix shell nixpkgs#python3 nixpkgs#bash nixpkgs#jq nixpkgs#yq-go nixpkgs#git -c python3 -m unittest discover
-```
+完整行为验证流程见项目技能 [verify-sandbox](../../../../.agents/skills/verify-sandbox/SKILL.md)；`sb` 宿主 CLI 单元测试与端到端冒烟脚本随软件本体在 [shelken/agent-sandbox](https://github.com/shelken/agent-sandbox) 维护与运行（CI 自动执行 `unittest`）。
