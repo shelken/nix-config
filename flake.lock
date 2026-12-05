@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796457665,
-        "narHash": "sha256-SEYX/2pZ43ceDcui0kf1yxYXmjP5IOFzeBDB9t8hT8c=",
+        "lastModified": 1796459649,
+        "narHash": "sha256-+YjFTf6mtpkpESoEmPlWw6Oe8Rl2RTZtVhzGny9vqkM=",
         "owner": "shelken",
         "repo": "agent-sandbox",
-        "rev": "d01b8726f1220dcfd6a6723e1c073e06e3cb298e",
+        "rev": "58e69627e1906c9289aaf3d2739e346ed834f0b6",
         "type": "github"
       },
       "original": {
