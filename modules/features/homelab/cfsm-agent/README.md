@@ -11,15 +11,15 @@
 ## 运行机制
 
 - 二进制由 `_package.nix` 锁定上游 release 哈希安装，wrapper 强制写入 `AUTO_UPDATE="0"` 避免覆盖只读 Nix store
-- 启动前以幂等方式将 sops 解密得到的 `SERVER_ID`、`SECRET`、`WORKER_URL` 合并进可写 `config.conf`，保留服务端动态下发的采集间隔、Ping 节点与 UA 等字段
+- 上报地址由 `secretVars.mainDomain` 在求值期拼接为 `https://nodes.<mainDomain>/update`
+- 启动前以幂等方式将 sops 解密得到的 `SERVER_ID`、`SECRET` 与上报地址合并进可写 `config.conf`，保留服务端动态下发的采集间隔、Ping 节点与 UA 等字段
 
 ## 密钥约定（`secrets.nix`）
 
-在 `secrets.nix` 新增共享密文 `sops/secrets/cfsm.yaml`，加密给上述 6 台主机的 age 公钥，并在本仓库执行 `just upp secrets` 更新锁定：
+共享密文 `sops/secrets/cfsm.yaml` 加密给上述 6 台主机与管理机的 age 公钥：
 
 ```yaml
 cfsm:
-  worker_url: https://nodes.<domain>/update
   api_secret: <API_SECRET>
   servers:
     vps-cc: <uuid>

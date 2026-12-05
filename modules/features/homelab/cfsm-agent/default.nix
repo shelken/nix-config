@@ -7,6 +7,7 @@ let
       inherit pkgs;
       cfProbe = mkCfProbe pkgs;
     };
+  mkWorkerUrl = secretVars: "https://nodes.${secretVars.mainDomain}/update";
 in
 {
   flake.modules.darwin.homelab.imports = [ config.flake.modules.darwin.cfsm-agent ];
@@ -19,12 +20,14 @@ in
       options,
       pkgs,
       mylib,
+      secretVars,
       ...
     }:
     let
       hostName = config.networking.hostName;
       cfsmSecrets = mylib.mkSopsFile "cfsm.yaml";
       wrapper = mkWrapper pkgs;
+      workerUrl = mkWorkerUrl secretVars;
     in
     {
       config = {
@@ -37,10 +40,6 @@ in
       }
       // lib.optionalAttrs (options ? sops) {
         sops.secrets = {
-          "cfsm/worker_url" = {
-            sopsFile = cfsmSecrets;
-            restartUnits = [ "cf-probe.service" ];
-          };
           "cfsm/api_secret" = {
             sopsFile = cfsmSecrets;
             restartUnits = [ "cf-probe.service" ];
@@ -60,11 +59,10 @@ in
             DynamicUser = true;
             StateDirectory = "cf-probe";
             LoadCredential = [
-              "worker-url:${config.sops.secrets."cfsm/worker_url".path}"
               "api-secret:${config.sops.secrets."cfsm/api_secret".path}"
               "server-id:${config.sops.secrets."cfsm/servers/${hostName}".path}"
             ];
-            ExecStart = "${wrapper}/bin/cf-probe-start %S/cf-probe %d/worker-url %d/api-secret %d/server-id";
+            ExecStart = "${wrapper}/bin/cf-probe-start %S/cf-probe ${workerUrl} %d/api-secret %d/server-id";
             Restart = "always";
             RestartSec = "5s";
           };
@@ -90,19 +88,18 @@ in
       pkgs,
       mylib,
       osConfig,
+      secretVars,
       ...
     }:
     let
       hostName = osConfig.networking.hostName;
       cfsmSecrets = mylib.mkSopsFile "cfsm.yaml";
       wrapper = mkWrapper pkgs;
+      workerUrl = mkWorkerUrl secretVars;
       serverSecretKey = "cfsm/servers/${hostName}";
     in
     lib.mkIf (pkgs.stdenv.hostPlatform.isDarwin && config.shelken.secrets.enable) {
       sops.secrets = {
-        "cfsm/worker_url" = {
-          sopsFile = cfsmSecrets;
-        };
         "cfsm/api_secret" = {
           sopsFile = cfsmSecrets;
         };
@@ -118,7 +115,7 @@ in
           ProgramArguments = [
             "${wrapper}/bin/cf-probe-start"
             "${config.home.homeDirectory}/.cf-probe"
-            config.sops.secrets."cfsm/worker_url".path
+            workerUrl
             config.sops.secrets."cfsm/api_secret".path
             config.sops.secrets.${serverSecretKey}.path
           ];

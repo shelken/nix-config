@@ -8,7 +8,7 @@ pkgs.writeShellApplication {
   ];
   text = ''
     config_dir="$1"
-    worker_url_file="$2"
+    worker_url="$2"
     api_secret_file="$3"
     server_id_file="$4"
 
@@ -25,7 +25,6 @@ pkgs.writeShellApplication {
       tr -d '\r\n' < "$path"
     }
 
-    worker_url="$(read_secret "$worker_url_file")"
     api_secret="$(read_secret "$api_secret_file")"
     server_id="$(read_secret "$server_id_file")"
 
