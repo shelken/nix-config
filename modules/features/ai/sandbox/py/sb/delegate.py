@@ -409,7 +409,7 @@ def _run_worker(cfg: Config, msb: Msb, task_id: str) -> int:
             cur_branch = run_logged(["git", "-C", work_dir, "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
             if cur_branch != branch:
                 log_line(f"warn: HEAD is on {cur_branch!r}, expected {branch!r}")
-            remote_branch = run_logged(["git", "-C", bare_path, "show-ref", "--verify", "--quiet", f"refs/remotes/origin/{branch}"])
+            remote_branch = run_logged(["git", "-C", work_dir, "ls-remote", "--exit-code", "--heads", "origin", branch])
             if remote_branch.returncode == 0:
                 log_line(f"warn: remote branch origin/{branch} already exists")
 
