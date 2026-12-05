@@ -10,7 +10,6 @@
     let
       linkPi = rel: mylib.mkConfigFile config (./. + "/${rel}");
       linkPiConfig = rel: mylib.mkConfigFile config (./configs + "/${rel}");
-      jsonFormat = pkgs.formats.json { };
 
       generatedModels =
         pkgs.runCommand "pi-models.json"
@@ -42,11 +41,13 @@
         assert lib.assertMsg (
           unknownExcludes == [ ]
         ) "pi settings.json 的 sandboxExclude 有 packages 里不存在的条目: ${toString unknownExcludes}";
-        jsonFormat.generate "pi-settings-sandbox.json" (
-          builtins.removeAttrs piSettings [ "sandboxExclude" ]
-          // {
-            packages = builtins.filter (p: !(builtins.elem (entrySource p) sandboxExclude)) piSettings.packages;
-          }
+        pkgs.writeText "pi-settings-sandbox.json" (
+          builtins.toJSON (
+            builtins.removeAttrs piSettings [ "sandboxExclude" ]
+            // {
+              packages = builtins.filter (p: !(builtins.elem (entrySource p) sandboxExclude)) piSettings.packages;
+            }
+          )
         );
 
       npmDeclared = map (s: lib.removePrefix "npm:" s) (
