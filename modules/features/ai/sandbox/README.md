@@ -36,7 +36,7 @@ flowchart LR
 - **能力授权 (Capability Grant)**：单次执行上下文实际获得的额外路径、导入文件和私网目标
 - **批准 (Approval)**：宿主上对项目 `.sandbox.yaml` 规范化内容哈希的记录
 - **执行计划 (Plan)**：host 到 guest 的唯一契约，由上游 [agent-sandbox](https://github.com/shelken/agent-sandbox) 的 `py/sb/plan.py` 与 `guest/plan.sh` 共同维护并做契约测试
-- **发布目录 (Published Config)**：宿主 `~/.config/sandbox/current` 指向的版本化目录，只读挂进 VM `/run/sandbox-config`，旧版本保留 7 天
+- **发布目录 (Published Config)**：宿主 `~/.config/sandbox/current` 指向的版本化符号链接（目标为只读 `/nix/store` 静态配置目录），只读挂进 VM `/run/sandbox-config`，旧版本软链保留 7 天
 - **共用安装层 (Shared Install Layer)**：宿主 `~/Data/sandboxes/mise/aarch64-linux` 挂到所有 VM `/opt/sandbox-mise` 的 mise 安装产物与下载缓存
 - **声明配置 (Declared Config)**：共享工具登记表 `files` 发布的配置，上下文内由挂载强制只读；同目录里的**运行状态 (Runtime State)**（如数据库、登录态）照常可写、跨上下文共用、不写回宿主
 
@@ -131,7 +131,7 @@ home-ops 等项目通过 mise 固定如 `$HOME/.kube/home-ops.yaml` 这样的路
 
 - 嵌套声明项的祖先目录及各根上层目录也做成挂载点：内核只拦挂载点本身改名，改名普通祖先会把下方只读挂载一并移走，从而在原位建出可写替身（已实测）
 - 挂载点会在数据卷留下空占位；当声明删除或类型改变时，旧占位会令 bwrap 启动失败或被工具当成真文件加载（例如空的 `guard.ts`），因此 launcher 在无其他上下文时按上次清单清理不符的空占位，非空内容一律不删
-- 发布脚本保留旧版本 7 天，避免运行中的上下文因旧版本目录被删而读不到只读挂载
+- 发布脚本以纯 `/nix/store` 静态目录发布配置（不受宿主 `liveEdit` 影响），旧版本软链保留 7 天，避免运行中的上下文因旧版本被删而读不到只读挂载
 
 放弃了整目录只读（插件失败）、符号链接农场（原子替换即可绕过）、根清单硬编码在 launcher（易漏且留可改名祖先）、持久化整个 HOME（破坏 `imports` 隔离）
 
