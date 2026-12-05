@@ -32,7 +32,7 @@ let
       inherit (guest) guestEnvSh;
     in
     pkgs.writeScript "publish-sandbox-config" ''
-      #!${pkgs.python3}/bin/python3
+      #!${pkgs.python3}/bin/python3 -I
       import os
       import shutil
       import stat
@@ -46,14 +46,14 @@ let
               os.chmod(path, st.st_mode | stat.S_IWUSR)
 
 
-      def copy_deref_writable(src, dst):
+      def copy_deref_writable(src, dst, umask):
           real = os.path.realpath(src)
           if os.path.isdir(real):
               os.makedirs(dst, exist_ok=True)
-              ensure_writable(dst)
               with os.scandir(real) as it:
                   for entry in it:
-                      copy_deref_writable(entry.path, os.path.join(dst, entry.name))
+                      copy_deref_writable(entry.path, os.path.join(dst, entry.name), umask)
+              os.chmod(dst, (os.stat(real).st_mode & 0o777 & ~umask) | stat.S_IWUSR)
           else:
               shutil.copy2(real, dst)
               ensure_writable(dst)
@@ -66,6 +66,8 @@ let
 
 
       def main():
+          umask = os.umask(0)
+          os.umask(umask)
           cfg_root = sys.argv[1] if len(sys.argv) > 1 else ${builtins.toJSON publishDir}
           os.makedirs(cfg_root, exist_ok=True)
           version = f"v{time.strftime('%Y%m%d%H%M%S')}-{os.getpid()}"
@@ -94,7 +96,7 @@ let
                               shutil.rmtree(out_path)
                           else:
                               os.unlink(out_path)
-                      copy_deref_writable(src, out_path)
+                      copy_deref_writable(src, out_path, umask)
 
           os.makedirs(os.path.join(tmp, "bin"), exist_ok=True)
           replace_symlink(${builtins.toJSON "${guest.miseBin}"}, os.path.join(tmp, "bin", "mise"))
