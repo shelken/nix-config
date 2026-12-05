@@ -30,6 +30,9 @@ class Config:
     host_credentials: bool
     host_secret_files: Mapping[str, str]
     snapshot_cmd: tuple[str, ...]
+    delegate_default_node: str
+    delegate_nodes: tuple[str, ...]
+    delegate_root_dir: str
     home: str
     msb_env: Mapping[str, str]
 
@@ -55,6 +58,8 @@ class Config:
         msb_config = env.get("MSB_CONFIG_PATH") or nix["msb_config"]
         msb_home = env.get("MSB_HOME") or nix["msb_home"]
         guest = nix["guest"]
+        home = env.get("HOME", "")
+        delegate = nix.get("delegate") or {}
         return Config(
             msb_home=msb_home,
             policy_yaml=nix["policy_yaml"],
@@ -72,6 +77,9 @@ class Config:
             host_credentials=nix["host_credentials"],
             host_secret_files=nix["host_secret_files"],
             snapshot_cmd=tuple(nix["snapshot_cmd"]),
-            home=env.get("HOME", ""),
+            delegate_default_node=delegate.get("default_node", "yuuko"),
+            delegate_nodes=tuple(delegate.get("nodes", ())),
+            delegate_root_dir=delegate.get("root_dir") or os.path.join(home, "Code", ".delegate"),
+            home=home,
             msb_env={**env, "MSB_HOME": msb_home, "MSB_CONFIG_PATH": msb_config},
         )

@@ -1,4 +1,6 @@
 import json
+import os
+import shutil
 import unittest
 
 from testenv import SbEnv
@@ -173,6 +175,19 @@ class LifecycleTest(unittest.TestCase):
         out = self.e.sb("status").stdout
         self.assertIn("上限一致: unknown", out)
         self.assertIn("沙箱配置尚未发布", out)
+
+    def test_status_finds_msb_from_mise_shims_when_missing_from_path(self):
+        shims = self.e.home / ".local" / "share" / "mise" / "shims"
+        shims.mkdir(parents=True)
+        fake_msb = self.e.tmp / "bin" / "msb"
+        target = shims / "msb"
+        shutil.move(str(fake_msb), str(target))
+        clean_path = os.pathsep.join(
+            d for d in self.e.env["PATH"].split(os.pathsep) if d and not (os.path.isfile(os.path.join(d, "msb")) and os.access(os.path.join(d, "msb"), os.X_OK))
+        )
+        r = self.e.sb("status", PATH=clean_path)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("VM 状态: Not created", r.stdout)
 
     def test_sync_starts_a_stopped_vm(self):
         self.e.sb("up")

@@ -178,8 +178,9 @@ def _first(*values: Any) -> Any:
     return next((v for v in values if v is not None), "-")
 
 
-def status_report(cfg: Config, msb: Msb) -> str:
+def status_data(cfg: Config, msb: Msb) -> dict[str, Any]:
     status, cpus, memory, vm_fp, busy = "Not created", "-", "-", "-", "idle"
+    busy_count: int | None = 0
     state = msb.inspect(VM_NAME)
     if state is not None:
         status = state.get("status") or ""
@@ -190,9 +191,10 @@ def status_report(cfg: Config, msb: Msb) -> str:
         memory = (f"{mib // 1024}G" if mib % 1024 == 0 else f"{mib}M") if isinstance(mib, int) else str(mib)
         vm_fp = ((state.get("config") or {}).get("labels") or {}).get("ceiling_fingerprint") or "-"
         try:
-            n = count_contexts(cfg, msb)
-            busy = f"busy ({n})" if n > 0 else "idle"
+            busy_count = count_contexts(cfg, msb)
+            busy = f"busy ({busy_count})" if busy_count > 0 else "idle"
         except BusyQueryError as e:
+            busy_count = None
             busy = f"unknown ({e})"
 
     try:
@@ -212,22 +214,41 @@ def status_report(cfg: Config, msb: Msb) -> str:
     else:
         match = "inconsistent"
 
+    missing_list: list[str] | None = None
     if status == "Running":
-        missing = ", ".join(missing_tools(cfg, msb)) or "无"
+        missing_list = missing_tools(cfg, msb)
+        missing = ", ".join(missing_list) or "无"
     elif status == "Not created":
         missing = "-"
     else:
         missing = "未知 (VM 未运行)"
 
+    return {
+        "vm_name": VM_NAME,
+        "status": status,
+        "cpus": cpus,
+        "memory": memory,
+        "vm_fingerprint": vm_fp,
+        "current_fingerprint": current_fp,
+        "ceiling_match": match,
+        "busy_contexts": busy_count,
+        "busy_label": busy,
+        "missing_tools": missing_list,
+        "missing_label": missing,
+    }
+
+
+def status_report(cfg: Config, msb: Msb) -> str:
+    data = status_data(cfg, msb)
     return "\n".join(
         [
-            f"VM 名称: {VM_NAME}",
-            f"VM 状态: {status}",
-            f"VM 规格: cpus={cpus}, memory={memory}",
-            f"运行指纹: {vm_fp}",
-            f"当前指纹: {current_fp}",
-            f"上限一致: {match}",
-            f"运行状态: {busy}",
-            f"缺失工具: {missing}",
+            f"VM 名称: {data['vm_name']}",
+            f"VM 状态: {data['status']}",
+            f"VM 规格: cpus={data['cpus']}, memory={data['memory']}",
+            f"运行指纹: {data['vm_fingerprint']}",
+            f"当前指纹: {data['current_fingerprint']}",
+            f"上限一致: {data['ceiling_match']}",
+            f"运行状态: {data['busy_label']}",
+            f"缺失工具: {data['missing_label']}",
         ]
     )

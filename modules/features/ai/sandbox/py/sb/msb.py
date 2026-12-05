@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -11,6 +12,19 @@ from .config import Config
 from .errors import SbError
 
 
+def _resolve_executable(name: str, extra_dirs: tuple[str, ...]) -> str | None:
+    found = shutil.which(name)
+    if found:
+        return found
+    for directory in extra_dirs:
+        if not directory:
+            continue
+        candidate = os.path.join(directory, name)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
 class Msb:
     def __init__(self, cfg: Config):
         self._cfg = cfg
@@ -19,7 +33,8 @@ class Msb:
     @property
     def bin(self) -> str:
         if self._bin is None:
-            found = shutil.which("msb")
+            extra = (os.path.join(self._cfg.home, ".local", "share", "mise", "shims"),) if self._cfg.home else ()
+            found = _resolve_executable("msb", extra)
             if not found:
                 raise SbError("PATH 中没有 msb（用 mise 安装 microsandbox，并确认 mise 已激活）")
             self._bin = found
@@ -30,8 +45,18 @@ class Msb:
         env = self._cfg.msb_env
         if args[0] in ("create", "start") and self._cfg.host_credentials:
             env = {**env, **self._host_secrets()}
-            if shutil.which("sec-run"):
-                cmd = ["sec-run", *cmd]
+            user = os.environ.get("USER", "")
+            extra = tuple(
+                d
+                for d in (
+                    os.path.join(self._cfg.home, ".nix-profile", "bin") if self._cfg.home else "",
+                    f"/etc/profiles/per-user/{user}/bin" if user else "",
+                )
+                if d
+            )
+            sec_run = _resolve_executable("sec-run", extra)
+            if sec_run:
+                cmd = [sec_run, *cmd]
         rc = subprocess.run(cmd, stdout=sys.stderr if to_stderr else None, env=env).returncode
         # EXTERNAL: subprocess 对被信号杀死的进程返回负数，按 shell 惯例折算 128+信号号
         return 128 - rc if rc < 0 else rc

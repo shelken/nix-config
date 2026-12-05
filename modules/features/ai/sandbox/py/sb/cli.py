@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 
-from . import approvals, mise_mirror, sync, vm
+from . import approvals, delegate, mise_mirror, nodes, sync, vm
 from .config import VM_NAME, Config
 from .errors import SbError
 from .msb import Msb
@@ -23,7 +23,10 @@ sb status            查看主 VM 状态、规格、能力上限指纹一致性�
 sb plan [--json]     显示当前项目解析后的授权：挂载、导入、放行的私网目标与批准状态
 sb trust             批准当前项目的 .sandbox.yaml (内容哈希变了要重新批准)
 sb run [-t] CMD…     在当前项目执行上下文内运行命令 (TTY 自适应)
-sb shell             进入当前项目执行上下文的交互式 Bash shell"""
+sb shell             进入当前项目执行上下文的交互式 Bash shell
+sb delegate …        向节点委派后台沙箱任务 (run / wait / ls / log)
+sb nodes [--json]    查看本机与远端节点的 VM、委派任务与磁盘占用
+sb gc [--dry-run]    清理节点上过期的委派任务与未引用仓库缓存"""
 
 
 def _plan(cfg: Config) -> Plan:
@@ -169,6 +172,11 @@ COMMANDS = {
     "trust": trust,
     "sync": sync_cmd,
     "run": run,
+    "delegate": delegate.cmd_delegate,
+    "nodes": nodes.cmd_nodes,
+    "gc": nodes.cmd_gc,
+    "_delegate": delegate.cmd_internal,
+    "_node": nodes.cmd_internal,
 }
 
 

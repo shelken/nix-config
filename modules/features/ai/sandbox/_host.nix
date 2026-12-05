@@ -4,6 +4,7 @@
   manifest,
   guest,
   policyFile,
+  delegate,
   hostSecretFiles,
 }:
 let
@@ -42,6 +43,11 @@ let
       host_dir = manifest.miseLayer.hostDir;
       guest_mount = manifest.miseLayer.guestMount;
       url_replacements_file = manifest.miseUrlReplacementsFile;
+    };
+    delegate = {
+      default_node = delegate.defaultNode;
+      nodes = delegate.nodes;
+      root_dir = delegate.rootDir;
     };
   };
 

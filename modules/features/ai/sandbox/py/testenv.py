@@ -128,6 +128,7 @@ class SbEnv:
             "sync_lock": str(self.tmp / "sync.lock"), "host_credentials": False, "host_secret_files": {}, "snapshot_cmd": [],
             "guest": {"config_mount": "/run/sandbox-config", "contexts_dir": "/run/sandbox/contexts", "data_dir": "/data"},
             "mise": {"host_dir": str(self.mise), "guest_mount": "/opt/sandbox-mise", "url_replacements_file": str(self.tmp / "mise-icache.toml")},
+            "delegate": {"default_node": "yuuko", "nodes": ["yuuko"], "root_dir": str(self.home / "Code" / ".delegate")},
         }  # fmt: skip
         self.config_file.write_text(json.dumps({**config, **overrides}))
 
