@@ -35,7 +35,7 @@ plugins_current() {
   [[ -f "$stamp" && -f "$plugins/package.json" && -f "$plugins/bun.lock" && -d "$plugins/node_modules" ]] || return 1
   cmp -s "$manifest" "$plugins/package.json" || return 1
   [[ "$(stamp_body "$plugins")" == "$(cat "$stamp")" ]] || return 1
-  [[ -z "$(find "$plugins" -newer "$stamp" -print -quit)" ]]
+  [[ -z "$(find "$plugins" -maxdepth 2 -newer "$stamp" -print -quit)" ]]
 }
 
 staging=""
