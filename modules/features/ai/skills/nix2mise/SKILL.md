@@ -122,7 +122,7 @@ programs.mise = {
         - id: end-of-file-fixer
   ```
 
-- **标准远端 hook**:需要语言环境的检查(如 `ruff`、`shellcheck`)用官方标准远端源(`repo: https://github.com/...` 并锁定 `rev: <版本号>`),由 prek 管理其独立隔离环境。`pre-commit/pre-commit-hooks` 的远端写法照旧可用 —— prek 识别后走 Rust 原生实现,`rev` 与整份配置在上游 pre-commit 下仍然合法;行为有疑问时用 `PREK_NO_FAST_PATH=1 prek run --all-files` 与远端实现对照。**严禁**为了在本地跑基础 hook 而在 `mise.toml` 中引入 `pipx:pre-commit-hooks` 等外围包装工具污染项目配置。
+- **标准远端 hook**:需要语言环境的检查(如 `ruff`、`shellcheck`)用官方标准远端源(`repo: https://github.com/...` 并锁定 `rev: <版本号>`),由 prek 管理其独立隔离环境。`pre-commit/pre-commit-hooks` 的远端写法照旧可用：prek 识别后走 Rust 原生实现,`rev` 与整份配置在上游 pre-commit 下仍然合法;行为有疑问时用 `PREK_NO_FAST_PATH=1 prek run --all-files` 与远端实现对照。**严禁**为了在本地跑基础 hook 而在 `mise.toml` 中引入 `pipx:pre-commit-hooks` 等外围包装工具污染项目配置。
 - **本地系统 hook(仅限复用项目主工具)**:仅当 hook 执行的是项目自身的主构建/检查工具(如 `cargo clippy`、`golangci-lint`、项目既有 npm scripts),且该工具已由 `mise.toml` 的 `[tools]` 或项目主包管理器管理时,才使用 `repo: local` + `language: system`。
 - 逐条核对原 hook 的 `entry`/`files`/`pass_filenames` 等字段,原样保留语义;涉及 `--staged` 等不接收文件名的命令,保持 `pass_filenames: false`。
 - **hook 阶段**:`stages` 含 `pre-push` 等非 `pre-commit` 阶段时,在配置顶层写 `default_install_hook_types`,让 `prek install` 一次装齐:

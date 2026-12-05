@@ -1,6 +1,6 @@
 ---
 name: update-owned-inputs
-description: 当用户要更新、修改、同步自己维护的外部 input 或其上游源码仓库时使用，尤其适用于 `secrets.nix` 等，以及“先改上游再回当前项目更新 flake.lock”这类场景
+description: 当用户要更新、修改、同步自己维护的外部 input 或其上游源码仓库时使用，尤其适用于 `secrets.nix` 等，以及「先改上游再回当前项目更新 flake.lock」这类场景
 ---
 
 # 外部 input 工作流

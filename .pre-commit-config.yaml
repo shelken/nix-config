@@ -1,4 +1,5 @@
 default_stages: [pre-commit]
+default_install_hook_types: [pre-commit, commit-msg]
 repos:
   - repo: local
     hooks:
@@ -52,6 +53,33 @@ repos:
         language: system
         files: ^(lint/no-comments\.py|lint/no-comments-baseline\.json|.*\.(nix|py|sh|ts|lua))$
         pass_filenames: false
+      - id: docs-lint
+        name: docs-lint
+        description: 项目文档与 skill 正文的中文标点（引号、破折号），存量按棘轮基线自动收紧
+        entry: python3 lint/docs-lint.py --tighten
+        language: system
+        files: ^(lint/docs-lint\.py|lint/docs-lint-baseline\.json|.*\.md)$
+        pass_filenames: false
+      - id: doc-paths
+        name: doc-paths
+        description: user-guide 与 postmortems 的文件命名
+        entry: python3 lint/doc-paths.py
+        language: system
+        files: ^(lint/doc-paths\.py|docs/user-guide/.*\.md|postmortems/.*\.md)$
+        pass_filenames: false
+      - id: no-latest
+        name: no-latest
+        description: Action 与 mise 工具不用 latest，固定版本
+        entry: python3 lint/no-latest.py
+        language: system
+        files: ^(lint/no-latest\.py|\.github/workflows/.*\.ya?ml|.*mise.*\.toml)$
+        pass_filenames: false
+      - id: commit-msg
+        name: commit-msg
+        description: 提交标题符合 Conventional Commits 格式
+        entry: python3 lint/commit-msg.py
+        language: system
+        stages: [commit-msg]
       - id: just-modules
         name: just-modules
         description: justfile 与 just/*.just 逐个解析

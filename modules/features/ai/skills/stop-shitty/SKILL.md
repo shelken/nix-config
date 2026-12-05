@@ -1,6 +1,6 @@
 ---
 name: stop-shitty
-description: 停一下。上一条消息没有讲明白——请重新表述。
+description: 停一下。上一条消息没有讲明白。请重新表述。
 disable-model-invocation: true
 ---
 
