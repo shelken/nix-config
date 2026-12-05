@@ -18,7 +18,7 @@
       description: "mise 工具默认每周一合为一个 PR",
       matchManagers: ["custom.regex"],
       matchFileNames: ["modules/features/**/*.nix"],
-      matchPackageNames: ["!k3s-io/k3s"],
+      matchPackageNames: ["!k3s-io/k3s", "!huilang-me/cfsm-agent"],
       groupName: "mise tools",
       schedule: ["* 0-3 * * 1"],
     },
@@ -44,6 +44,15 @@
       matchPackageNames: ["immortalwrt/immortalwrt"],
       prBodyNotes: [
         "合并前请切到此 PR 分支运行 `just router::firmware-update` 更新 `firmware.lock.json` 并审查 diff；合并后再手动运行 `just router::acceptance` 与 `just router::upgrade` 刷机。",
+      ],
+    },
+    {
+      description: "cfsm-agent 版本追踪：仅提醒更新、不自动合并，合并前需同步四平台 SRI 哈希",
+      matchPackageNames: ["huilang-me/cfsm-agent"],
+      groupName: null,
+      automerge: false,
+      prBodyNotes: [
+        "此 PR 仅更新 `version`，不会自动更新 `fetchurl` 哈希。合并前请切到此分支按上游 release `checksums.txt` 更新 `modules/features/homelab/cfsm-agent/_package.nix` 的四平台 SRI 哈希并验证构建。",
       ],
     },
     {
