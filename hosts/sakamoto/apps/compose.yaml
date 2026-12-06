@@ -92,7 +92,7 @@ services:
     labels:
       - homepage.group=sakamoto
       - homepage.name=nvidia-dls
-      - homepage.icon=docker-moby.svg
+      - homepage.icon=nvidia.svg
       - homepage.description=
     networks:
       - homelab
