@@ -81,17 +81,17 @@
     "cursor-plugins": {
       "flake": false,
       "locked": {
-        "lastModified": 1796349621,
-        "narHash": "sha256-6wOkJsopuLqWx6L+3lY41EQVU7k956MBTOnxwnrr1kg=",
+        "lastModified": 1796509554,
+        "narHash": "sha256-tYYR3ui64hmYiXH7XYnkg/TkqXgs2Az7UxGl39gjRyw=",
         "ref": "main",
-        "rev": "aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb",
+        "rev": "ab87fbc2134ca71833bfb23e44ac4cb398960053",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cursor/plugins"
       },
       "original": {
         "ref": "main",
-        "rev": "aa9d1dfec8a1e0a24e6cd71fb4f85d8ce66e75cb",
+        "rev": "ab87fbc2134ca71833bfb23e44ac4cb398960053",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cursor/plugins"
@@ -291,17 +291,17 @@
     "mattpocock-skills": {
       "flake": false,
       "locked": {
-        "lastModified": 1796320682,
-        "narHash": "sha256-60VEq7tar9Cp98YSg6VqwP/a2c+GYA0IOlYrORXYzsk=",
+        "lastModified": 1796563800,
+        "narHash": "sha256-nfoE6Ln3GUQe/+L4xl2GcPo+1ARXD05MtlVMKDvfRm8=",
         "ref": "main",
-        "rev": "58af1d77d729302e277e034758973e42561a63f8",
+        "rev": "c31e1691f9d22911b0819d8bf8e4624fdf190a9f",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/mattpocock/skills"
       },
       "original": {
         "ref": "main",
-        "rev": "58af1d77d729302e277e034758973e42561a63f8",
+        "rev": "c31e1691f9d22911b0819d8bf8e4624fdf190a9f",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/mattpocock/skills"
@@ -483,17 +483,17 @@
     "swipt-skills": {
       "flake": false,
       "locked": {
-        "lastModified": 1796285577,
-        "narHash": "sha256-pEplcbgKUK3AhtOnbRIAEl3UDjtqsTFzqC0a5ZjB53Q=",
+        "lastModified": 1796395756,
+        "narHash": "sha256-GhKkFOL4yG7bPP+4n2NIltqb9gJqr5OnWwYoSM9rqoE=",
         "ref": "main",
-        "rev": "8778e6debd7442d2d835d2d2ba4788e4c3eb876d",
+        "rev": "f6ff37f026b39317a5db40d46989c25ee3857de4",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/swipt-automation/skills"
       },
       "original": {
         "ref": "main",
-        "rev": "8778e6debd7442d2d835d2d2ba4788e4c3eb876d",
+        "rev": "f6ff37f026b39317a5db40d46989c25ee3857de4",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/swipt-automation/skills"
