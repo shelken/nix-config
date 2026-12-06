@@ -25,7 +25,7 @@
     labels = {
       "homepage.group" = "VPS";
       "homepage.name" = "sbtools";
-      "homepage.icon" = "docker-moby.svg";
+      "homepage.icon" = "sing-box.svg";
       "homepage.description" = "singbox配置生成服务";
     };
   };

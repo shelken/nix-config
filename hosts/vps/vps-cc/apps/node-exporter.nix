@@ -24,7 +24,7 @@ in
     labels = {
       "homepage.group" = "VPS";
       "homepage.name" = "node-exporter";
-      "homepage.icon" = "docker-moby.svg";
+      "homepage.icon" = "prometheus-node-exporter.svg";
       "homepage.description" = "";
     };
   };
