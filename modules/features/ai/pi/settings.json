@@ -5,8 +5,8 @@
   "compaction": {
     "reserveTokens": 22000,
     "modelOverrides": {
-      "mp/codex/gpt-6-sol": {
-        "reserveTokens": 22000
+      "mp/workbuddy-ai/deepseek-v4.1-flash-sg": {
+        "reserveTokens": 750000
       },
       "mp/qwenwork/deepseek-flash": {
         "reserveTokens": 750000
@@ -23,23 +23,14 @@
       "cpa/workbuddy/glm-5.2": {
         "reserveTokens": 750000
       },
-      "anthropic/claude-opus-5-5": {
-        "reserveTokens": 750000
-      },
-      "anthropic/claude-fable-5-2": {
-        "reserveTokens": 750000
-      },
       "mp/loomy/GLM-5.3-Flash": {
         "reserveTokens": 798576
-      },
-      "anthropic/claude-sonnet-5-5": {
-        "reserveTokens": 750000
       },
       "mp/loomy/DeepSeek-V4.1-Flash": {
         "reserveTokens": 798576
       },
-      "mp/codex/gpt-6.1-sol": {
-        "reserveTokens": 250000
+      "mp/codex/gpt-6-sol": {
+        "reserveTokens": 22000
       }
     }
   },
@@ -48,24 +39,21 @@
     "+codemode"
   ],
   "enabledModels": [
-    "mp/codex/gpt-6-sol:high",
+    "mp/workbuddy-ai/deepseek-v4.1-flash-sg:high",
     "mp/qwenwork/deepseek-flash:high",
     "mp-agy/agy-cli/gemini-4-hydrogen:high",
     "mp-agy/agy-cli/gemini-4-neon:high",
     "mp/opencode-zen/deepseek-v4.1-flash-free:high",
     "cpa/workbuddy/glm-5.3:high",
     "cpa/workbuddy/glm-5.2:high",
-    "anthropic/claude-opus-5-5:medium",
-    "anthropic/claude-fable-5-2:low",
     "mp/loomy/GLM-5.3-Flash:high",
-    "anthropic/claude-sonnet-5-5:high",
     "mp/loomy/DeepSeek-V4.1-Flash:high",
-    "mp/codex/gpt-6.1-sol:high"
+    "mp/codex/gpt-6-sol:high"
   ],
   "extensions": [],
   "fullscreenScrollbar": "auto",
   "hideThinkingBlock": false,
-  "lastChangelogVersion": "1.7.0",
+  "lastChangelogVersion": "1.8.0",
   "npmCommand": [
     "bun"
   ],
@@ -134,8 +122,8 @@
   "theme": "catppuccin",
   "transport": "auto",
   "tuiMode": "fullscreen",
-  "defaultProvider": "mp-agy",
-  "defaultModel": "agy-cli/gemini-4-neon",
+  "defaultProvider": "mp",
+  "defaultModel": "loomy/DeepSeek-V4.1-Flash",
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-better@0.2.0\",\"scope\":\"user\"}": "0.2.0",
     "{\"source\":\"npm:pi-inspect\",\"scope\":\"project\"}": "0.6.0",
