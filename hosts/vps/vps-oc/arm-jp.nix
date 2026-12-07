@@ -9,6 +9,8 @@
     self.modules.nixos.k3s-edge
   ];
 
+  shelken.tailscale.authTags = [ "tag:vps" ];
+
   shelken.hysteria2.bandwidth = {
     up = "200 mbps";
     down = "200 mbps";
