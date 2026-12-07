@@ -32,7 +32,7 @@ in
           settings.activate_shims = false;
           tools = {
             # renovate: datasource=github-releases depName=yt-dlp/yt-dlp
-            yt-dlp = "2026.08";
+            yt-dlp = "2026.12";
             rust = {
               version = rustVersion;
               mr_boxington = true;

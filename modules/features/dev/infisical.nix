@@ -11,7 +11,7 @@
     in
     {
       # renovate: datasource=github-releases depName=Infisical/cli
-      programs.mise.globalConfig.tools.infisical = "0.43";
+      programs.mise.globalConfig.tools.infisical = "0.45";
 
       home.sessionVariables = {
         INFISICAL_PROJECT_ID = projectId;
