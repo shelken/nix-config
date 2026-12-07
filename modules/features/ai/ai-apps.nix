@@ -9,6 +9,7 @@
       "openusage"
       "antigravity"
       "alma"
+      "t3-code@nightly"
     ];
   };
 
