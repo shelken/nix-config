@@ -4,8 +4,12 @@
     self.modules.nixos.vps
     self.modules.nixos.disko
     self.modules.nixos.sops
+    self.modules.nixos.tailscale
     self.modules.nixos.hysteria2
+    self.modules.nixos.k3s-edge
   ];
+
+  shelken.tailscale.authTags = [ "tag:vps" ];
 
   shelken.hysteria2.bandwidth = {
     up = "200 mbps";

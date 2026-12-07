@@ -20,6 +20,8 @@ in
     ./apps
   ];
 
+  shelken.tailscale.authTags = [ "tag:vps" ];
+
   shelken.hysteria2.bandwidth = {
     up = "160 mbps";
     down = "160 mbps";
