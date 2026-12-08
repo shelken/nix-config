@@ -17,7 +17,6 @@
     ./homepage-labels.nix
     ./fluent-bit
     ./mosdns.nix
-    ./sbtools-server.nix
     ./derp.nix
     ./anytls
   ];
