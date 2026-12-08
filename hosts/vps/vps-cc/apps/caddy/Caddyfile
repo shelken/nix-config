@@ -42,6 +42,7 @@ http://:2019 {
 
 (with-tls) {
    tls {
+        protocols tls1.3
         dns cloudflare {$CLOUDFLARE_API_TOKEN}
         # 本机 :53 不可信、certmagic 不支持 DoH：改由 LE 从公网侧直查 CF 权威校验，延迟用于等 CF 边缘发布
         propagation_timeout -1
