@@ -80,6 +80,14 @@
               assertion = options ? sops;
               message = "k3s-remote-agent: 必须导入 self.modules.nixos.sops 以解密 WireGuard 密钥与 k3s-token";
             }
+            {
+              assertion =
+                !(
+                  config.services.tailscale.enable
+                  && builtins.elem "--accept-routes" config.services.tailscale.extraSetFlags
+                );
+              message = "k3s-remote-agent: 不得与 Tailscale --accept-routes 共存，否则 table 52 会抢占 WireGuard 的家庭网段路由";
+            }
           ];
 
           zramSwap.enable = lib.mkForce false;
