@@ -144,7 +144,6 @@ http://:2019 {
     crowdsec
     appsec
 
-    import service_docker subs      sbtools-server 8080  robots_ban
     import service2       derp      to_host       8666  empty
     import service_docker dhp       dhp           5000 robots_ban
     import service_docker vdns      mosdns        9053 robots_ban
