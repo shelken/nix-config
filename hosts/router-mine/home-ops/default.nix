@@ -5,5 +5,6 @@
     ./firewall.nix
     ./iot.nix
     ./node-exporter.nix
+    ./wireguard.nix
   ];
 }

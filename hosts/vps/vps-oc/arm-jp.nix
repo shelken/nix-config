@@ -6,7 +6,7 @@
     self.modules.nixos.sops
     self.modules.nixos.tailscale
     self.modules.nixos.hysteria2
-    self.modules.nixos.k3s-edge
+    self.modules.nixos.k3s-remote-agent
   ];
 
   shelken.tailscale.authTags = [ "tag:vps" ];

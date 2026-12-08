@@ -50,6 +50,16 @@
               UseDomains = false;
               UseGateway = false;
             };
+            routes = [
+              {
+                Destination = "10.99.0.0/30";
+                Gateway = myvars.networking.hostAddress.router-mine.address;
+              }
+              {
+                Destination = "10.42.0.0/16";
+                Gateway = myvars.networking.hostAddress.router-mine.address;
+              }
+            ];
           };
           "30-vlan" = {
             matchConfig.Name = "eth1.*";
