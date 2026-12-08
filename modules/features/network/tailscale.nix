@@ -19,6 +19,11 @@
           default = [ ];
           description = "自动入网声明的 Tailscale tag 列表，非空时启用 OAuth Client Secret 自动登录";
         };
+        acceptRoutes = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "是否接受 Tailnet 中其他节点通告的子网路由";
+        };
         authSecretFile = lib.mkOption {
           type = lib.types.str;
           default = "vps.yaml";
@@ -43,7 +48,7 @@
             useRoutingFeatures = "client";
             openFirewall = true;
             extraSetFlags = [
-              "--accept-routes"
+              (if cfg.acceptRoutes then "--accept-routes" else "--accept-routes=false")
               "--accept-dns=false"
             ];
           };

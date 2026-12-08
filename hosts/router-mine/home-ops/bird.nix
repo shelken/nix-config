@@ -22,7 +22,7 @@ in
 
         protocol direct {
             ipv4;
-            interface "br-lan", "br-lan.*";
+            interface "br-lan", "br-lan.*", "wg_remote";
         }
 
         protocol kernel {
@@ -57,6 +57,24 @@ in
         }
         protocol bgp yuuko_k8s from k8s {
             neighbor ${ip "yuuko-k8s"} as K8S_ASN;
+        }
+
+        # 远程节点经 WireGuard 对等，仅接受其 PodCIDR，拒绝任何家庭 LB VIP 通告
+        protocol bgp vps_oc_arm {
+            local as LOCAL_ASN;
+            neighbor 10.99.0.2 as K8S_ASN;
+            multihop 10;
+            hold time 90;
+            keepalive time 30;
+
+            ipv4 {
+                import filter {
+                    if net ~ [ 10.42.0.0/16{24,32} ] then accept;
+                    reject;
+                };
+                export none;
+                next hop self;
+            };
         }
       '';
     }
