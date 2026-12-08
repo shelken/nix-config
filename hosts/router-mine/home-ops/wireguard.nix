@@ -1,9 +1,5 @@
 {
-  uci.packages = [
-    "kmod-wireguard"
-    "wireguard-tools"
-    "luci-proto-wireguard"
-  ];
+  uci.packages = [ "luci-proto-wireguard" ];
 
   uci.settings = {
     network = {
