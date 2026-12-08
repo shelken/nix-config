@@ -161,7 +161,7 @@
       flake = false;
     };
     rime-main = {
-      url = "git+https://github.com/iDvel/rime-ice?ref=main&rev=88bf44d41b4f33ed2578b896e9d9606b572f7592&shallow=1";
+      url = "git+https://github.com/iDvel/rime-ice?ref=main&rev=31ab2d1b4d0b12e94ec7346d9994998c4b02ff25&shallow=1";
       flake = false;
     };
     security-audit-skill = {
