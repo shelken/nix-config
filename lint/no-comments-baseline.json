@@ -1,10 +1,9 @@
 {
   "flake.nix": 2,
   "hosts/hk1box/bootfs.nix": 6,
-  "hosts/hk1box/default.nix": 6,
+  "hosts/hk1box/default.nix": 5,
   "hosts/hk1box/disk.nix": 7,
-  "hosts/hk1box/hardware.nix": 8,
-  "hosts/hk1box/image.nix": 5,
+  "hosts/hk1box/hardware.nix": 6,
   "hosts/hk1box/sing-box.nix": 6,
   "hosts/k8s/homelab-1/default.nix": 2,
   "hosts/k8s/sakamoto-k8s/default.nix": 4,

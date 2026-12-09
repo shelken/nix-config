@@ -1,6 +1,5 @@
 {
   config,
-  lib,
   pkgs,
   ...
 }:
@@ -8,7 +7,6 @@
 #          它只依赖主线已有的 meson-sm1-ac2xx.dtsi，所以拿 nixpkgs 内核同版本的源码树直接编
 let
   inherit (config.boot.kernelPackages) kernel;
-  bootfs = pkgs.callPackage ./bootfs.nix { };
 
   dtbName = "amlogic/meson-sm1-hk1box-vontar-x3.dtb";
 
@@ -67,14 +65,4 @@ in
       configurationLimit = 5;
     };
   };
-
-  # 在 extlinux 之外，把 emmc_autoscript 与 u-boot.emmc 也放进 /boot（eMMC 第 1 分区根目录），
-  # 厂商 u-boot 开机要从这里读。nixos-anywhere 安装与之后每次部署都经过这里，文件丢了会自动补回
-  system.build.installBootLoader = lib.mkForce (
-    pkgs.writeShellScript "install-hk1box-bootloader" ''
-      set -e
-      ${config.boot.loader.generic-extlinux-compatible.populateCmd} -d /boot -c "$@"
-      install -m 0644 ${bootfs}/emmc_autoscript ${bootfs}/u-boot.emmc /boot/
-    ''
-  );
 }

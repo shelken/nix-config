@@ -22,13 +22,13 @@ singbox-config router --push hk1box
 
 ```bash
 # 构建并写入 U 盘（SD 卡同理；确认目标盘符再写）
-nix build .#nixosConfigurations.hk1box.config.system.build.images.hk1box-usb
+nix build .#nixosConfigurations.hk1box.config.system.build.usbImage
 nix shell nixpkgs#zstd -c zstd -d result/sd-image/hk1box-usb*.img.zst -o hk1box-usb.img
 diskutil list && diskutil unmountDisk /dev/diskN
 sudo /bin/dd if=hk1box-usb.img of=/dev/rdiskN bs=4m   # Ctrl-T 看进度
 ```
 
-插 U 盘（USB 2.0 口更稳）通电进试机镜像；若 MAC 不符改 `default.nix` 的 `networking.interfaces.eth0.macAddress`（不要改 `dts/`，u-boot 会覆写 `local-mac-address`）；启动失败接 TTL 串口（115200）排查。重装前备份 eMMC 前 68MiB 与硬件引导分区并 `scp` 回 Mac，eMMC 故障时插 U 盘 `dd` 写回即可：
+插 U 盘（USB 2.0 口更稳）通电进试机镜像；若 MAC 不符改 `base.nix` 的 `networking.interfaces.eth0.macAddress`（不要改 `dts/`，u-boot 会覆写 `local-mac-address`）；启动失败接 TTL 串口（115200）排查。重装前备份 eMMC 前 68MiB 与硬件引导分区并 `scp` 回 Mac，eMMC 故障时插 U 盘 `dd` 写回即可：
 
 ```bash
 E=$(readlink -f /dev/disk/by-path/platform-ffe07000.mmc)
@@ -61,7 +61,7 @@ ssh hk1box 'chmod 400 /mnt/var/lib/sops-nix/key.txt'
 
 ### 别在 U 盘系统上跑 deploy / nixos-rebuild
 
-试机镜像的 `/boot` 沿用主机配置指向 eMMC 的 p1，在**U 盘系统**上激活带 sops 的主机配置会按 U 盘 store 路径重写 eMMC 的 `/boot/extlinux/extlinux.conf`、删掉 eMMC 自己的 initrd 并因缺私钥回滚，导致拔盘后 eMMC 无法启动。中招后在 U 盘系统挂载新根抢救：
+`hk1box-usb` 试机镜像是独立的精简系统（不含 eMMC 分区、sops、sing-box 与 cfsm-agent），仅用于救援与首次装机。若在 U 盘系统上强行执行 `just deploy hk1box`，会把带 eMMC `/boot` 配置的正式系统切到当前会话并因缺 age 私钥回滚。如误操作导致 eMMC 无法启动，在 U 盘系统挂载新根抢救：
 
 ```bash
 ssh hk1box 'nixos-enter --root /mnt -c "/nix/var/nix/profiles/system/bin/switch-to-configuration boot"'
