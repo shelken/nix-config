@@ -12,6 +12,7 @@
       id = "{{ sops.zerotier.network-id }}";
       allow_default = "1";
       allow_global = "1";
+      enabled = "0";
     };
   };
 }
