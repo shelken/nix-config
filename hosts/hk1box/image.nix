@@ -33,6 +33,7 @@ in
       };
 
       services.sing-box.enable = lib.mkForce false;
+      systemd.services.cf-probe.enable = lib.mkForce false;
       sops.secrets = lib.mkForce { };
 
       system.disableInstallerTools = lib.mkForce false;
