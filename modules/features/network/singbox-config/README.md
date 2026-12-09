@@ -7,7 +7,7 @@ singbox-config mac                   # 写进剪切板，粘到 SFM
 singbox-config router --push hk1box  # 推到主机并立即拉取
 ```
 
-平台即 `templates/` 下的文件名，对照 proxy 仓库的 `config/sing-box/platforms/`。改模板后先 `just hm` 让已安装生成器指向新模板再执行。`--push` 经 SSH 把 URL 写入主机的 `/var/lib/sing-box-sub/url`（0600），再启动 `sing-box-sub-update` 并打印其日志。仅模板、节点或 `clash-secret` 变化时需要重新生成
+平台（`mac` / `ios` / `router`）与共用节点列表集中在 `default.nix` 定义，对照 proxy 仓库的 `config/sing-box/platforms/`。其中 `1024proxy` 仅需在 1Password `Projects/proxy/1024proxy` 填一条 `proxy1024://<用户名>:<密码>`，服务端按底模 `proxy1024` 配方自动展开各地区节点。改配置后先 `just hm` 让已安装生成器指向新模板再执行。`--push` 经 SSH 把 URL 写入主机的 `/var/lib/sing-box-sub/url`（0600），再启动 `sing-box-sub-update` 并打印其日志。仅模板、节点或 `clash-secret` 变化时需要重新生成
 
 ## 路由端 overlay 与约定
 

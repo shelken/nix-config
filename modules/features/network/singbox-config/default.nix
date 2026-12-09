@@ -12,6 +12,115 @@
       ...
     }:
     let
+      yamlFormat = pkgs.formats.yaml { };
+
+      commonSubs = [
+        "{{ op://Projects/proxy/subs-miaona }}"
+      ];
+
+      commonNodes = [
+        "{{ op://Projects/proxy/vps-hy2 }}"
+        "{{ op://Projects/proxy/vps-hy2-v6 }}"
+        "{{ op://Projects/proxy/vps-hy2-oc }}"
+        "{{ op://Projects/proxy/vps-hy2-oc-v6 }}"
+        "{{ op://Projects/proxy/vps-anytls }}"
+        "{{ op://Projects/proxy/vps-anytls-v6 }}"
+        "{{ op://Projects/proxy/1024proxy }}"
+      ];
+
+      routerOverlay = builtins.toJSON {
+        services = [
+          {
+            type = "api";
+            tag = "rpc-api";
+            listen = "0.0.0.0";
+            listen_port = 9091;
+            secret = "{{ op://Projects/proxy/clash-secret }}";
+          }
+        ];
+        experimental = {
+          clash_api = {
+            external_controller = "0.0.0.0:9090";
+            secret = "{{ op://Projects/proxy/clash-secret }}";
+          };
+        };
+        dns = {
+          servers = [
+            {
+              type = "udp";
+              tag = "dns-lan";
+              server = "192.168.6.1";
+            }
+          ];
+        };
+        route = {
+          rules = [
+            {
+              inbound = [ "tun-in" ];
+              source_ip_cidr = [
+                "192.168.6.3/32"
+                "198.51.100.1/30"
+                "fdfe:dcba:9876::1/126"
+              ];
+              action = "bypass";
+              outbound = "direct";
+            }
+            {
+              inbound = [ "tun-in" ];
+              ip_cidr = [ "223.5.5.5/32" ];
+              port = [ 53 ];
+              network = [
+                "udp"
+                "tcp"
+              ];
+              action = "bypass";
+              outbound = "direct";
+            }
+            {
+              inbound = [ "tun-in" ];
+              port = [ 53 ];
+              network = [
+                "udp"
+                "tcp"
+              ];
+              action = "hijack-dns";
+            }
+          ];
+        };
+      };
+
+      mkTemplate =
+        name: extra:
+        yamlFormat.generate "${name}.yaml" (
+          {
+            subs = commonSubs;
+            nodes = commonNodes;
+          }
+          // extra
+        );
+
+      templatesDir = pkgs.linkFarm "singbox-config-templates" [
+        {
+          name = "mac.yaml";
+          path = mkTemplate "mac" {
+            template_url = "https://raw.githubusercontent.com/shelken/proxy/main/config/sing-box/template.json";
+          };
+        }
+        {
+          name = "ios.yaml";
+          path = mkTemplate "ios" {
+            template_url = "https://raw.githubusercontent.com/shelken/proxy/main/config/sing-box/template-ios.json";
+          };
+        }
+        {
+          name = "router.yaml";
+          path = mkTemplate "router" {
+            template_url = "https://raw.githubusercontent.com/shelken/proxy/main/config/sing-box/template-router.json";
+            overlay = routerOverlay;
+          };
+        }
+      ];
+
       script = pkgs.writeShellApplication {
         name = "singbox-config";
         runtimeInputs = [
@@ -19,7 +128,7 @@
           pkgs._1password-cli
         ];
         runtimeEnv = {
-          TEMPLATES_DIR = "${./templates}";
+          TEMPLATES_DIR = "${templatesDir}";
           MAIN_DOMAIN = secretVars.mainDomain;
         };
         text = builtins.readFile ./singbox-config.sh;
