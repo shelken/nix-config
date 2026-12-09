@@ -12,8 +12,6 @@
       ...
     }:
     let
-      yamlFormat = pkgs.formats.yaml { };
-
       commonSubs = [
         "{{ op://Projects/proxy/subs-miaona }}"
       ];
@@ -28,7 +26,7 @@
         "{{ op://Projects/proxy/1024proxy }}"
       ];
 
-      routerOverlay = builtins.toJSON {
+      routerOverlay = {
         services = [
           {
             type = "api";
@@ -91,13 +89,28 @@
 
       mkTemplate =
         name: extra:
-        yamlFormat.generate "${name}.yaml" (
+        pkgs.runCommand "${name}.yaml"
           {
-            subs = commonSubs;
-            nodes = commonNodes;
+            nativeBuildInputs = [
+              pkgs.jq
+              pkgs.remarshal
+            ];
+            value = {
+              subs = commonSubs;
+              nodes = commonNodes;
+            }
+            // extra;
+            preferLocalBuild = true;
+            __structuredAttrs = true;
           }
-          // extra
-        );
+          ''
+            if jq -e '.value | has("overlay")' "$NIX_ATTRS_JSON_FILE" >/dev/null; then
+              overlay=$(jq '.value.overlay' "$NIX_ATTRS_JSON_FILE")
+              jq --arg overlay "$overlay" '.value | .overlay = $overlay' "$NIX_ATTRS_JSON_FILE"
+            else
+              jq '.value' "$NIX_ATTRS_JSON_FILE"
+            fi | remarshal --from json --to yaml --yaml-style-newline '|' --width inf -o "$out"
+          '';
 
       templatesDir = pkgs.linkFarm "singbox-config-templates" [
         {
