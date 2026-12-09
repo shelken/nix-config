@@ -45,7 +45,7 @@
 
 - `op://Secrets/nix-secrets-ro/credential`：仅对私有仓库 `secrets.nix` 有只读权限的 GitHub Fine-grained PAT（所有机器共用）
 - `op://Secrets/age-<主机>/credential`：启用 `shelken.secrets.enable = true` 的主机专属 age 私钥（`API Credential`）
-- `op://Secrets/ssh-<主机>/private_key`：可选，需同步到 `~/.ssh/id_ed25519` 的主机 SSH 密钥（在 1Password 桌面端新建 `SSH Key` 导入）
+- `op://Secrets/ssh-ooooo`：工作站主 SSH 密钥（在 1Password 桌面端开启 SSH Agent 托管，不落盘）
 
 ### 0. 在已有开发机（如 `mio`）登记新主机
 

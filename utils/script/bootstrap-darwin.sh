@@ -28,10 +28,6 @@ log() {
   printf '==> %s\n' "$*"
 }
 
-warn() {
-  printf '警告: %s\n' "$*" >&2
-}
-
 parse_args() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -160,37 +156,6 @@ provision_age_key() {
   op read --out-file "$target" --file-mode 0600 "$ref"
 }
 
-provision_ssh_key() {
-  local item="ssh-${HOST}"
-  local priv_ref="op://Secrets/${item}/private_key?ssh-format=openssh"
-  local pub_ref="op://Secrets/${item}/public_key"
-  local priv_target="${HOME}/.ssh/id_ed25519"
-  local pub_target="${HOME}/.ssh/id_ed25519.pub"
-
-  if ! op item get "$item" --vault=Secrets >/dev/null 2>&1; then
-    warn "1Password 的 Secrets vault 中未找到 ${item}，跳过 SSH 密钥落盘"
-    return
-  fi
-
-  if [[ "$DRY_RUN" -eq 1 ]]; then
-    op read "$priv_ref" >/dev/null || die "无法读取 ${priv_ref}"
-    op read "$pub_ref" >/dev/null || die "无法读取 ${pub_ref}"
-    log "[dry-run] 已验证可读取 ${item} -> ${priv_target}"
-    return
-  fi
-
-  if [[ -s "$priv_target" ]]; then
-    log "已存在 ${priv_target}，跳过拉取 SSH 私钥"
-    return
-  fi
-
-  log "从 1Password 拉取 SSH 密钥至 ${priv_target}"
-  mkdir -p "${HOME}/.ssh"
-  chmod 700 "${HOME}/.ssh"
-  op read --out-file "$priv_target" --file-mode 0600 "$priv_ref"
-  op read --out-file "$pub_target" --file-mode 0644 "$pub_ref"
-}
-
 main() {
   parse_args "$@"
   ensure_environment
@@ -219,8 +184,6 @@ main() {
   else
     log "主机 ${HOST} 未启用 shelken.secrets.enable，跳过 age 私钥"
   fi
-
-  provision_ssh_key
 
   if [[ "$DRY_RUN" -eq 1 ]]; then
     log "[dry-run] 全部前置校验通过，未修改任何文件"
