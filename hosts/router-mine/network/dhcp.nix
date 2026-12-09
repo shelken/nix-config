@@ -164,6 +164,13 @@ in
         mac = [ deviceMac.quest2 ];
         tag = "hk1box";
       }
+      {
+        _type = "host";
+        name = "Shelken6s";
+        ip = "192.168.6.139";
+        mac = [ deviceMac.shelken6s ];
+        tag = "hk1box";
+      }
     ];
 
     lan = {
