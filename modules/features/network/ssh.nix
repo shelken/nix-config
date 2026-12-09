@@ -4,11 +4,17 @@
   flake.modules.nixos.core.imports = [ config.flake.modules.nixos.openssh ];
 
   flake.modules.homeManager.ssh =
-    { myvars, pkgs, ... }:
+    {
+      config,
+      lib,
+      myvars,
+      pkgs,
+      ...
+    }:
     {
       # macOS 自带 agent 的 socket 路径只有 GUI 会话知道，SSH 登录进来的会话找不到；
       # 这里起一个路径可推导的 agent，本地与远程会话共用同一份已解锁的钥匙
-      services.ssh-agent.enable = pkgs.stdenv.hostPlatform.isDarwin;
+      services.ssh-agent.enable = lib.mkDefault pkgs.stdenv.hostPlatform.isDarwin;
 
       programs.zsh.oh-my-zsh.plugins = [ "ssh" ];
 
@@ -16,14 +22,18 @@
         enable = true;
         enableDefaultConfig = false;
         settings = {
-          "*" = {
-            forwardAgent = false;
-            addKeysToAgent = "8h";
-            UseKeychain = "yes";
-            SetEnv = {
-              TERM = "xterm-256color";
-            };
-          };
+          "*" = lib.mkMerge [
+            {
+              forwardAgent = false;
+              SetEnv = {
+                TERM = "xterm-256color";
+              };
+            }
+            (lib.mkIf config.services.ssh-agent.enable {
+              addKeysToAgent = "8h";
+              UseKeychain = "yes";
+            })
+          ];
         };
         extraConfig = ''
           Host github.com

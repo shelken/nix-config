@@ -24,7 +24,7 @@
     sakamoto = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBeElTQ7wsNp6jg50I+QCCrbHIK4A2JxLRHyR6YA3CdH lima";
   };
   mainSshAuthorizedKeys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINfTmo7KkKR3PFxUQ8mKx8lmJ3ykwaeOfkpOxsFgdaRH shelken@sakamoto"
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN9sMBAahOZKZ5QXBEsu6ACfgX8TSt5EgD+E1h6mtzG2 shelken@mio"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOW/LXyWvhxL10NNfdl6s1s+kN7Rs+FCochu/a/hp+8e shelken@ooooo"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOcTu7g6jGPZ+pWIoyUYNvw4mS3sq3SpAh2CKV+nGAi+ shelken@emergency"
   ];
 }
