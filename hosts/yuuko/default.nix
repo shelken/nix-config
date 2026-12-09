@@ -7,6 +7,7 @@ in
     desktop
     homelab
     ai
+    lm-studio
     gh-auth
   ];
 
