@@ -41,30 +41,36 @@
 
 ## 初始化
 
-```bash
-# 0. 启用 secrets 时，将新机器公钥加入 secrets.nix，并在 hosts/<host>/default.nix 设 shelken.secrets.enable = true
-ssh-keygen -t ed25519 -C "shelken@[host]"
-cat ~/.ssh/id_ed25519.pub   # 公钥添加到 GitHub
+前提：新机 macOS 账户名须与 `vars/default.nix` 的 `username`（`shelken`）一致，且 1Password 的 `Secrets` vault 已备好：
 
-# 1. 安装 Homebrew
+- `op://Secrets/nix-secrets-ro/credential`：仅对私有仓库 `secrets.nix` 有只读权限的 GitHub Fine-grained PAT（所有机器共用）
+- `op://Secrets/age-<主机>/credential`：启用 `shelken.secrets.enable = true` 的主机专属 age 私钥（`API Credential`）
+- `op://Secrets/ssh-<主机>/private_key`：可选，需同步到 `~/.ssh/id_ed25519` 的主机 SSH 密钥（在 1Password 桌面端新建 `SSH Key` 导入）
+
+### 0. 在已有开发机（如 `mio`）登记新主机
+
+1. 新增 `hosts/<主机>/default.nix` 与 `hosts/<主机>/home.nix`，在 `hosts/default.nix` 登记 `type`、`system`、`darwin-modules`、`home-modules`
+2. 需要解密 sops 密文时：
+   - 在 `default.nix` 设 `shelken.secrets.enable = true`，在 `home.nix` 设 `sops.defaultSopsFile = mylib.mkSopsFile "hosts/<主机>.yaml"`
+   - `age-keygen -pq` 生成设备钥，私钥备份至 `secrets.nix/sops/secrets/age.yaml` 并存入 1Password（`op://Secrets/age-<主机>/credential`），公钥加入 `.sops.yaml`
+   - 在 `.sops.yaml` 为 `sops/secrets/hosts/<主机>\.yaml$` 新增 `creation_rules` 并新建对应主机密文（涉及其他共享密文时执行 `sops updatekeys`），提交并推送 `secrets.nix`
+   - 回到 `nix-config` 执行 `just upp secrets`，提交并推送
+
+### 1. 在新机完成首次部署
+
+```bash
+# 1. 安装 Homebrew 与 Determinate Nix
 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
 eval "$(/opt/homebrew/bin/brew shellenv)"
-
-# 2. 安装 Nix（macOS 用 Determinate Nix，配置见 modules/features/nix/nix-settings.nix）
 curl --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix \
   | sh -s -- install --determinate
+source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 
-# 3. 克隆仓库
+# 2. 克隆仓库并运行单入口引导脚本（以 1Password 为唯一认证入口）
 git clone https://github.com/shelken/nix-config.git ~/nix-config && cd ~/nix-config
+./utils/script/bootstrap-darwin.sh mio
 
-# 4. 选择 hosts/default.nix 中登记的机器名
-PROFILE=mio
-printf 'PROFILE=%s\n' "$PROFILE" > .host-profile
-
-# 5. 首次应用（守护进程异常可重启 systems.determinate.nix-daemon）
-sudo nix run nix-darwin/master#darwin-rebuild -- switch --flake ".#$PROFILE"
-
-# 6. 打开新 shell 后日常应用
+# 3. 打开新 shell 后日常应用
 just sw
 ```
 
@@ -82,7 +88,7 @@ sudo darwin-uninstaller
 ## 常见问题
 
 - **切换 Homebrew 为官方源**：`git -C "$(brew --repo)" remote set-url origin https://github.com/Homebrew/brew`
-- **私有 `secrets` 拉取失败**：私有 `secrets` 走 Git + HTTPS，初始化前确保本机 Git 凭据可用
+- **私有 `secrets` 拉取失败**：`gh auth login && gh auth setup-git` 后重试；nix 拉取 git+https flake 输入时走 git credential
 - **Font 文件提示等待 lock 锁**：`sudo rm -rf /nix/store/**.lock`
 - **Homebrew Cask 已安装仍重复安装**：因包更名（如 `squirrel` 改为 `squirrel-app`）导致 `Caskroom` 残留旧目录，清理 `$(brew --prefix)/Caskroom/<旧名>` 后重试
 - **手动删除 `/nix/store` 条目后提示 `No such file or directory`**：做一次小改动切换新代并 GC 旧代，执行 `nix store delete <缺失路径>`，再撤销改动重新 switch
