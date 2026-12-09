@@ -5,6 +5,9 @@
   "compaction": {
     "reserveTokens": 22000,
     "modelOverrides": {
+      "mp/codex/gpt-6-astra": {
+        "reserveTokens": 22000
+      },
       "mp/workbuddy-ai/deepseek-v4.1-flash-sg": {
         "reserveTokens": 750000
       },
@@ -31,6 +34,9 @@
       },
       "mp/codex/gpt-6-sol": {
         "reserveTokens": 22000
+      },
+      "mp/loomy/deepseek-v4.1-flash-1017": {
+        "reserveTokens": 798576
       }
     }
   },
@@ -39,6 +45,7 @@
     "+codemode"
   ],
   "enabledModels": [
+    "mp/codex/gpt-6-astra:high",
     "mp/workbuddy-ai/deepseek-v4.1-flash-sg:high",
     "mp/qwenwork/deepseek-flash:high",
     "mp-agy/agy-cli/gemini-4-hydrogen:high",
@@ -48,7 +55,8 @@
     "cpa/workbuddy/glm-5.2:high",
     "mp/loomy/GLM-5.3-Flash:high",
     "mp/loomy/DeepSeek-V4.1-Flash:high",
-    "mp/codex/gpt-6-sol:high"
+    "mp/codex/gpt-6-sol:high",
+    "mp/loomy/deepseek-v4.1-flash-1017:high"
   ],
   "extensions": [],
   "fullscreenScrollbar": "auto",
@@ -123,7 +131,7 @@
   "transport": "auto",
   "tuiMode": "fullscreen",
   "defaultProvider": "mp",
-  "defaultModel": "loomy/DeepSeek-V4.1-Flash",
+  "defaultModel": "opencode-zen/deepseek-v4.1-flash-free",
   "extensionChangelogVersions": {
     "{\"source\":\"npm:pi-better@0.2.0\",\"scope\":\"user\"}": "0.2.0",
     "{\"source\":\"npm:pi-inspect\",\"scope\":\"project\"}": "0.6.0",
