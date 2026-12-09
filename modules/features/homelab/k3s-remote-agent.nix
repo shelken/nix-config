@@ -39,7 +39,7 @@
         };
         wgListenPort = lib.mkOption {
           type = lib.types.port;
-          default = 51820;
+          default = myvars.networking.remoteWireguardPort;
           description = "跨站 WireGuard 监听 UDP 端口";
         };
         wgMtu = lib.mkOption {

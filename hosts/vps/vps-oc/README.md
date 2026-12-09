@@ -72,5 +72,5 @@ just deploy vps-oc-amd --builder <host>
 ## 服务与端口
 
 - Hysteria2 运行在 `vps-oc-arm`（已从 `vps-oc-amd` 迁出），由 `modules/features/network/hysteria2.nix` 原生运行，监听 `10357/udp`，带宽上限 `200 mbps`，密码与自签证书由共享文件 `sops/secrets/vps.yaml` 解密注入（依赖机上 `/var/lib/sops-nix/key.txt`）
-- `vps-oc-arm` 通过 `modules/features/homelab/k3s-remote-agent.nix` 经跨站 WireGuard（`wg0`，`10.99.0.2/30`，MTU 1420）以远程节点（标签 `node-type=remote`，污点 `node-type=remote:NoSchedule`）加入家庭 `home` 集群，直连源站拉取镜像，关闭 zramSwap；公网防火墙仅放行 `80/tcp`、`443/tcp`、`443/udp`（供集群内 `caddy-remote` `hostNetwork` 监听）与 `51820/udp`（WireGuard）及 Hysteria2 端口（`k3s-edge.nix` 保留作冷备）
+- `vps-oc-arm` 通过 `modules/features/homelab/k3s-remote-agent.nix` 经跨站 WireGuard（`wg0`，`10.99.0.2/30`，MTU 1420）以远程节点（标签 `node-type=remote`，污点 `node-type=remote:NoSchedule`）加入家庭 `home` 集群，直连源站拉取镜像，关闭 zramSwap；公网防火墙仅放行 `80/tcp`、`443/tcp`、`443/udp`（供集群内 `caddy-remote` `hostNetwork` 监听）与 `27419/udp`（WireGuard）及 Hysteria2 端口
 - OCI 控制台 Subnet 的 Security List 放行入站全部协议（`0.0.0.0/0` 与 `::/0`），由机内 NixOS `networking.firewall` 统一管理开放端口

@@ -64,6 +64,8 @@ in
 {
   inherit prefixLength hostAddress;
 
+  remoteWireguardPort = 27419;
+
   ssh = {
     extraConfig = lib.concatStringsSep "\n\n" (
       lib.mapAttrsToList (

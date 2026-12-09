@@ -1,3 +1,4 @@
+{ myvars, ... }:
 {
   uci.packages = [ "luci-proto-wireguard" ];
 
@@ -19,7 +20,7 @@
         ];
         description = "vps-oc-arm";
         endpoint_host = "{{ sops.wireguard.remote-endpoint }}";
-        endpoint_port = "51820";
+        endpoint_port = toString myvars.networking.remoteWireguardPort;
         persistent_keepalive = "25";
         public_key = "{{ sops.wireguard.remote-public-key }}";
         route_allowed_ips = "0";
@@ -48,6 +49,23 @@
           _type = "forwarding";
           dest = "lan";
           src = "wg_remote";
+        }
+      ];
+    };
+
+    watchcat = {
+      watchcat = [
+        {
+          _type = "watchcat";
+          addressfamily = "ipv4";
+          enabled = "1";
+          interface = "wg_remote";
+          mode = "restart_iface";
+          period = "3m";
+          pinghosts = "10.99.0.2";
+          pingperiod = "30s";
+          pingsize = "standard";
+          reset_failure_timer = "1";
         }
       ];
     };
