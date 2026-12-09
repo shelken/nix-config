@@ -16,7 +16,7 @@ HK1 Box（Amlogic S905X3，4G 内存，千兆网口）单臂旁路由，只跑 s
 singbox-config router --push hk1box
 ```
 
-重装 eMMC 后该文件不存在，`sing-box-sub-update` 会失败，推送一次即恢复。`sops/secrets/hosts/hk1box.yaml` 仍供登录口令使用
+重装 eMMC 后该文件不存在，`sing-box-sub-update` 会失败，推送一次即恢复；`cfsm-agent` 凭据走共享 `sops/secrets/cfsm.yaml`
 
 ## 救援 U 盘与 eMMC 备份
 

@@ -19,9 +19,8 @@ ip link show <网卡>         # MTU
 
 1. 新增 `hosts/<主机>/network.nix`（明文网络参数，格式见 `vps-cc`）
 2. 执行 `age-keygen -pq -o <主机>-age.txt` 生成主机私钥，妥善留存本地（不入任何仓库）
-3. 在 `.sops.yaml` 的 `creation_rules` 中添加 `sops/secrets/hosts/<主机>\.yaml$`，接收方写管理员公钥与主机公钥
-4. 新建 `sops/secrets/hosts/<主机>.yaml`，写入 `shelken-password-hash` 与 `root-password-hash`（用 `nix shell nixpkgs#mkpasswd -c mkpasswd -m yescrypt` 生成）
-5. 推送 `secrets` 后回到本仓库执行 `just upp secrets`
+3. 若该机有独立机密，在 `.sops.yaml` 的 `creation_rules` 中添加 `sops/secrets/hosts/<主机>\.yaml$`（接收方写管理员公钥与主机公钥）并新建密文；应急 `root` 密码由 `secrets.nix/vars/default.nix` 的 `nixosRootPasswordHash` 统一提供，无需按机生成
+4. 推送 `secrets` 后回到本仓库执行 `just upp secrets`
 
 ### 3. 写主机配置并注册
 

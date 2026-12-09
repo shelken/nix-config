@@ -15,7 +15,6 @@ in
     self.modules.nixos.hysteria2
     self.modules.nixos.disko
     self.modules.nixos.sops
-    self.modules.nixos.sops-passwords
     self.modules.nixos.docker
     ./apps
   ];

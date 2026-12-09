@@ -8,10 +8,12 @@
       config,
       lib,
       myvars,
+      secretVars,
       ...
     }:
     {
       users.mutableUsers = false;
+      security.sudo.wheelNeedsPassword = false;
 
       users.groups.${myvars.username} = { };
 
@@ -30,6 +32,7 @@
       };
 
       users.users.root = {
+        hashedPassword = secretVars.nixosRootPasswordHash;
         openssh.authorizedKeys.keys = myvars.mainSshAuthorizedKeys;
       };
     };

@@ -1,7 +1,6 @@
 {
   self,
   myvars,
-  mylib,
   ...
 }:
 let
@@ -13,7 +12,6 @@ in
     self.modules.nixos.server
     self.modules.nixos.zram
     self.modules.nixos.sops
-    self.modules.nixos.sops-passwords
     self.modules.nixos.cfsm-agent
     self.modules.nixos.nix-icache-system
     ./hardware.nix
@@ -62,8 +60,6 @@ in
     "net.ipv4.conf.eth0.send_redirects" = 0;
     "net.core.default_qdisc" = "fq";
   };
-
-  sops.defaultSopsFile = mylib.mkSopsFile "hosts/hk1box.yaml";
 
   system.stateVersion = "26.05";
 }
