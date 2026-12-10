@@ -5,8 +5,6 @@
   flake.modules.darwin.ai-apps.homebrew = {
     taps = [ ];
     casks = [
-      "chatgpt"
-      "openusage"
       "antigravity"
       "alma"
       "paseo"
