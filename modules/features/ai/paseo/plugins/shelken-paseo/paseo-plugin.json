@@ -1,0 +1,6 @@
+{
+  "id": "shelken-paseo",
+  "requirements": {
+    "paseo": ">=0.20.0"
+  }
+}

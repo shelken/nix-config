@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "daemon": {
+    "listen": "0.0.0.0:6767",
+    "cors": {
+      "allowedOrigins": ["https://app.paseo.sh"]
+    },
+    "relay": {
+      "enabled": false
+    }
+  },
+  "app": {
+    "baseUrl": "https://app.paseo.sh"
+  },
+  "pluginsEnabled": true,
+  "worktrees": {
+    "root": "~/Code/worktrees"
+  },
+  "plugins": {
+    "better-paseo": {
+      "source": "directory",
+      "path": "/Users/shelken/.paseo/plugins/better-paseo/1a0f96e6-efdb-4dd7-a33b-0d0b6e37901c/checkout",
+      "enabled": true
+    },
+    "shelken-paseo": {
+      "source": "directory",
+      "path": "/Users/shelken/.paseo/plugins/shelken-paseo",
+      "enabled": true
+    }
+  },
+  "agents": {
+    "providers": {
+      "claude": {
+        "enabled": false
+      },
+      "codex": {
+        "enabled": false
+      },
+      "pi": {
+        "command": ["sec-run", "pi"]
+      }
+    },
+    "skills": {
+      "selection": {
+        "mode": "all"
+      }
+    }
+  },
+  "features": {
+    "dictation": {
+      "enabled": false
+    }
+  }
+}
