@@ -14,7 +14,7 @@
     {
       # macOS 自带 agent 的 socket 路径只有 GUI 会话知道，SSH 登录进来的会话找不到；
       # 这里起一个路径可推导的 agent，本地与远程会话共用同一份已解锁的钥匙
-      services.ssh-agent.enable = lib.mkDefault pkgs.stdenv.hostPlatform.isDarwin;
+      services.ssh-agent.enable = pkgs.stdenv.hostPlatform.isDarwin;
 
       programs.zsh.oh-my-zsh.plugins = [ "ssh" ];
 
@@ -30,8 +30,7 @@
               };
             }
             (lib.mkIf config.services.ssh-agent.enable {
-              addKeysToAgent = "8h";
-              UseKeychain = "yes";
+              addKeysToAgent = "1h";
             })
           ];
         };

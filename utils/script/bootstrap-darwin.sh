@@ -156,6 +156,44 @@ provision_age_key() {
   op read --out-file "$target" --file-mode 0600 "$ref"
 }
 
+provision_ssh_key() {
+  local priv_ref="op://Secrets/ssh-ooooo/private_key?ssh-format=openssh"
+  local pub_ref="op://Secrets/ssh-ooooo/public_key"
+  local priv_target="${HOME}/.ssh/id_ed25519"
+  local pub_target="${HOME}/.ssh/id_ed25519.pub"
+
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    op read "$priv_ref" >/dev/null || die "无法读取 ${priv_ref}"
+    op read "$pub_ref" >/dev/null || die "无法读取 ${pub_ref}"
+    log "[dry-run] 已验证可读取 ssh-ooooo -> ${priv_target}"
+    return
+  fi
+
+  if [[ -s "$priv_target" ]]; then
+    log "已存在 ${priv_target}，跳过拉取 SSH 私钥"
+    return
+  fi
+
+  log "从 1Password 拉取工作站主 SSH 密钥 ssh-ooooo 至 ${priv_target}"
+  mkdir -p "${HOME}/.ssh"
+  chmod 700 "${HOME}/.ssh"
+
+  local tmp_priv
+  tmp_priv="$(mktemp "${HOME}/.ssh/.id_ed25519.XXXXXX")"
+  trap 'rm -f "$tmp_priv"' RETURN
+  op read --force --out-file "$tmp_priv" --file-mode 0600 "$priv_ref"
+
+  log "请为落盘的本地 SSH 私钥设置强口令"
+  ssh-keygen -p -P "" -f "$tmp_priv" || die "设置 SSH 私钥口令失败，已清理临时文件"
+  if ssh-keygen -y -P "" -f "$tmp_priv" >/dev/null 2>&1; then
+    die "SSH 私钥口令不能为空，已清理临时文件"
+  fi
+
+  mv "$tmp_priv" "$priv_target"
+  chmod 600 "$priv_target"
+  op read --force --out-file "$pub_target" --file-mode 0644 "$pub_ref"
+}
+
 main() {
   parse_args "$@"
   ensure_environment
@@ -166,14 +204,18 @@ main() {
   GH_TOKEN="$(op read 'op://Secrets/nix-secrets-ro/credential')"
   [[ -n "$GH_TOKEN" ]] || die "从 op://Secrets/nix-secrets-ro/credential 读取到的 PAT 为空"
 
-  log "探测主机 ${HOST} 的 secrets 配置"
-  local secrets_enabled
+  log "探测主机 ${HOST} 的 secrets 与工作站角色配置"
+  local secrets_enabled is_workstation
   secrets_enabled="$(with_github_token nix eval --json \
     --extra-experimental-features 'nix-command flakes' \
     ".#darwinConfigurations.${HOST}.config.shelken.secrets.enable")"
+  is_workstation="$(with_github_token nix eval --json \
+    --extra-experimental-features 'nix-command flakes' \
+    ".#darwinConfigurations.${HOST}.config.homebrew.casks" \
+    --apply 'c: builtins.any (x: (x.name or x) == "1password") c')"
 
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    log "[dry-run] 主机 ${HOST} 的 shelken.secrets.enable = ${secrets_enabled}"
+    log "[dry-run] 主机 ${HOST} 的 shelken.secrets.enable = ${secrets_enabled}，workstation = ${is_workstation}"
   else
     log "写入 .host-profile (PROFILE=${HOST})"
     printf 'PROFILE=%s\n' "$HOST" > "${REPO_ROOT}/.host-profile"
@@ -183,6 +225,12 @@ main() {
     provision_age_key
   else
     log "主机 ${HOST} 未启用 shelken.secrets.enable，跳过 age 私钥"
+  fi
+
+  if [[ "$is_workstation" == "true" ]]; then
+    provision_ssh_key
+  else
+    log "主机 ${HOST} 非工作站，跳过拉取主 SSH 私钥"
   fi
 
   if [[ "$DRY_RUN" -eq 1 ]]; then
