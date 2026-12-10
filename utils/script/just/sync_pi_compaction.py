@@ -20,7 +20,6 @@ from typing import Any
 COMPACT_AT: list[int] = [250_000]
 MIN_RESERVE = 16_384
 RPC_TIMEOUT = 60
-IGNORED_PREFIXES: tuple[str, ...] = ("antigravity-acp",)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SETTINGS_REL = Path("modules/features/ai/pi/settings.json")
@@ -36,17 +35,6 @@ def enabled_model_keys(settings: Mapping[str, Any]) -> list[str]:
     return list(dict.fromkeys(model_key(entry) for entry in settings.get("enabledModels", [])))
 
 
-def is_ignored(key: str, ignored_prefixes: Sequence[str] = IGNORED_PREFIXES) -> bool:
-    return any(key.startswith(prefix) for prefix in ignored_prefixes)
-
-
-def managed_model_keys(
-    settings: Mapping[str, Any],
-    ignored_prefixes: Sequence[str] = IGNORED_PREFIXES,
-) -> set[str]:
-    return {key for key in enabled_model_keys(settings) if not is_ignored(key, ignored_prefixes)}
-
-
 def reserve_for(window: int, thresholds: Sequence[int], min_reserve: int) -> int | None:
     usable = [threshold for threshold in thresholds if window - threshold >= min_reserve]
     return window - max(usable) if usable else None
@@ -57,7 +45,6 @@ def apply_overrides(
     windows: Mapping[str, int],
     thresholds: Sequence[int],
     min_reserve: int,
-    ignored_prefixes: Sequence[str] = IGNORED_PREFIXES,
 ) -> tuple[dict[str, Any], list[str]]:
     updated = copy.deepcopy(dict(settings))
     compaction = updated.setdefault("compaction", {})
@@ -66,10 +53,6 @@ def apply_overrides(
     missing: list[str] = []
 
     for key in enabled_model_keys(settings):
-        if is_ignored(key, ignored_prefixes):
-            if key in previous:
-                overrides[key] = previous[key]
-            continue
         if key not in windows:
             missing.append(key)
             if key in previous:
@@ -81,10 +64,6 @@ def apply_overrides(
             fields["reserveTokens"] = reserve
         if fields:
             overrides[key] = fields
-
-    for key, value in previous.items():
-        if key not in overrides and is_ignored(key, ignored_prefixes):
-            overrides[key] = value
 
     compaction["modelOverrides"] = overrides
     return updated, missing
@@ -187,7 +166,7 @@ def sync_settings(current: Mapping[str, Any]) -> bool:
 
 def run_pre_commit(current: Mapping[str, Any]) -> int:
     head = read_head_settings()
-    if head is None or managed_model_keys(current) == managed_model_keys(head):
+    if head is None or set(enabled_model_keys(current)) == set(enabled_model_keys(head)):
         return 0
     reexec_in_sec_run()
     if sync_settings(current):
