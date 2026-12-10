@@ -10,9 +10,10 @@ platforms() {
 
 usage() {
   cat >&2 <<EOF
-用法: singbox-config <平台> [--push <主机>]
+用法: singbox-config <平台> [--print] [--push <主机>]
 
   singbox-config mac                   生成订阅 URL，写进剪切板
+  singbox-config ios --print           生成订阅 URL，直接打印到标准输出
   singbox-config router --push hk1box  生成订阅 URL，推到主机并立即拉取，打印结果
 
 平台（templates/ 下的文件名）:
@@ -26,12 +27,17 @@ EOF
 
 platform=""
 push_host=""
+print_url=0
 while (($#)); do
   case $1 in
     --push)
       (($# >= 2)) || usage
       push_host=$2
       shift 2
+      ;;
+    --print)
+      print_url=1
+      shift
       ;;
     -h | --help) usage ;;
     -*) usage ;;
@@ -55,20 +61,24 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 yaml="$work/$platform.yaml"
 
-echo "→ 填充模板：$template"
+echo "→ 填充模板：$template" >&2
 env -u OP_SERVICE_ACCOUNT_TOKEN op inject -i "$template" -o "$yaml"
 chmod 600 "$yaml"
 
 # 不跑 sbtools check：那一步要启动 sing-box 内核，本机没装就报「启动内核失败（sing-box）」。
-echo "→ 生成订阅 URL"
+echo "→ 生成订阅 URL" >&2
 url=$(mise exec -- sbtools encode -s "https://subs.$MAIN_DOMAIN" -c "$yaml" | tail -n 1)
 
+if ((print_url)); then
+  printf '%s\n' "$url"
+fi
+
 if [[ -z $push_host ]]; then
-  echo "✓ 已写入剪切板"
+  ((print_url)) || echo "✓ 已写入剪切板" >&2
   exit 0
 fi
 
-echo "→ 推送到 $push_host 并拉取订阅"
+echo "→ 推送到 $push_host 并拉取订阅" >&2
 printf '%s\n' "$url" | ssh -- "$push_host" '
   install -m 600 /dev/stdin /var/lib/sing-box-sub/url
   rc=0
