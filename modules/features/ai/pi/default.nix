@@ -84,6 +84,7 @@
       };
 
       shelken.dev.tools.pi.files = {
+        ".pi/agent/APPEND_SYSTEM.md" = linkPi "APPEND_SYSTEM.md";
         ".pi/agent/settings.json" = linkPi "settings.json";
         ".pi/agent/keybindings.json" = linkPi "keybindings.json";
         ".pi/agent/models.json" = {
