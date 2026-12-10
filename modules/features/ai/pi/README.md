@@ -14,3 +14,13 @@
 ## 输出截断
 
 `extensions/line-cap.ts` 补齐 pi 内置 bash 的限制（内置只限总量、不限单行且仅留尾部）；被截原文按内容哈希存于 `~/.pi/agent/line-cap/`（不自动清理），不处理 `read` 以免模型照残缺源码行做 `edit`
+
+## Antigravity ACP
+
+选用 `pi-agy-acp`（通过本机官方 `agy` CLI 提供 `antigravity-acp` provider），弃用 `pi-antigravity-acp-provider`，原因如下：
+
+- 外置 `agy` CLI 模式不够成熟、适配不到位（外部 `agy acp` 忽略 `_meta.antigravity.{enabledTools,disabledTools}`，且跨重启会话续接等边缘行为不稳定）
+- 混入过多 `agy` 内置工具，难以干净隔离，仅靠 Pi 工具边界不够清晰
+- 图片读取体验割裂：内置托管版（1.5.2）读图麻烦，外置新版适配仍不完善；`pi-agy-acp` 将工具返回的图片直接转为 ACP 原生 image block，并用隔离的 `PI_AGY_HOME` + `--agent pi-bridge`（`tools: []`）彻底移除 `agy` 内置工具
+
+认证直接复用本机 `agy` 登录（先执行 `agy` 或无头环境下 `agy acp --login`）；状态目录默认位于 `~/.pi/agent/cache/antigravity-acp`（可通过 `PI_AGY_HOME` 覆写），常用配置变量为 `PI_AGY_COMMAND`、`PI_AGY_QUOTA_DISPLAY`、`AGY_CLI_AUTO_COMPACT_OVERRIDE`、`PI_AGY_DEBUG`，会话内提供 `/agy-acp [status|quota|refresh|reset]`。
