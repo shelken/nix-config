@@ -97,6 +97,8 @@ let
   ]
   ++ displayCommands;
 
+  allCommands = config.shelken.tinycast.commands;
+
   commandID =
     name:
     let
@@ -104,12 +106,12 @@ let
     in
     "${builtins.substring 0 8 h}-${builtins.substring 8 4 h}-${builtins.substring 12 4 h}-${builtins.substring 16 4 h}-${builtins.substring 20 12 h}";
 
-  hotkeyedCommands = builtins.filter (cmd: cmd ? hotkey) customCommands;
+  hotkeyedCommands = builtins.filter (cmd: cmd.hotkey != null) allCommands;
 
   commandRecords = map (cmd: {
     id = commandID cmd.name;
     inherit (cmd) name command iconSymbol;
-  }) customCommands;
+  }) allCommands;
 
   # 命令内容与它的快捷键都不进 settings.json，App 只能从 UserDefaults 读到，所以这两项留在这里。
   # App 快捷键、启动器可见性等偏好一律写在 settings.json：镜像打开后 App 以文件为准，
@@ -129,17 +131,56 @@ let
       };
     }) hotkeyedCommands
   );
+  commandType = lib.types.submodule {
+    options = {
+      name = lib.mkOption {
+        type = lib.types.str;
+        description = "Tinycast 自定义命令显示名称";
+      };
+      command = lib.mkOption {
+        type = lib.types.str;
+        description = "执行的 shell 命令";
+      };
+      iconSymbol = lib.mkOption {
+        type = lib.types.str;
+        default = "terminal";
+        description = "SF Symbols 图标名称";
+      };
+      hotkey = lib.mkOption {
+        type = lib.types.nullOr (
+          lib.types.submodule {
+            options = {
+              keyCode = lib.mkOption { type = lib.types.int; };
+              modifiers = lib.mkOption { type = lib.types.int; };
+            };
+          }
+        );
+        default = null;
+        description = "可选 Carbon 快捷键";
+      };
+    };
+  };
 in
 {
-  home.packages = builtins.attrValues scripts ++ displayPackages;
+  options.shelken.tinycast.commands = lib.mkOption {
+    type = lib.types.listOf commandType;
+    default = [ ];
+    description = "注入到 Tinycast 的自定义启动命令";
+  };
 
-  targets.darwin.defaults."com.tinycast.app" = tinycastDefaults;
+  config = {
+    shelken.tinycast.commands = customCommands;
 
-  xdg.configFile."tinycast/scripts" = mylib.mkConfigFile config scriptsDir;
+    home.packages = builtins.attrValues scripts ++ displayPackages;
 
-  xdg.configFile."tinycast/settings.json" = mylib.mkConfigFile config ./settings.json;
+    targets.darwin.defaults."com.tinycast.app" = tinycastDefaults;
 
-  home.activation.tinycastCustomCommands = lib.hm.dag.entryAfter [ "setDarwinDefaults" ] ''
-    /usr/bin/swift ${./sync-commands.swift} '${builtins.toJSON commandRecords}'
-  '';
+    xdg.configFile."tinycast/scripts" = mylib.mkConfigFile config scriptsDir;
+
+    xdg.configFile."tinycast/settings.json" = mylib.mkConfigFile config ./settings.json;
+
+    home.activation.tinycastCustomCommands = lib.hm.dag.entryAfter [ "setDarwinDefaults" ] ''
+      /usr/bin/swift ${./sync-commands.swift} '${builtins.toJSON commandRecords}'
+    '';
+  };
 }
