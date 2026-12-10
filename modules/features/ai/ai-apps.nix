@@ -14,7 +14,10 @@
   };
 
   flake.modules.homeManager.ai-apps = {
-    home.shellAliases.magpie = "/Applications/magpie.app/Contents/MacOS/magpie";
+    home.shellAliases = {
+      magpie = "/Applications/magpie.app/Contents/MacOS/magpie";
+      agy = "sec-run agy";
+    };
     programs.mise.globalConfig.tools = {
       # renovate: datasource=github-releases depName=google-antigravity/antigravity-cli
       antigravity-cli = "1.5.25";

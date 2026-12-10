@@ -13,9 +13,10 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const agentsDir = join(homedir(), ".pi", "agent", "agents");
 const config = JSON.parse(readFileSync(join(scriptDir, "subagent-config.json"), "utf8"));
 const subHome = join(homedir(), ".pi", "agent-subagent");
-// hc 与 kitty 直接 exec pi，不经 shell，用不上主窗口 pi 别名里的 sec-run：hc run 继承的守护进程环境、
+// hc 与 kitty 直接 exec pi/agy，不经 shell，用不上主窗口别名里的 sec-run：hc run 继承的守护进程环境、
 // kitty --copy-env 复制的窗口环境里都没有 provider 凭据。每次派发现场解析，不依赖调用者可能过期的环境
 const PI_CMD = ["sec-run", "pi"];
+const AGY_CMD = ["sec-run", "agy"];
 
 type Runner = "pi" | "agy";
 type Agent = {
@@ -416,7 +417,7 @@ function agyLaunch(g: Agent, agentName: string, intercom: string, promptFile?: s
   const meta: AgyMeta = { agentName, profile: g.name, intercom, readOnly: !canEdit(g.tools), promptFile };
   writeFileSync(join(runDir, "meta.json"), JSON.stringify(meta));
   return {
-    kind: "agy", env: { [AGY_RUN_ENV]: runDir }, cmd: ["agy"],
+    kind: "agy", env: { [AGY_RUN_ENV]: runDir }, cmd: AGY_CMD,
     args: ["--model", g.model, "--dangerously-skip-permissions"],
     promptArgs: (p) => ["-i", p],
     observe: () => observeAgy(runDir),
