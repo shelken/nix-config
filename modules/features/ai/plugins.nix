@@ -21,6 +21,15 @@
           };
           provider = "exa";
         };
+
+        ".config/shelken-ai/plugins.json".source = jsonFormat.generate "shelken-ai-plugins.json" {
+          coAuthor = {
+            email = "hakase@ooooo.space";
+          };
+          worktree = {
+            root = "~/Code/worktrees";
+          };
+        };
       };
 
       shelken.dev.tools.agent-common.env.FFF_ENABLE_HOME_SCAN = "0";

@@ -1,0 +1,6 @@
+{
+  "id": "paseo-worktree-path",
+  "requirements": {
+    "paseo": ">=0.20.3"
+  }
+}

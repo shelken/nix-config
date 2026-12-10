@@ -1,0 +1,6 @@
+{
+  "id": "paseo-context-badge",
+  "requirements": {
+    "paseo": ">=0.20.3"
+  }
+}

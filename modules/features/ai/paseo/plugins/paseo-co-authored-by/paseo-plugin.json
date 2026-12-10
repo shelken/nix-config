@@ -1,0 +1,6 @@
+{
+  "id": "paseo-co-authored-by",
+  "requirements": {
+    "paseo": ">=0.20.3"
+  }
+}
