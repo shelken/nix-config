@@ -58,9 +58,6 @@
     {
       imports = [ ./_theme.nix ];
 
-      shelken.dev.tools.pi.env = {
-        PI_EMPHASIS_GUIDANCE = "0";
-      };
       home.shellAliases.pi = "sec-run pi";
 
       shelken.dev.sandbox.writableRoots = [ ".pi/agent" ];
@@ -84,7 +81,6 @@
       };
 
       shelken.dev.tools.pi.files = {
-        ".pi/agent/APPEND_SYSTEM.md" = linkPi "APPEND_SYSTEM.md";
         ".pi/agent/settings.json" = linkPi "settings.json";
         ".pi/agent/keybindings.json" = linkPi "keybindings.json";
         ".pi/agent/models.json" = {
