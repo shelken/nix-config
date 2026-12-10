@@ -22,9 +22,19 @@
       "path": "/Users/shelken/.paseo/plugins/better-paseo/1a0f96e6-efdb-4dd7-a33b-0d0b6e37901c/checkout",
       "enabled": true
     },
-    "shelken-paseo": {
+    "paseo-worktree-path": {
       "source": "directory",
-      "path": "/Users/shelken/.paseo/plugins/shelken-paseo",
+      "path": "/Users/shelken/.paseo/plugins/paseo-worktree-path",
+      "enabled": true
+    },
+    "paseo-context-badge": {
+      "source": "directory",
+      "path": "/Users/shelken/.paseo/plugins/paseo-context-badge",
+      "enabled": true
+    },
+    "paseo-co-authored-by": {
+      "source": "directory",
+      "path": "/Users/shelken/.paseo/plugins/paseo-co-authored-by",
       "enabled": true
     }
   },

@@ -1,4 +1,3 @@
-import type { PaseoApi } from "@getpaseo/client";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
   ensureSessionHooks,
@@ -9,11 +8,45 @@ import {
 
 const SKIP_PROVIDERS = new Set(["pi", "omp"]);
 
-async function resolveAgentModel(paseo: PaseoApi, agentId: string): Promise<string | null> {
+type PaseoClient = Parameters<Parameters<PluginServerContext["addHook"]>[1]>[1]["paseo"];
+
+const modelLabelCache = new Map<string, string>();
+
+async function resolveModelLabel(
+  paseo: PaseoClient,
+  provider: string,
+  modelId: string,
+): Promise<string> {
+  const key = `${provider}:${modelId}`;
+  const cached = modelLabelCache.get(key);
+  if (cached) return cached;
+
+  try {
+    const snap = await paseo.providers.snapshot();
+    for (const entry of snap.entries) {
+      for (const m of entry.models ?? []) {
+        if (m.label?.trim()) {
+          modelLabelCache.set(`${entry.provider}:${m.id}`, m.label.trim());
+        }
+      }
+    }
+    return modelLabelCache.get(key) ?? modelId;
+  } catch {
+    return modelId;
+  }
+}
+
+async function resolveAgentModel(
+  paseo: PaseoClient,
+  provider: string,
+  agentId: string,
+): Promise<string | null> {
   try {
     const handle = paseo.agents.ref(agentId);
     await handle.refresh();
-    return handle.runtimeInfo?.model ?? handle.current()?.model ?? null;
+    const modelId = handle.runtimeInfo?.model ?? handle.current()?.model ?? null;
+    if (!modelId) return null;
+    return await resolveModelLabel(paseo, provider, modelId);
   } catch {
     return null;
   }
@@ -26,7 +59,7 @@ export default function contribute(server: PluginServerContext) {
     }
 
     const { hooksDir, metaPath } = ensureSessionHooks(request.agentId);
-    const model = await resolveAgentModel(paseo, request.agentId);
+    const model = await resolveAgentModel(paseo, request.provider, request.agentId);
     writeSessionMeta(metaPath, request.provider, model);
 
     return {
@@ -39,7 +72,7 @@ export default function contribute(server: PluginServerContext) {
     if (SKIP_PROVIDERS.has(agent.provider)) return;
 
     const { metaPath } = ensureSessionHooks(agent.id);
-    const model = await resolveAgentModel(paseo, agent.id);
+    const model = await resolveAgentModel(paseo, agent.provider, agent.id);
     writeSessionMeta(metaPath, agent.provider, model);
   });
 
