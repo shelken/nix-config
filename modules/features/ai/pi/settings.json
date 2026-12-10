@@ -14,12 +14,6 @@
       "mp/qwenwork/deepseek-flash": {
         "reserveTokens": 750000
       },
-      "mp-agy/agy-cli/gemini-4-hydrogen": {
-        "reserveTokens": 798576
-      },
-      "mp-agy/agy-cli/gemini-4-neon": {
-        "reserveTokens": 798576
-      },
       "cpa/workbuddy/glm-5.3": {
         "reserveTokens": 750000
       },
@@ -37,6 +31,10 @@
       },
       "mp/loomy/deepseek-v4.1-flash-1017": {
         "reserveTokens": 798576
+      },
+      "antigravity-acp/gemini-4-neon": {
+        "reserveTokens": 150000,
+        "keepRecentTokens": 12000
       }
     }
   },
@@ -48,8 +46,8 @@
     "mp/codex/gpt-6-astra:high",
     "mp/workbuddy-ai/deepseek-v4.1-flash-sg:high",
     "mp/qwenwork/deepseek-flash:high",
-    "mp-agy/agy-cli/gemini-4-hydrogen:high",
-    "mp-agy/agy-cli/gemini-4-neon:high",
+    "antigravity-acp/gemini-4-hydrogen:high",
+    "antigravity-acp/gemini-4-neon:high",
     "mp/opencode-zen/deepseek-v4.1-flash-free:high",
     "cpa/workbuddy/glm-5.3:high",
     "cpa/workbuddy/glm-5.2:high",
@@ -61,7 +59,7 @@
   "extensions": [],
   "fullscreenScrollbar": "auto",
   "hideThinkingBlock": false,
-  "lastChangelogVersion": "1.8.0",
+  "lastChangelogVersion": "1.9.0",
   "npmCommand": [
     "bun"
   ],
@@ -117,6 +115,7 @@
     "npm:pi-better@0.2.0",
     "git:github.com/johnlindquist/pi-emphasis@f884b736c489944ee778ab951c7f78580f137b02",
     "npm:pi-inspect@0.6.0",
+    "npm:pi-antigravity-acp-provider@0.1.26",
     "-npm:pi-rewind",
     "-npm:pi-observational-memory",
     "-/Users/shelken/Code/active/pi-balance",

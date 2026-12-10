@@ -93,6 +93,7 @@
         ".pi/agent/permissions.yaml" = mylib.mkConfigFile config ../omp/permissions.yaml;
         ".pi/agent/prompts" = linkPi "prompts";
 
+        ".pi/agent/antigravity-acp-provider/config.json" = linkPiConfig "antigravity-acp.json";
         ".pi/agent/extensions/pi-rename.json" = linkPiConfig "pi-rename.json";
         ".pi/agent/extensions/pi-vision-handoff.json" = linkPiConfig "pi-vision-handoff.json";
         ".pi/agent/extensions/trae/config.json" = linkPiConfig "trae.json";
