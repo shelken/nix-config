@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   useAgent,
   usePaseo,
@@ -14,8 +14,7 @@ interface UsageSnapshot {
 
 function formatTokens(tokens: number): string {
   if (tokens >= 1_000_000) {
-    const m = tokens / 1_000_000;
-    return `${Number.isInteger(m) ? m : m.toFixed(1)}m`;
+    return `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`;
   }
   if (tokens >= 1_000) {
     return `${Math.round(tokens / 1_000)}k`;
@@ -23,24 +22,26 @@ function formatTokens(tokens: number): string {
   return String(tokens);
 }
 
-function useAgentUsage(agentId: string): UsageSnapshot | null {
+function useAgentUsage(agentId: string): { usage: UsageSnapshot | null; refresh: () => void } {
   const agent = useAgent(agentId);
   const paseo = usePaseo();
   const [usage, setUsage] = useState<UsageSnapshot | null>(null);
   const agentRef = agent?.ref;
+  const status = agent?.status;
+  const lastActivityAt = agent?.lastActivityAt;
 
   useEffect(() => {
+    setUsage(null);
     if (!agentRef) return;
     const handle = paseo.agents.ref(agentRef);
     let active = true;
 
     const sync = () => {
-      if (!active) return;
-      setUsage(handle.lastUsage ? { ...handle.lastUsage } : null);
+      if (!active || !handle.lastUsage) return;
+      setUsage({ ...handle.lastUsage });
     };
 
     sync();
-    void handle.refresh().then(sync).catch(() => {});
     const unsubscribe = handle.subscribe(sync);
 
     return () => {
@@ -49,21 +50,58 @@ function useAgentUsage(agentId: string): UsageSnapshot | null {
     };
   }, [agentRef, paseo]);
 
-  return usage;
+  const refresh = useCallback(() => {
+    if (!agentRef) return;
+    const handle = paseo.agents.ref(agentRef);
+    void handle
+      .refresh()
+      .then((res) => {
+        const next = res?.agent?.lastUsage ?? handle.lastUsage;
+        if (next) setUsage({ ...next });
+      })
+      .catch(() => {});
+  }, [agentRef, paseo]);
+
+  useEffect(() => {
+    if (!agentRef) return;
+    const handle = paseo.agents.ref(agentRef);
+    let cancelled = false;
+
+    void handle
+      .refresh()
+      .then((res) => {
+        if (cancelled) return;
+        const next = res?.agent?.lastUsage ?? handle.lastUsage;
+        if (next) setUsage({ ...next });
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [agentRef, paseo, status, lastActivityAt]);
+
+  return { usage, refresh };
 }
 
 function ContextBadge({ agentId }: PluginComposerPillItemProps) {
-  const usage = useAgentUsage(agentId);
+  const { usage, refresh } = useAgentUsage(agentId);
   const used = usage?.contextWindowUsedTokens;
   const max = usage?.contextWindowMaxTokens;
-  if (typeof used !== "number" || typeof max !== "number" || max <= 0) {
+  if (
+    typeof used !== "number" ||
+    typeof max !== "number" ||
+    !Number.isFinite(used) ||
+    !Number.isFinite(max) ||
+    max <= 0
+  ) {
     return null;
   }
 
   const pct = Math.round((used / max) * 100);
   const label = `${formatTokens(used)} / ${formatTokens(max)} (${pct}%)`;
 
-  return <ComposerPill icon="Gauge" label={label} onPress={() => {}} />;
+  return <ComposerPill icon="Gauge" label={label} onPress={refresh} />;
 }
 
 export default function contribute(client: PluginClientContext) {
