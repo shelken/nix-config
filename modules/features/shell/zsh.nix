@@ -7,11 +7,30 @@
       pkgs,
       lib,
       config,
+      myvars,
       ...
     }:
     let
       zshDotDir = "${config.xdg.configHome}/zsh";
       pathExtra = ''export PATH="$PATH:$HOME/.local/bin"'';
+      palette =
+        (lib.importJSON "${config.catppuccin.sources.palette}/palette.json")
+        .${myvars.catppuccin.flavor}.colors;
+      ansiFg = c: "$'\\x1b[38;2;${toString c.rgb.r};${toString c.rgb.g};${toString c.rgb.b}m'";
+      fzfTabGroupColors = lib.concatMapStringsSep " " (name: ansiFg palette.${name}) [
+        myvars.catppuccin.accent
+        "lavender"
+        "teal"
+        "blue"
+        "mauve"
+        "peach"
+        "green"
+        "sky"
+        "yellow"
+        "sapphire"
+        "flamingo"
+        "rosewater"
+      ];
     in
     {
       programs.zsh = {
@@ -63,6 +82,8 @@
               zstyle ':completion:*:*:*:*:*' menu no
               zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza -1 --color=always $realpath'
               zstyle ':fzf-tab:*' switch-group '<' '>'
+              zstyle ':fzf-tab:*' query-string prefix first
+              zstyle ':fzf-tab:*' group-colors ${fzfTabGroupColors}
             '';
           in
           lib.mkMerge [
