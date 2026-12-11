@@ -15,7 +15,7 @@
 
   virtualisation.oci-containers.containers.crowdsec-agent = {
     # debian 变体：自带 journalctl，SSH 日志从宿主机 journald 读（alpine 变体没有）
-    image = "ghcr.io/crowdsecurity/crowdsec:v1.8.2-debian@sha256:a5642c72127ee93aaac830e9f66891573fa7851b2c721987d9fef13d7d05fdfe";
+    image = "ghcr.io/crowdsecurity/crowdsec:v1.8.3-debian@sha256:311288f1ae7dd825de9cbcdd7c5ad2174b85c3caefc88d19202f693d74d6f5dc";
     autoStart = true;
     environment = {
       TZ = "Asia/Shanghai";
