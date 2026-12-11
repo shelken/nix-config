@@ -8,7 +8,7 @@ in
   ];
 
   virtualisation.oci-containers.containers.dhp = {
-    image = "registry:3.1@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469";
+    image = "registry:3.1@sha256:66d78699d82f4e3d727920a71d4eea2fca96629a9179a92e3e5374c93283fdf5";
     autoStart = true;
     environment.REGISTRY_PROXY_REMOTEURL = "https://registry-1.docker.io";
     volumes = [
