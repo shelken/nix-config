@@ -1,7 +1,7 @@
 { pkgs }:
 let
   # renovate: datasource=github-releases depName=huilang-me/cfsm-agent
-  version = "1.1.4";
+  version = "1.1.5";
   sources = {
     x86_64-linux = {
       asset = "cf-probe-linux-amd64";
