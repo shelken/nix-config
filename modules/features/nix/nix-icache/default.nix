@@ -1,7 +1,7 @@
 { config, ... }:
 let
   icache = "https://icache.int.ooooo.space";
-  npmRegistry = "${icache}/registry.npmjs.org";
+  npmRegistry = "${icache}/registry.npmjs.org/";
   brewArtifactDomain = "${icache}/ghcr.io";
   mirrors = [
     "${icache}/cache.nixos.org"
@@ -41,6 +41,7 @@ in
         ${npmRcHeader}
         registry=${npmRegistry}
       '';
+      npmIcacheConf = "${config.home.homeDirectory}/.config/npm/icache.npmrc";
       nix-icache = pkgs.writeShellApplication {
         name = "nix-icache";
         # install -D 是 GNU 语义；SSH 非交互登录的 PATH 只有系统路径，会用到 macOS 的 BSD install
@@ -51,6 +52,7 @@ in
           brewXdgEnv="$HOME/.config/homebrew/brew.env"
           brewHomeEnv="$HOME/.homebrew/brew.env"
           npmRc="$HOME/.npmrc"
+          npmIcacheConf="$HOME/.config/npm/icache.npmrc"
           mirrors="${lib.concatStringsSep " " mirrors}"
 
           # 非交互 SSH 等精简 PATH 环境不含 /nix/var/nix/profiles/default/bin，需回退到默认路径
@@ -100,10 +102,11 @@ in
               install -D -m 0644 ${brewEnvSource} "$brewXdgEnv"
               install -D -m 0644 ${brewEnvSource} "$brewHomeEnv"
               install -D -m 0644 ${npmRcSource} "$npmRc"
+              install -D -m 0644 ${npmRcSource} "$npmIcacheConf"
               echo "icache: on"
               ;;
             off)
-              rm -f "$conf" "$miseConf"
+              rm -f "$conf" "$miseConf" "$npmIcacheConf"
               for f in "$brewXdgEnv" "$brewHomeEnv"; do
                 if isManagedFile "$f" "${brewEnvHeader}"; then
                   rm -f "$f"
@@ -140,7 +143,7 @@ in
         npmConfigFile = lib.mkOption {
           type = lib.types.str;
           readOnly = true;
-          default = "${config.home.homeDirectory}/.npmrc";
+          default = npmIcacheConf;
           description = "开关打开时存在的 npm 镜像配置；沙箱的 sb 每次进入 VM 前读它";
         };
       };

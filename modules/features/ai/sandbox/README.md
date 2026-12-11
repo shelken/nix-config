@@ -151,7 +151,7 @@ pi 启动时按 `settings.json` 的 `packages` 现场补装，包落在可写根
 
 - `guest-env.sh` 把 `$SB_CONFIG_DIR/bin` 排在 `${guestEnv}/bin` 之前，使 mise shim 指向稳定的 `/run/sandbox-config/current/bin/mise`，避免 `just hm` 加 Nix GC 后旧 store 路径失效导致断链
 - launcher 设 `MISE_PREFER_OFFLINE=1` 而不设 `MISE_OFFLINE=1`：已装的 `latest` 工具直接用本地版本免去联网查询，同时仍允许在上下文里 `mise install` 项目工具
-- 宿主 `nix-icache on` 时，每次进入 VM 前以 `MISE_URL_REPLACEMENTS` 与 `NPM_CONFIG_REGISTRY` 环境变量传入改写规则与 npm 镜像地址（见 [nix-icache/default.nix](../../nix/nix-icache/default.nix)），不写 guest 配置文件，因为 VM 看不到宿主文件且上下文由宿主现启动
+- 宿主 `nix-icache on` 时，每次进入 VM 前以 `MISE_URL_REPLACEMENTS`、`NPM_CONFIG_REGISTRY` 与 `PNPM_CONFIG_REGISTRY` 环境变量传入改写规则与 npm 镜像地址（见 [nix-icache/default.nix](../../nix/nix-icache/default.nix)），不写 guest 配置文件，因为 VM 看不到宿主文件且上下文由宿主现启动
 - 上下文对共用层可写，不再为防误操作锁成只读：Agent 本就能下载运行任意程序，只读反而让项目 `mise.toml` 工具（kustomize、helm、flux 等）装不上，并发安装同版本由 mise 自身串行
 - 沙箱基础环境刻意不带 C 工具链，唯一依赖它的 `simple-plannotator` 已排除，省下约 331 MiB 闭包
 
