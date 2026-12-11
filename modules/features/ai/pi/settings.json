@@ -53,7 +53,7 @@
   "extensions": [],
   "fullscreenScrollbar": "auto",
   "hideThinkingBlock": false,
-  "lastChangelogVersion": "1.9.0",
+  "lastChangelogVersion": "1.9.1",
   "npmCommand": [
     "bun"
   ],
@@ -128,5 +128,6 @@
     "{\"source\":\"npm:pi-inspect\",\"scope\":\"project\"}": "0.6.0",
     "{\"source\":\"npm:pi-inspect\",\"scope\":\"user\"}": "0.6.0",
     "{\"source\":\"npm:pi-inspect@0.6.0\",\"scope\":\"user\"}": "0.6.0"
-  }
+  },
+  "radiusIntroShown": true
 }

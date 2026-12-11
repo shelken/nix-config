@@ -141,13 +141,13 @@ search pkg num='10':
 [group('build')]
 [linux]
 switch host=profile:
-    @nh os switch -H {{ host }} . --show-activation-logs
+    @nh os switch -H {{ host }} .
 
 # 应用配置; target对应当前主机名
 [group('build')]
 [macos]
 switch *args: rebuild-debug
-    nh darwin switch -H {{ profile }} . --show-activation-logs -- {{ args }}
+    nh darwin switch -H {{ profile }} . -- {{ args }}
 
 # 仅构建 Home Manager（查看差异，不应用）
 [group('build')]
@@ -159,7 +159,7 @@ hm-build *args:
 [group('build')]
 [macos]
 hm *args:
-    nh home switch -c {{ profile }} . --show-activation-logs -- {{ args }}
+    nh home switch -c {{ profile }} . -- {{ args }}
 
 # 本地联动调试构建：直接挂载本地 secrets.nix，无需等待 push 到 GitHub 和 upp
 [group('build')]
@@ -171,7 +171,7 @@ hm-dev-build *args:
 [group('build')]
 [macos]
 hm-dev *args:
-    nh home switch -c {{ profile }} . -v --show-activation-logs -- --override-input secrets path:{{ local_secrets_dir }} {{ args }}
+    nh home switch -c {{ profile }} . -v -- --override-input secrets path:{{ local_secrets_dir }} {{ args }}
 
 # 在真实 just hm 运行时逐项打印激活耗时（会应用配置，不改任何 Nix 配置）
 [group('build')]
