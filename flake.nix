@@ -172,5 +172,9 @@
       url = "git+https://github.com/swipt-automation/skills?ref=main&rev=f6ff37f026b39317a5db40d46989c25ee3857de4&shallow=1";
       flake = false;
     };
+    waza = {
+      url = "git+https://github.com/tw93/Waza?ref=main&rev=2f8342772cb4bd42625604e75f04d26f94c973d1&shallow=1";
+      flake = false;
+    };
   };
 }

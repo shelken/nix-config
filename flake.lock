@@ -421,7 +421,8 @@
         "security-audit-skill": "security-audit-skill",
         "sops-nix": "sops-nix",
         "swipt-skills": "swipt-skills",
-        "vgpu4nixos": "vgpu4nixos"
+        "vgpu4nixos": "vgpu4nixos",
+        "waza": "waza"
       }
     },
     "secrets": {
@@ -550,6 +551,25 @@
         "owner": "shelken",
         "repo": "vgpu4nixos",
         "type": "github"
+      }
+    },
+    "waza": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796986972,
+        "narHash": "sha256-BtjIbblWdo80lbgmfW2FUgCqFLZCthQIj9k8WmOggig=",
+        "ref": "main",
+        "rev": "2f8342772cb4bd42625604e75f04d26f94c973d1",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/tw93/Waza"
+      },
+      "original": {
+        "ref": "main",
+        "rev": "2f8342772cb4bd42625604e75f04d26f94c973d1",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/tw93/Waza"
       }
     }
   },

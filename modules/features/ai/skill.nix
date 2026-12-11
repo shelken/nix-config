@@ -203,6 +203,11 @@
           source = "${inputs.security-audit-skill}/skills/security-audit";
           frontmatter.disable-model-invocation = true;
         }
+        {
+          source = "${inputs.waza}/plugins/waza/skills/write";
+          name = "waza-write";
+          frontmatter.name = "waza-write";
+        }
       ];
     in
     {
