@@ -6,13 +6,14 @@ ZTE F50 随身 Wi-Fi 的全局控制 CLI（`f50`），支持查看状态与蜂�
 
 ```bash
 f50 status
+f50 status --json
 f50 reconnect
 f50 disconnect
 f50 connect
 ```
 
 - 默认连接 `router-f50.lan`（可通过 `ZTE_HOST` 或 `--host` 覆盖）
-- 内置私有 `gum` 与 GNU 工具链（仅作 `runtimeInputs`，不污染全局 PATH）
+- 内置私有 `curl`、`jq`、`gum`（仅作 `runtimeInputs`，不污染全局 PATH），使用 `curl` cookie jar 维护登录会话
 
 ## 密钥
 

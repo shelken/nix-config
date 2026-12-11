@@ -10,11 +10,9 @@
         runtimeInputs = [
           pkgs._1password-cli
           pkgs.coreutils
-          pkgs.gawk
-          pkgs.gnugrep
-          pkgs.gnused
+          pkgs.curl
           pkgs.gum
-          pkgs.wget
+          pkgs.jq
         ];
         text = ''
           want_help=0
@@ -41,7 +39,7 @@
             fi
           fi
 
-          exec sh ${./f50-cli.sh} "$@"
+          exec bash ${./f50-cli.sh} "$@"
         '';
       };
     in
