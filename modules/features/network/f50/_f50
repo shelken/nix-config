@@ -1,0 +1,39 @@
+#compdef f50
+
+local -a _f50_commands _f50_common_opts
+_f50_commands=(
+  'status:查看设备网络状态、接入设备与流量'
+  'reconnect:断开并重新拨号（默认）'
+  'disconnect:断开蜂窝网络'
+  'connect:连接蜂窝网络'
+  'help:显示帮助信息'
+)
+_f50_common_opts=(
+  '--host[覆盖设备地址（默认 router-f50.lan）]:host:'
+  '--password[覆盖设备密码（默认从 1Password 读取）]:password:'
+  '(-h --help)'{-h,--help}'[显示帮助信息]'
+)
+
+_arguments -C \
+  "${_f50_common_opts[@]}" \
+  '1:command:->command' \
+  '*::argument:->argument'
+
+case $state in
+  command)
+    _describe 'command' _f50_commands
+    ;;
+  argument)
+    case $words[1] in
+      status)
+        _arguments \
+          '--json[以 JSON 格式输出状态]' \
+          '--monthly-quota-gb[月流量上限回退值（GiB）]:quota_gb:' \
+          "${_f50_common_opts[@]}"
+        ;;
+      reconnect | disconnect | connect)
+        _arguments "${_f50_common_opts[@]}"
+        ;;
+    esac
+    ;;
+esac

@@ -42,8 +42,12 @@
           exec bash ${./f50-cli.sh} "$@"
         '';
       };
+      f50Completion = pkgs.writeTextDir "share/zsh/site-functions/_f50" (builtins.readFile ./_f50);
     in
     {
-      home.packages = [ f50 ];
+      home.packages = [
+        f50
+        f50Completion
+      ];
     };
 }
