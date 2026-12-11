@@ -17,9 +17,7 @@
       programs.bash.bashrcExtra = lib.mkIf config.programs.bash.enable pathExtra;
 
       home.packages = [ pkgs.pnpm ];
-      programs.npm.enable = true;
-      programs.npm.package = null;
-      programs.npm.settings = {
+      xdg.configFile."npm/base.npmrc".text = lib.generators.toKeyValue { } {
         prefix = "\${HOME}/.npm-global";
         min-release-age = 3;
         fetch-timeout = 15000;
@@ -30,6 +28,7 @@
       };
 
       home.sessionVariables = {
+        NPM_CONFIG_GLOBALCONFIG = "${config.xdg.configHome}/npm/base.npmrc";
         BUN_CONFIG_HTTP_IDLE_TIMEOUT = "5";
         BUN_CONFIG_HTTP_RETRY_COUNT = "1";
       };
