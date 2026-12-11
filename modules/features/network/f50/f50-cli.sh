@@ -191,7 +191,7 @@ post_json() {
         --header 'dnt: 1' \
         --header 'sec-gpc: 1'
     [ -n "$cookie_header" ] && set -- "$@" --header "Cookie: ${cookie_header}"
-    wget_json "$@" "$set_api" || return 1
+    wget_json "$@" "$set_api" >/dev/null || return 1
     code="$(sed -n 's/^  HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$header_file" | tail -n 1)"
     new_cookie="$(sed -n 's/^  Set-Cookie: \([^;]*\).*/\1/p' "$header_file" | paste -sd ';' -)"
     [ -n "$new_cookie" ] && cookie_header="$new_cookie"
