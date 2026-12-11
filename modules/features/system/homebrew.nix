@@ -102,6 +102,11 @@
         })
       ];
       programs.bash.bashrcExtra = lib.mkIf config.programs.bash.enable envExtra;
-      programs.zsh.envExtra = lib.mkIf config.programs.zsh.enable envExtra;
+      programs.zsh = lib.mkIf config.programs.zsh.enable {
+        inherit envExtra;
+        initContent = lib.mkBefore ''
+          [[ -d /opt/homebrew/share/zsh/site-functions ]] && fpath=(/opt/homebrew/share/zsh/site-functions $fpath)
+        '';
+      };
     };
 }
