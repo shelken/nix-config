@@ -1,6 +1,7 @@
 { config, ... }:
 let
   icache = "https://icache.int.ooooo.space";
+  npmRegistry = "${icache}/registry.npmjs.org";
   brewArtifactDomain = "${icache}/ghcr.io";
   mirrors = [
     "${icache}/cache.nixos.org"
@@ -35,6 +36,11 @@ in
         # 只设 ARTIFACT_DOMAIN 时 Homebrew 会省略 Authorization，回退官方 ghcr.io 会 401，必须保留公开匿名 token
         HOMEBREW_DOCKER_REGISTRY_TOKEN=QQ==
       '';
+      npmRcHeader = "# 由 nix-icache 生成";
+      npmRcSource = pkgs.writeText "npm-icache.rc" ''
+        ${npmRcHeader}
+        registry=${npmRegistry}
+      '';
       nix-icache = pkgs.writeShellApplication {
         name = "nix-icache";
         # install -D 是 GNU 语义；SSH 非交互登录的 PATH 只有系统路径，会用到 macOS 的 BSD install
@@ -44,6 +50,7 @@ in
           miseConf="$HOME/.config/mise/conf.d/icache.toml"
           brewXdgEnv="$HOME/.config/homebrew/brew.env"
           brewHomeEnv="$HOME/.homebrew/brew.env"
+          npmRc="$HOME/.npmrc"
           mirrors="${lib.concatStringsSep " " mirrors}"
 
           # 非交互 SSH 等精简 PATH 环境不含 /nix/var/nix/profiles/default/bin，需回退到默认路径
@@ -59,19 +66,25 @@ in
             NIX_CONFIG="" NIX_USER_CONF_FILES=${pkgs.emptyFile} "$nixBin" config show substituters
           }
 
-          isManagedBrewEnv() {
+          isManagedFile() {
+            local file="$1"
+            local expected_header="$2"
             local first_line=""
-            [ ! -L "$1" ] && [ -f "$1" ] && [ -r "$1" ] && IFS= read -r first_line < "$1" && [ "$first_line" = "${brewEnvHeader}" ]
+            [ ! -L "$file" ] && [ -f "$file" ] && [ -r "$file" ] && IFS= read -r first_line < "$file" && [ "$first_line" = "$expected_header" ]
           }
 
           case "''${1:-status}" in
             on)
               for f in "$brewXdgEnv" "$brewHomeEnv"; do
-                if { [ -e "$f" ] || [ -L "$f" ]; } && ! isManagedBrewEnv "$f"; then
+                if { [ -e "$f" ] || [ -L "$f" ]; } && ! isManagedFile "$f" "${brewEnvHeader}"; then
                   echo "nix-icache: $f 不是由 nix-icache 生成，未改动任何配置" >&2
                   exit 1
                 fi
               done
+              if { [ -e "$npmRc" ] || [ -L "$npmRc" ]; } && ! isManagedFile "$npmRc" "${npmRcHeader}"; then
+                echo "nix-icache: $npmRc 不是由 nix-icache 生成，未改动任何配置" >&2
+                exit 1
+              fi
               if ! system=$(systemSubstituters) || [ -z "$system" ]; then
                 echo "nix-icache: 读不到系统 substituters，未改动 $conf" >&2
                 exit 1
@@ -86,17 +99,23 @@ in
               install -D -m 0644 ${miseConfSource} "$miseConf"
               install -D -m 0644 ${brewEnvSource} "$brewXdgEnv"
               install -D -m 0644 ${brewEnvSource} "$brewHomeEnv"
+              install -D -m 0644 ${npmRcSource} "$npmRc"
               echo "icache: on"
               ;;
             off)
               rm -f "$conf" "$miseConf"
               for f in "$brewXdgEnv" "$brewHomeEnv"; do
-                if isManagedBrewEnv "$f"; then
+                if isManagedFile "$f" "${brewEnvHeader}"; then
                   rm -f "$f"
                 elif [ -e "$f" ] || [ -L "$f" ]; then
                   echo "nix-icache: 保留非受管文件 $f" >&2
                 fi
               done
+              if isManagedFile "$npmRc" "${npmRcHeader}"; then
+                rm -f "$npmRc"
+              elif [ -e "$npmRc" ] || [ -L "$npmRc" ]; then
+                echo "nix-icache: 保留非受管文件 $npmRc" >&2
+              fi
               echo "icache: off"
               ;;
             status)
@@ -111,11 +130,19 @@ in
       };
     in
     {
-      options.shelken.nix.icache.miseConfigFile = lib.mkOption {
-        type = lib.types.str;
-        readOnly = true;
-        default = miseConf;
-        description = "开关打开时存在的 mise 下载改写配置；沙箱的 sb 每次进入 VM 前读它";
+      options.shelken.nix.icache = {
+        miseConfigFile = lib.mkOption {
+          type = lib.types.str;
+          readOnly = true;
+          default = miseConf;
+          description = "开关打开时存在的 mise 下载改写配置；沙箱的 sb 每次进入 VM 前读它";
+        };
+        npmConfigFile = lib.mkOption {
+          type = lib.types.str;
+          readOnly = true;
+          default = "${config.home.homeDirectory}/.npmrc";
+          description = "开关打开时存在的 npm 镜像配置；沙箱的 sb 每次进入 VM 前读它";
+        };
       };
 
       config = {

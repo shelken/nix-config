@@ -45,6 +45,7 @@ let
       guest_mount = manifest.miseLayer.guestMount;
       url_replacements_file = manifest.miseUrlReplacementsFile;
     };
+    npm_rc_file = manifest.npmConfigFile;
     delegate = {
       default_node = delegate.defaultNode;
       nodes = delegate.nodes;
