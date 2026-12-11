@@ -372,10 +372,14 @@ do_status() {
 
   if command -v gum >/dev/null 2>&1 && [[ -t 1 ]]; then
     gum style --border rounded --padding "1 2" --margin "1 0" "F50 Status" "$core"
-    [[ -n "$extra" ]] && gum style --border rounded --padding "1 2" "$extra"
+    if [[ -n "$extra" ]]; then
+      gum style --border rounded --padding "1 2" "$extra"
+    fi
   else
     printf '%s\n' "F50 状态" "$core"
-    [[ -n "$extra" ]] && printf '\n%s\n' "$extra"
+    if [[ -n "$extra" ]]; then
+      printf '\n%s\n' "$extra"
+    fi
   fi
 }
 
