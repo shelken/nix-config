@@ -17,16 +17,13 @@ jobs:
   comment:
     # fork PR 的 GITHUB_TOKEN 只读，发不出评论
     if: github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
+    runs-on: vps-oc-arm
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # base 修订要当 git ref 求值（需要它的 def 与树都在本地）
           fetch-depth: 0
-
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       - name: Collect enabled skill directories (head)
         run: python3 utils/script/skill_source_dirs.py --flake . --lock flake.lock --output "$RUNNER_TEMP/head-skill-dirs.json"
