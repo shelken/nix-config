@@ -23,12 +23,11 @@ function formatTokens(tokens: number): string {
 }
 
 function useAgentUsage(agentId: string): { usage: UsageSnapshot | null; refresh: () => void } {
-  const agent = useAgent(agentId);
+  const agentRef = useAgent(agentId, (agent) => agent.ref);
+  const status = useAgent(agentId, (agent) => agent.status);
+  const lastActivityAt = useAgent(agentId, (agent) => agent.lastActivityAt);
   const paseo = usePaseo();
   const [usage, setUsage] = useState<UsageSnapshot | null>(null);
-  const agentRef = agent?.ref;
-  const status = agent?.status;
-  const lastActivityAt = agent?.lastActivityAt;
 
   useEffect(() => {
     setUsage(null);

@@ -76,13 +76,13 @@ export default function contribute(server: PluginServerContext) {
     writeSessionMeta(metaPath, agent.provider, model);
   });
 
-  const unsubClose = server.addHook("agent.close.after", ({ agent }) => {
+  const unsubClose = server.addHook("agent.close.after", async ({ agent }) => {
     if (!SKIP_PROVIDERS.has(agent.provider)) {
       removeSessionHooks(agent.id);
     }
   });
 
-  const unsubArchive = server.addHook("agent.archive.after", ({ agent }) => {
+  const unsubArchive = server.addHook("agent.archive.after", async ({ agent }) => {
     if (!SKIP_PROVIDERS.has(agent.provider)) {
       removeSessionHooks(agent.id);
     }

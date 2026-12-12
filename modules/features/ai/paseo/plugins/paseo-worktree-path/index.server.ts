@@ -31,7 +31,8 @@ function resolveWorktreePath(repoRoot: string, slug: string): string {
 }
 
 export default function contribute(server: PluginServerContext) {
-  return server.addHook("worktree.create.before", ({ request }) => ({
+  return server.addHook("worktree.create.before", async ({ request }) => ({
+    ...request,
     path: resolveWorktreePath(request.repoRoot, request.slug),
   }));
 }
