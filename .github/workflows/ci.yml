@@ -53,7 +53,9 @@ jobs:
     runs-on: vps-oc-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: python3 -m unittest modules/features/ai/scrub-words/test_scrub_words.py
+      - run: |
+          pkgs="github:NixOS/nixpkgs/$(jq -r .nodes.nixpkgs.locked.rev flake.lock)"
+          nix shell "$pkgs#lsof" -c python3 -m unittest modules/features/ai/scrub-words/test_scrub_words.py
       - run: python3 -m unittest modules/features/system/tasks/_cli/test_task.py
       - run: bash modules/features/secrets/secrets/test.sh
       - run: bash modules/features/dev/gh/test.sh
