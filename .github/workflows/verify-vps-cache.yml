@@ -1,0 +1,77 @@
+name: Verify VPS cache
+on: pull_request
+permissions: { contents: read }
+
+env:
+  HEAD_SHA: 3815f1eecc64e42b64d84f34bdb04d2a310fd808
+  BASE_SHA: 8821fe2be6fc63876382558deb65d4c141b1c879
+
+jobs:
+  vps-arm:
+    runs-on: vps-oc-arm
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Inspect cache before eval
+        run: |
+          id
+          hostname
+          df -h / /cache
+          ls -la /cache
+          test -w /cache
+          du -sh /cache/* /cache/xdg/* 2>/dev/null || true
+          ls -lai /cache/xdg/nix 2>/dev/null || true
+          du -sh /cache/xdg/nix 2>/dev/null || true
+          env | grep -E '^(XDG_CACHE_HOME|RUNNER_TOOL_CACHE|MISE_|UV_|PIP_|GO|CARGO_|BUN_|NIX)' | grep -Eiv 'TOKEN|SECRET|PASSWORD|PRIVATE|KEY|NIX_CONFIG=' | sort
+
+      - name: Collect enabled skill directories (head)
+        run: |
+          git checkout --detach "$HEAD_SHA"
+          sample() {
+            echo "seconds=$SECONDS"
+            grep . /sys/fs/cgroup/memory.{current,peak}
+          }
+          sample
+          trap sample EXIT
+          python3 utils/script/skill_source_dirs.py --flake . --lock flake.lock --output "$RUNNER_TEMP/head-skill-dirs.json"
+
+      - name: Collect enabled skill directories (base)
+        run: |
+          git show "$BASE_SHA:flake.lock" > "$RUNNER_TEMP/base-lock-for-dirs.json"
+          sample() {
+            echo "seconds=$SECONDS"
+            grep . /sys/fs/cgroup/memory.{current,peak}
+          }
+          sample
+          trap sample EXIT
+          python3 utils/script/skill_source_dirs.py --flake "git+file://$PWD?rev=$BASE_SHA" --lock "$RUNNER_TEMP/base-lock-for-dirs.json" --output "$RUNNER_TEMP/base-skill-dirs.json"
+
+      - name: Fetch base and head flake.lock
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api "repos/${{ github.repository }}/contents/flake.lock?ref=$BASE_SHA" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/base-flake.lock"
+          gh api "repos/${{ github.repository }}/contents/flake.lock?ref=$HEAD_SHA" -H "Accept: application/vnd.github.raw" > "$RUNNER_TEMP/head-flake.lock"
+
+      - name: Run renovate_input_diff.py (dry-run)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 utils/script/renovate_input_diff.py \
+            --base-lock "$RUNNER_TEMP/base-flake.lock" \
+            --head-lock "$RUNNER_TEMP/head-flake.lock" \
+            --base-skill-dirs "$RUNNER_TEMP/base-skill-dirs.json" \
+            --head-skill-dirs "$RUNNER_TEMP/head-skill-dirs.json" \
+            --dry-run
+          echo "seconds=$SECONDS"
+
+      - name: Inspect cache after eval & peak
+        if: always()
+        run: |
+          ls -lai /cache /cache/xdg /cache/xdg/nix 2>/dev/null || true
+          du -sh /cache /cache/xdg /cache/xdg/nix 2>/dev/null || true
+          du -sh /cache/xdg/nix/* 2>/dev/null || true
+          awk '{printf "peak=%.2f MiB\n", $1/1048576}' /sys/fs/cgroup/memory.peak
