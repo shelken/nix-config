@@ -111,7 +111,7 @@ services:
       - ${DOCKER_DATA_DIR}/nvidia-dls/db:/app/database
 
   mirror-ghcr:
-    image: registry:3.1@sha256:66d78699d82f4e3d727920a71d4eea2fca96629a9179a92e3e5374c93283fdf5
+    image: registry:3.1@sha256:478f5cb50b0be69cec368703677c25cfc92f69b47dc35ad0d79f797f461f00d2
     container_name: "mirror-ghcr"
     labels:
       - homepage.group=sakamoto
@@ -134,7 +134,7 @@ services:
       replicas: 1
 
   mirror-quay:
-    image: registry:3.1@sha256:66d78699d82f4e3d727920a71d4eea2fca96629a9179a92e3e5374c93283fdf5
+    image: registry:3.1@sha256:478f5cb50b0be69cec368703677c25cfc92f69b47dc35ad0d79f797f461f00d2
     container_name: "mirror-quay"
     labels:
       - homepage.group=sakamoto
@@ -157,7 +157,7 @@ services:
       replicas: 1
 
   mirror-gcr:
-    image: registry:3.1@sha256:66d78699d82f4e3d727920a71d4eea2fca96629a9179a92e3e5374c93283fdf5
+    image: registry:3.1@sha256:478f5cb50b0be69cec368703677c25cfc92f69b47dc35ad0d79f797f461f00d2
     container_name: "mirror-gcr"
     labels:
       - homepage.group=sakamoto
@@ -180,7 +180,7 @@ services:
       replicas: 1
 
   mirror-k8s:
-    image: registry:3.1@sha256:66d78699d82f4e3d727920a71d4eea2fca96629a9179a92e3e5374c93283fdf5
+    image: registry:3.1@sha256:478f5cb50b0be69cec368703677c25cfc92f69b47dc35ad0d79f797f461f00d2
     container_name: "mirror-k8s"
     labels:
       - homepage.group=sakamoto
