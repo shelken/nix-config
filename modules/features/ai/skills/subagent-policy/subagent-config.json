@@ -6,9 +6,9 @@
     "pi-observational-memory",
     "pi-preferred-thinking"
   ],
-  "//agyProfiles": "agy CLI 子代理：profile 名 -> base（正文与 tools 取自 ~/.pi/agent/agents/<base>.md）+ model（agy models 列出的 id，自带档位）。不写进 omp config.yml：omp 不认识 agy provider 会告警",
+  "//agyProfiles": "agy 子代理：profile 名 -> base（正文与 tools 取自 ~/.pi/agent/agents/<base>.md）+ model（基础模型 ID）+ thinking（思考档位，无档位模型省略）。普通终端自动拼接为 <model>-<thinking> 对照 agy models；Paseo 直接透传 model 与 thinkingOptionId。",
   "agyProfiles": {
-    "reviewer-agy": { "base": "reviewer", "model": "gemini-4-carbon-high" },
-    "task-agy": { "base": "task", "model": "gemini-4-hydrogen-high" }
+    "reviewer-agy": { "base": "reviewer", "model": "gemini-4-carbon", "thinking": "high" },
+    "task-agy": { "base": "task", "model": "gemini-4-hydrogen", "thinking": "high" }
   }
 }
