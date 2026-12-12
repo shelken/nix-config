@@ -1,0 +1,81 @@
+name: CI
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+jobs:
+  pre-commit:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: vps-oc-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Install tools
+        shell: bash
+        run: |
+          tools=(prek@0.6.1 ast-grep@0.51.3 just@1.59.0 actionlint@1.7.12)
+          mise install "${tools[@]}"
+          mise bin-paths "${tools[@]}" | tee -a "$GITHUB_PATH"
+          bun add --cwd "$RUNNER_TEMP" --no-save prettier@3.9.10
+          bin="$RUNNER_TEMP/node_modules/.bin"
+          ln -s "$(command -v bun)" "$bin/node"
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Prepare changed files
+        shell: bash
+        run: |
+          changed=(git diff --name-only --diff-filter=ACMRT -z "$BASE_SHA...$HEAD_SHA" --)
+          "${changed[@]}" '*.nix' > "$RUNNER_TEMP/nix-files"
+          "${changed[@]}" '.github/workflows/*.yml' '.github/workflows/*.yaml' > "$RUNNER_TEMP/workflows"
+          if [[ -s "$RUNNER_TEMP/nix-files" ]]; then
+            pkgs="github:NixOS/nixpkgs/$(jq -r .nodes.nixpkgs.locked.rev flake.lock)"
+            nix build --no-link --print-out-paths "$pkgs#nixfmt" "$pkgs#deadnix" | sed 's|$|/bin|' >> "$GITHUB_PATH"
+          fi
+
+      - run: SKIP=pi-compaction prek run --from-ref "$BASE_SHA" --to-ref "$HEAD_SHA"
+      - run: |
+          echo 'self-hosted-runner: {labels: [vps-oc-arm]}' > "$RUNNER_TEMP/actionlint.yaml"
+          xargs -0 -r actionlint -config-file "$RUNNER_TEMP/actionlint.yaml" < "$RUNNER_TEMP/workflows"
+      - run: xargs -0 -r deadnix --fail < "$RUNNER_TEMP/nix-files"
+
+  unit-tests:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: vps-oc-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install test dependencies
+        shell: bash
+        run: |
+          pkgs="github:NixOS/nixpkgs/$(jq -r .nodes.nixpkgs.locked.rev flake.lock)"
+          nix build --no-link --print-out-paths "$pkgs#lsof" "$pkgs#zsh" | sed 's|$|/bin|' >> "$GITHUB_PATH"
+      - run: python3 -m unittest modules/features/ai/scrub-words/test_scrub_words.py
+      - run: python3 -m unittest modules/features/system/tasks/_cli/test_task.py
+      - run: bash modules/features/secrets/secrets/test.sh
+      - run: bash modules/features/dev/gh/test.sh
+
+  check-ifd:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: vps-oc-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - run: |
+          files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- '*.nix' flake.lock)
+          if [[ -z "$files" ]]; then
+            echo 'Skipping IFD check: no Nix files or flake.lock changed.'
+            exit 0
+          fi
+          python3 utils/script/just/check_ifd.py --jobs 2

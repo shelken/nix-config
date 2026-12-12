@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+zsh_bin=$(command -v zsh)
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -59,7 +60,7 @@ check() {
   : >"$work/log"
   got=$(env -i PATH="$work/bin:/usr/bin:/bin" HOME="$work/home" FAKE_LOG="$work/log" \
     SEC_RUN_BASE="$base" SEC_RUN_TOKEN_FILE="$token" \
-    "${envs[@]}" zsh -f "$here/sec-run.zsh" "$@" 2>&1) || rc=$?
+    "${envs[@]}" "$zsh_bin" -f "$here/sec-run.zsh" "$@" 2>&1) || rc=$?
   got+=$'\n'"rc=$rc"
   if [[ $got == "$want" ]]; then
     pass=$((pass + 1))
