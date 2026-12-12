@@ -478,6 +478,13 @@ function parseMcpResponseBody(text: string): any {
   return JSON.parse(dataLines.at(-1)!);
 }
 
+class PaseoServerError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "PaseoServerError";
+  }
+}
+
 async function paseoMcpCall(
   ctx: PaseoContext,
   toolName: string,
@@ -511,18 +518,18 @@ async function paseoMcpCall(
   if (!res.ok) {
     let msg = text.trim();
     try { msg = JSON.parse(msg)?.error ?? msg; } catch {}
-    throw new Error(`Paseo MCP HTTP ${res.status}: ${msg || res.statusText}`);
+    throw new PaseoServerError(`Paseo MCP HTTP ${res.status}: ${msg || res.statusText}`);
   }
   const envelope = parseMcpResponseBody(text);
   if (envelope.error) {
-    throw new Error(envelope.error.message || JSON.stringify(envelope.error));
+    throw new PaseoServerError(envelope.error.message || JSON.stringify(envelope.error));
   }
   const result = envelope.result;
   if (result?.isError) {
     const errText = Array.isArray(result.content)
       ? result.content.map((c: any) => c?.text ?? "").filter(Boolean).join("\n")
       : "";
-    throw new Error(errText || `Paseo 工具 ${toolName} 执行失败`);
+    throw new PaseoServerError(errText || `Paseo 工具 ${toolName} 执行失败`);
   }
   if (result?.structuredContent && typeof result.structuredContent === "object") {
     return result.structuredContent;
@@ -662,21 +669,42 @@ async function spawnViaPaseo(
   } catch (e: any) {
     const msg = String(e.message ?? e);
     const probe = await findCreatedByNonce(ctx, nonce);
-    if (probe.found) {
-      agentId = probe.found;
-    } else if (probe.error) {
-      return {
-        profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-        pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
-        reason: `launch-error (uncertain): ${msg}（核对失败: ${probe.error}；请先执行 spawn-subagent ps 确认后再决定是否重试）`,
-      };
-    } else {
+    // 服务端明确拒绝（MCP/HTTP 错误）与传输结果未知必须分开处理：
+    // 即便查到同 nonce 子代理，也无法确认首条任务与 finish subscription 已成功提交，绝不洗白为成功
+    if (e instanceof PaseoServerError) {
+      if (probe.found) {
+        return {
+          profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
+          pane: probe.found, agentName: `${g.name}-${slug}`, healthy: false,
+          reason: `launch-error (status-unknown): ${msg}（服务端已存在子代理 ${probe.found}，但首条任务或完成通知可能未登记；请先用 spawn-subagent ps 检查/清理，勿盲目重发）`,
+        };
+      }
+      if (probe.error) {
+        return {
+          profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
+          pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
+          reason: `launch-error (uncertain): ${msg}（残留核对失败: ${probe.error}；请先执行 spawn-subagent ps 检查后再决定是否重发）`,
+        };
+      }
       return {
         profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
         pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
         reason: CONFIG_ERROR.test(msg) ? `config-error: ${msg}` : `launch-error: ${msg}`,
       };
     }
+    if (probe.found) {
+      return {
+        profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
+        pane: probe.found, agentName: `${g.name}-${slug}`, healthy: false,
+        reason: `launch-error (status-unknown): ${msg}（已发现子代理 ${probe.found}，但无法确认首条任务与完成通知是否成功登记；请先用 spawn-subagent ps 检查，勿盲目重发）`,
+      };
+    }
+    const probeNote = probe.error ? `核对失败: ${probe.error}` : "暂未在列表中查到记录，但服务端可能仍在创建中";
+    return {
+      profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
+      pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
+      reason: `launch-error (uncertain): ${msg}（${probeNote}；请先执行 spawn-subagent ps 核对后再决定是否重试）`,
+    };
   }
 
   if (!agentId) {
@@ -687,14 +715,25 @@ async function spawnViaPaseo(
     };
   }
 
-  // 短窗口观察启动后是否立即报错（如 401/404/429）；至少完成一次状态确认后才静默放行
+  // 短窗口观察启动后是否立即报错（如 401/404/429）；仅确认到有效运行/完成态才返回成功
   const deadline = Date.now() + PASEO_HEALTH_WINDOW_MS;
-  let confirmed = initialStatus === "idle";
+  let confirmed = false;
+  let lastStatus = initialStatus;
   let lastProbeError = "";
   while (Date.now() < deadline) {
     try {
       const st = await paseoMcpCall(ctx, "get_agent_status", { agentId });
-      const status = String(st?.status ?? st?.snapshot?.status ?? "");
+      const snap = st?.snapshot;
+      if (snap?.archivedAt) {
+        return {
+          profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
+          pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
+          reason: "transient: 子代理在启动观察期间已被归档",
+        };
+      }
+      const status = String(st?.status ?? snap?.status ?? "");
+      lastStatus = status;
+      lastProbeError = "";
       if (status === "idle") {
         return {
           profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
@@ -702,7 +741,7 @@ async function spawnViaPaseo(
         };
       }
       if (status === "error") {
-        const lastError = typeof st?.snapshot?.lastError === "string" ? st.snapshot.lastError.trim() : "";
+        const lastError = typeof snap?.lastError === "string" ? snap.lastError.trim() : "";
         const errDetail = lastError || "agent entered error state after creation";
         try { await paseoMcpCall(ctx, "archive_agent", { agentId }); } catch {}
         return {
@@ -711,9 +750,15 @@ async function spawnViaPaseo(
           reason: classifyFailure(errDetail),
         };
       }
+      if (status === "closed") {
+        return {
+          profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
+          pane: agentId, agentName: `${g.name}-${slug}`, healthy: false,
+          reason: `transient (status-unknown): 子代理 ${agentId} 处于 closed 状态，请用 spawn-subagent ps 检查后再决定是否重发`,
+        };
+      }
       if (status === "running" || status === "initializing") {
         confirmed = true;
-        lastProbeError = "";
       }
     } catch (e: any) {
       lastProbeError = String(e.message ?? e);
@@ -721,11 +766,12 @@ async function spawnViaPaseo(
     await sleep(500);
   }
 
-  if (!confirmed && lastProbeError) {
+  if (!confirmed) {
+    const detail = lastProbeError || (lastStatus ? `未确认有效运行状态（status=${lastStatus}）` : "未能确认子代理状态");
     return {
       profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
       pane: agentId, agentName: `${g.name}-${slug}`, healthy: false,
-      reason: `transient (status-unknown): 子代理 ${agentId} 已创建但健康检查失败（${lastProbeError}），请先用 spawn-subagent ps 检查状态，勿盲目重发`,
+      reason: `transient (status-unknown): 子代理 ${agentId} 已创建但健康检查未确认（${detail}），请先用 spawn-subagent ps 检查，勿盲目重发`,
     };
   }
 
