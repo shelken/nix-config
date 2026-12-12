@@ -24,7 +24,7 @@ Run `spawn-subagent -h` once; its help owns the syntax, and this table only maps
 | `poteto-agent` | `spawn-subagent poteto-agent`. Nix generates the profile from pstack's `agents/poteto-agent.md`; it models `@task` and its first act is reading `~/.agents/skills/poteto-mode/SKILL.md`. Resume an existing pane with `spawn-subagent resume <pane-id>` rather than spawning a sibling. |
 | `comment-sicko` | `spawn-subagent comment-sicko`. Nix generates the profile from pstack's `agents/comment-sicko.md` as a read-only comment reviewer; it reports `MUST KILL` targets and never edits code. The `no-comments` skill spells the type `"Comment Sicko"`; that is the upstream display name, and the profile name here is the lowercase slug. |
 | `subagent_type: "Comment Sicko"` | `spawn-subagent comment-sicko`. Same profile, lowercase slug; the loader keys profiles by filename and only the slug exists. |
-| `model: <slug>` | **Not accepted.** `spawn-subagent` takes a profile. It reads `model` and `thinking` from `~/.omp/agent/config.yml` (`task.agentModelOverrides` plus `modelRoles`) on every dispatch and fails with an error when that file is missing or unparseable; the profile has no static fallback. See Models. |
+| `model: <slug>` | **Drop Cursor slugs; runtime override uses real IDs.** `spawn-subagent` accepts `--model <id> [--thinking <level>]` on single spawns and optional `model` / `thinking` fields (top-level or per-entry) in `batch` manifests, validated against the live provider catalog before dispatch (Pi takes full `provider/model`; agy takes base ID + separate `thinking`). Do not pass Cursor aliases such as `fast` or `opus`. When omitted, `spawn-subagent` reads defaults from `~/.omp/agent/config.yml` or `subagent-config.json`. See Models. |
 | `environment: "cloud"` | Drop it. The agent runs in this checkout. |
 | `environment: "local"` | Drop it; that is the only mode. |
 | `cloud_base_branch: <b>` | Drop it, and put the branch or commit to check out in the brief. |
@@ -35,12 +35,12 @@ Run `spawn-subagent -h` once; its help owns the syntax, and this table only maps
 
 After a successful dispatch, **end your turn immediately**: no further tool calls, no sleep, no polling. The conclusion arrives over intercom and wakes you. This is the only reliable completion signal; panes report `idle` for the whole run.
 
-Several spawns share one manifest file. A per-spawn model, `readonly`, or `cloud_base_branch` has no field; encode it in the task text instead.
+Several spawns share one manifest file. Optional top-level or per-agent `model` and `thinking` fields override the profile defaults (agent entry > top-level > profile default); `readonly` or `cloud_base_branch` still has no manifest field and belongs in the task text.
 
 ```json
 {
   "task": "shared brief",
-  "agents": ["<profile>", { "profile": "<profile>", "slug": "extra-angle", "task": "additional instructions" }]
+  "agents": ["<profile>", { "profile": "<profile>", "slug": "extra-angle", "model": "<optional-id>", "thinking": "<optional-level>", "task": "additional instructions" }]
 }
 ```
 
