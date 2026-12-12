@@ -28,12 +28,12 @@ Run `spawn-subagent -h` once; its help owns the syntax, and this table only maps
 | `environment: "cloud"` | Drop it. The agent runs in this checkout. |
 | `environment: "local"` | Drop it; that is the only mode. |
 | `cloud_base_branch: <b>` | Drop it, and put the branch or commit to check out in the brief. |
-| `run_in_background: true` | Omit it. Dispatch returns a pane id after the health gate; the result arrives over intercom. |
-| `run_in_background: false` | Not expressible. Dispatch, then end your turn and wait for the intercom result. |
-| `resume` | `spawn-subagent resume <pane-id> -- <task>`; for a finished agent, message it over `intercom`. |
+| `run_in_background: true` | Omit it. Dispatch returns an agent/pane id; the result arrives via Paseo `notifyOnFinish` in Paseo sessions or over `intercom` in terminal backends. |
+| `run_in_background: false` | Not expressible. Dispatch, then end your turn and wait for the completion notification (Paseo `notifyOnFinish` or `intercom`). |
+| `resume` | `spawn-subagent resume <id> -- <task>` (in terminal backends, a finished pi agent can also be messaged over `intercom`). |
 | `file_attachments` | List the paths in the brief. |
 
-After a successful dispatch, **end your turn immediately**: no further tool calls, no sleep, no polling. The conclusion arrives over intercom and wakes you. This is the only reliable completion signal; panes report `idle` for the whole run.
+After a successful dispatch, **end your turn immediately**: no further tool calls, no sleep, no polling. The conclusion arrives via Paseo `notifyOnFinish` (in Paseo) or `intercom` (in terminal backends) and wakes you. This is the only reliable completion signal; panes report `idle` for the whole run.
 
 Several spawns share one manifest file. Optional top-level or per-agent `model` and `thinking` fields override the profile defaults (agent entry > top-level > profile default); `readonly` or `cloud_base_branch` still has no manifest field and belongs in the task text.
 

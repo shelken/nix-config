@@ -237,19 +237,40 @@ function parseAgyModelsOutput(raw: string): Map<string, AgyCliCatalogEntry> {
   return catalog;
 }
 
-type PiCliModelEntry = { id: string; supportsThinking: boolean };
+type PiCliModelEntry = { id: string; thinkingOptions: string[] };
 
-function parsePiListModelsOutput(raw: string): Map<string, PiCliModelEntry> {
+function resolvePiSupportedThinkingLevels(model: {
+  reasoning?: unknown;
+  thinkingLevelMap?: Record<string, unknown> | null;
+}): string[] {
+  if (!model.reasoning) return [];
+  const map = model.thinkingLevelMap && typeof model.thinkingLevelMap === "object"
+    ? model.thinkingLevelMap
+    : undefined;
+  return PI_THINKING_LEVELS.filter((level) => {
+    const mapped = map?.[level];
+    if (mapped === null) return false;
+    if (level === "xhigh" || level === "max") return mapped !== undefined;
+    return true;
+  });
+}
+
+function parsePiRpcModelsOutput(raw: string): Map<string, PiCliModelEntry> {
   const catalog = new Map<string, PiCliModelEntry>();
   for (const line of raw.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("Warning:") || /^provider\s+model\s+/i.test(trimmed)) continue;
-    const cols = trimmed.split(/\s+/);
-    if (cols.length < 6) continue;
-    const [provider, model, , , thinkingCol] = cols;
-    if (!provider || !model) continue;
-    const id = `${provider}/${model}`;
-    catalog.set(id, { id, supportsThinking: thinkingCol.toLowerCase() === "yes" });
+    if (!line.trim()) continue;
+    let msg: any;
+    try { msg = JSON.parse(line); } catch { continue; }
+    if (msg?.type !== "response" || msg?.command !== "get_available_models") continue;
+    if (msg.success === false) {
+      throw new Error(String(msg.error || "pi RPC get_available_models 返回失败"));
+    }
+    const models = Array.isArray(msg.data?.models) ? msg.data.models : [];
+    for (const m of models) {
+      if (typeof m?.provider !== "string" || typeof m?.id !== "string") continue;
+      const fullId = `${m.provider}/${m.id}`;
+      catalog.set(fullId, { id: fullId, thinkingOptions: resolvePiSupportedThinkingLevels(m) });
+    }
   }
   return catalog;
 }
@@ -267,14 +288,18 @@ const paseoCatalogCache = new Map<string, Map<string, PaseoModelEntry>>();
 function loadTerminalPiCatalog(): Map<string, PiCliModelEntry> {
   if (terminalPiCatalog) return terminalPiCatalog;
   try {
-    const out = execFileSync("pi", ["--list-models"], {
-      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 15_000,
+    const [cmd, ...prefix] = PI_CMD;
+    const out = execFileSync(cmd, [...prefix, "--mode", "rpc", "--no-session"], {
+      encoding: "utf8",
+      input: JSON.stringify({ id: "1", type: "get_available_models" }) + "\n",
+      stdio: ["pipe", "pipe", "pipe"],
+      timeout: 20_000,
     });
-    terminalPiCatalog = parsePiListModelsOutput(out);
-    if (terminalPiCatalog.size === 0) throw new Error("输出为空");
+    terminalPiCatalog = parsePiRpcModelsOutput(out);
+    if (terminalPiCatalog.size === 0) throw new Error("未返回任何可用模型");
     return terminalPiCatalog;
   } catch (e: any) {
-    throw new Error(`无法获取 pi 模型列表（pi --list-models: ${cliError(e)}）`);
+    throw new Error(`无法获取 pi 模型列表（pi --mode rpc get_available_models: ${cliError(e)}）`);
   }
 }
 
@@ -368,8 +393,14 @@ async function validateAgentModel(
   if (!entry) {
     return `pi 不认识模型 '${g.model}'（profile ${g.name}），可用模型请查看 \`pi --list-models\``;
   }
-  if (!entry.supportsThinking && g.thinking !== "off") {
-    return `pi 模型 '${g.model}' 不支持 thinking '${g.thinking}'（该模型仅允许 --thinking off）`;
+  if (entry.thinkingOptions.length === 0) {
+    if (g.thinking !== "off") {
+      return `pi 模型 '${g.model}' 不支持 thinking '${g.thinking}'（该模型仅允许 --thinking off）`;
+    }
+    return null;
+  }
+  if (!entry.thinkingOptions.includes(g.thinking)) {
+    return `pi 模型 '${g.model}' 不支持 thinking '${g.thinking}'，可用: ${entry.thinkingOptions.join(", ")}`;
   }
   return null;
 }
@@ -377,6 +408,10 @@ async function validateAgentModel(
 const PASEO_SPAWN_LABEL = "spawned-by";
 const PASEO_SPAWN_VALUE = "spawn-subagent";
 const PASEO_PARENT_LABEL = "spawn-parent";
+const PASEO_NONCE_LABEL = "spawn-nonce";
+const PASEO_DEFAULT_TIMEOUT_MS = 45_000;
+// Paseo 服务端 createAgentCommand 的首轮启动等待上限为 120s，创建超时须覆盖该窗口
+const PASEO_CREATE_TIMEOUT_MS = 135_000;
 
 type PaseoContext = {
   callerAgentId: string;
@@ -443,7 +478,12 @@ function parseMcpResponseBody(text: string): any {
   return JSON.parse(dataLines.at(-1)!);
 }
 
-async function paseoMcpCall(ctx: PaseoContext, toolName: string, args: Record<string, unknown>): Promise<any> {
+async function paseoMcpCall(
+  ctx: PaseoContext,
+  toolName: string,
+  args: Record<string, unknown>,
+  timeoutMs = PASEO_DEFAULT_TIMEOUT_MS,
+): Promise<any> {
   const fetchInit: any = {
     method: "POST",
     headers: {
@@ -457,7 +497,7 @@ async function paseoMcpCall(ctx: PaseoContext, toolName: string, args: Record<st
       method: "tools/call",
       params: { name: toolName, arguments: args },
     }),
-    signal: AbortSignal.timeout(45_000),
+    signal: AbortSignal.timeout(timeoutMs),
   };
   if (ctx.unixSocket) fetchInit.unix = ctx.unixSocket;
 
@@ -515,12 +555,21 @@ async function validatePaseoContext(ctx: PaseoContext): Promise<void> {
 }
 
 function paseoSystemPrompt(g: Agent, slug: string): string {
+  const toolList = g.tools.split(",").map((s) => s.trim()).filter(Boolean);
+  const allowBash = toolList.includes("bash");
   const rules = [
     `你是通过 spawn-subagent 在 Paseo 环境中派发的子代理（profile: ${g.name}，slug: ${slug}），为当前父代理工作。`,
     "完成任务后直接输出最终结论；不要调用 intercom 或其他消息回传工具，Paseo 会在本轮结束时自动将你的最终回复通知父代理。",
     "不要派生子代理，不要向用户提问；缺少信息或受阻时，直接在最终回复中写明原因与所需信息。",
+    `你的 profile 允许的工具范围（Paseo 软约束）: ${toolList.join(", ")}；请仅使用与该范围等价的能力。`,
     ...(!canEdit(g.tools)
       ? ["你是只读角色（Paseo 软约束）：不要修改、创建或删除任何文件，包括通过 shell 命令修改。"]
+      : []),
+    ...(!allowBash
+      ? ["你的 profile 不包含 bash 工具（Paseo 软约束）：不要执行任何 shell / 终端命令。"]
+      : []),
+    ...(g.runner === "pi" && g.exclude.length > 0
+      ? [`以下 Pi 扩展在子代理配置中属于排除列表，请不要主动调用它们提供的工具或命令（注：自动触发的后台扩展无法通过提示词禁用）: ${g.exclude.join(", ")}。`]
       : []),
   ];
   return [g.body, `## spawn-subagent 约定\n${rules.map((r) => `- ${r}`).join("\n")}`]
@@ -545,6 +594,29 @@ function paseoTitle(profile: string, slug: string): string {
 
 const PASEO_HEALTH_WINDOW_MS = 3_000;
 
+async function findCreatedByNonce(ctx: PaseoContext, nonce: string): Promise<{ found: string | null; error?: string }> {
+  try {
+    const res = await paseoMcpCall(
+      ctx,
+      "list_agents",
+      {
+        labels: {
+          [PASEO_SPAWN_LABEL]: PASEO_SPAWN_VALUE,
+          [PASEO_PARENT_LABEL]: ctx.callerAgentId,
+          [PASEO_NONCE_LABEL]: nonce,
+        },
+        includeBackground: true,
+        limit: 10,
+      },
+      10_000,
+    );
+    const first = Array.isArray(res?.agents) ? res.agents[0] : null;
+    return { found: typeof first?.agentId === "string" ? first.agentId : null };
+  } catch (e: any) {
+    return { found: null, error: String(e.message ?? e) };
+  }
+}
+
 async function spawnViaPaseo(
   ctx: PaseoContext,
   g: Agent,
@@ -561,31 +633,52 @@ async function spawnViaPaseo(
     settings.thinkingOptionId = g.thinking;
   }
 
-  let created: any;
+  const nonce = randomUUID();
+  let agentId = "";
+  let initialStatus = "";
+
   try {
-    created = await paseoMcpCall(ctx, "create_agent", {
-      title: paseoTitle(g.name, slug),
-      provider: `${providerPrefix}/${g.model}`,
-      initialPrompt: paseoInitialPrompt(g, slug, task),
-      notifyOnFinish: true,
-      settings,
-      labels: {
-        [PASEO_SPAWN_LABEL]: PASEO_SPAWN_VALUE,
-        [PASEO_PARENT_LABEL]: ctx.callerAgentId,
-        profile: g.name,
-        slug,
+    const created = await paseoMcpCall(
+      ctx,
+      "create_agent",
+      {
+        title: paseoTitle(g.name, slug),
+        provider: `${providerPrefix}/${g.model}`,
+        initialPrompt: paseoInitialPrompt(g, slug, task),
+        notifyOnFinish: true,
+        settings,
+        labels: {
+          [PASEO_SPAWN_LABEL]: PASEO_SPAWN_VALUE,
+          [PASEO_PARENT_LABEL]: ctx.callerAgentId,
+          [PASEO_NONCE_LABEL]: nonce,
+          profile: g.name,
+          slug,
+        },
       },
-    });
+      PASEO_CREATE_TIMEOUT_MS,
+    );
+    agentId = String(created?.agentId ?? "");
+    initialStatus = String(created?.status ?? "");
   } catch (e: any) {
     const msg = String(e.message ?? e);
-    return {
-      profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-      pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
-      reason: CONFIG_ERROR.test(msg) ? `config-error: ${msg}` : `launch-error: ${msg}`,
-    };
+    const probe = await findCreatedByNonce(ctx, nonce);
+    if (probe.found) {
+      agentId = probe.found;
+    } else if (probe.error) {
+      return {
+        profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
+        pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
+        reason: `launch-error (uncertain): ${msg}（核对失败: ${probe.error}；请先执行 spawn-subagent ps 确认后再决定是否重试）`,
+      };
+    } else {
+      return {
+        profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
+        pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
+        reason: CONFIG_ERROR.test(msg) ? `config-error: ${msg}` : `launch-error: ${msg}`,
+      };
+    }
   }
 
-  const agentId = String(created?.agentId ?? "");
   if (!agentId) {
     return {
       profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
@@ -594,12 +687,14 @@ async function spawnViaPaseo(
     };
   }
 
-  // 短窗口观察启动后是否立即报错（如 401/404/429）；正常 running 或已快速 idle 即放行
+  // 短窗口观察启动后是否立即报错（如 401/404/429）；至少完成一次状态确认后才静默放行
   const deadline = Date.now() + PASEO_HEALTH_WINDOW_MS;
+  let confirmed = initialStatus === "idle";
+  let lastProbeError = "";
   while (Date.now() < deadline) {
     try {
       const st = await paseoMcpCall(ctx, "get_agent_status", { agentId });
-      const status = st?.status ?? st?.snapshot?.status;
+      const status = String(st?.status ?? st?.snapshot?.status ?? "");
       if (status === "idle") {
         return {
           profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
@@ -607,12 +702,8 @@ async function spawnViaPaseo(
         };
       }
       if (status === "error") {
-        let errDetail = "agent entered error state after creation";
-        try {
-          const act = await paseoMcpCall(ctx, "get_agent_activity", { agentId, limit: 5 });
-          const text = JSON.stringify(act);
-          if (text.length > 2) errDetail = text.slice(0, 300);
-        } catch {}
+        const lastError = typeof st?.snapshot?.lastError === "string" ? st.snapshot.lastError.trim() : "";
+        const errDetail = lastError || "agent entered error state after creation";
         try { await paseoMcpCall(ctx, "archive_agent", { agentId }); } catch {}
         return {
           profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
@@ -620,10 +711,22 @@ async function spawnViaPaseo(
           reason: classifyFailure(errDetail),
         };
       }
-    } catch {
-      break;
+      if (status === "running" || status === "initializing") {
+        confirmed = true;
+        lastProbeError = "";
+      }
+    } catch (e: any) {
+      lastProbeError = String(e.message ?? e);
     }
     await sleep(500);
+  }
+
+  if (!confirmed && lastProbeError) {
+    return {
+      profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
+      pane: agentId, agentName: `${g.name}-${slug}`, healthy: false,
+      reason: `transient (status-unknown): 子代理 ${agentId} 已创建但健康检查失败（${lastProbeError}），请先用 spawn-subagent ps 检查状态，勿盲目重发`,
+    };
   }
 
   return {
@@ -663,8 +766,12 @@ async function paseoSubagents(ctx: PaseoContext): Promise<ManagedSubagent[]> {
       [PASEO_SPAWN_LABEL]: PASEO_SPAWN_VALUE,
       [PASEO_PARENT_LABEL]: ctx.callerAgentId,
     },
+    includeBackground: true,
     limit: 100,
   });
+  if (res?.hasMore) {
+    console.error("spawn-subagent: 警告: 当前会话子代理数超过 100 条上限，仅返回前 100 条");
+  }
   const rows: any[] = Array.isArray(res?.agents) ? res.agents : [];
   const now = Date.now();
   const detailed = await Promise.all(rows.map(async (row) => {
@@ -735,7 +842,7 @@ model / thinking 运行时覆盖:
   - Pi 传完整 provider/model（如 cpa/gpt-5.6-terra）与档位（off|minimal|low|medium|high|xhigh|max）；
   - agy 传基础模型 ID（如 gemini-4-hydrogen）与独立档位（如 high；无档位模型传 --thinking none）。
   - 不支持 @role 或 ':level' 运行时语法。
-  - 派发前按当前环境校验实时目录（Paseo 调 list_models；普通终端 Pi 调 pi --list-models、agy 调 agy models），
+  - 派发前按当前环境校验实时目录（Paseo 调 list_models；普通终端 Pi 调 pi --mode rpc get_available_models、agy 调 agy models），
     型号不存在或与档位不兼容一律报 config-error、整体零派发。
   - --dry-run 执行完整解析、目录校验与上下文检查并打印生效配置，不启动子代理。
 
@@ -776,7 +883,7 @@ manifest (batch，文件路径，不支持内联 JSON 或 stdin):
 后端选择（按环境变量优先级择一，失效即 context-error，不回退）:
   1. Paseo（PASEO_AGENT_ID）: 通过本地 /mcp/agents?callerAgentId=$PASEO_AGENT_ID 原生派发，
      出现在父会话 subagent 面板；自动开启 notifyOnFinish 唤醒父会话；不要求 PI_INTERCOM_SESSION_ID；
-     只读 profile 与 Pi exclude 在 Paseo 模式下为 systemPrompt 软约束。
+     工具范围（含只读与无 bash）通过 systemPrompt 软约束，Pi 自动触发的后台扩展无法靠提示词禁用。
   2. Herdr.app（HC_TERMINAL_ID）: 后台启动，支持 ps / close --finished|--all，经 intercom 回传。
   3. 旧 Herdr（HERDR_PANE_ID）: 右列分屏，经 intercom 回传。
   4. Kitty（KITTY_WINDOW_ID）: 右列分屏，经 intercom 回传。
@@ -2001,7 +2108,7 @@ async function batch(manifestPath: string, opts: { json: boolean; dryRun: boolea
   if (opts.json) {
     console.log(JSON.stringify(results.map((r) => r.healthy
       ? { profile: r.profile, slug: r.slug, model: r.model, thinking: r.thinking, id: r.pane, status: "ok" }
-      : { profile: r.profile, slug: r.slug, model: r.model, thinking: r.thinking, id: null, status: "failed", reason: r.reason }), null, 2));
+      : { profile: r.profile, slug: r.slug, model: r.model, thinking: r.thinking, id: r.pane !== "-" ? r.pane : null, status: "failed", reason: r.reason }), null, 2));
   }
   const failed = results.filter((r) => !r.healthy).length;
   process.exit(failed === 0 ? 0 : failed === results.length ? 1 : 2);
@@ -2045,6 +2152,31 @@ function checkOverrideParsing() {
   }
   if (validateModelSyntax("cpa/gpt-5.6-terra:high", "pi") === null) {
     throw new Error(":high 简写应当被拒绝");
+  }
+  const piRpcCat = parsePiRpcModelsOutput(
+    JSON.stringify({
+      type: "response",
+      command: "get_available_models",
+      success: true,
+      data: {
+        models: [
+          {
+            provider: "cpa",
+            id: "gemini-3.8-flash",
+            reasoning: true,
+            thinkingLevelMap: { minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null },
+          },
+          { provider: "anthropic", id: "no-think", reasoning: false },
+        ],
+      },
+    }) + "\n",
+  );
+  const flash = piRpcCat.get("cpa/gemini-3.8-flash");
+  if (!flash || flash.thinkingOptions.includes("max") || flash.thinkingOptions.includes("minimal") || !flash.thinkingOptions.includes("high")) {
+    throw new Error("Pi RPC 按模型思考档位解析自检失败");
+  }
+  if ((piRpcCat.get("anthropic/no-think")?.thinkingOptions.length ?? -1) !== 0) {
+    throw new Error("Pi RPC 无思考模型解析自检失败");
   }
 }
 

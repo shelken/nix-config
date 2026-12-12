@@ -19,7 +19,7 @@ description: 子代理的派发、审查与规划规范，含 `spawn-subagent` �
 
 ## `spawn-subagent` 环境限制
 
-- **Paseo 环境**（存在 `PASEO_AGENT_ID`）：优先走 Paseo 原生 `/mcp/agents` 派发，不论对端是 `pi` 还是 `agy`，子代理都挂在父会话 subagent 面板下、无需 `PI_INTERCOM_SESSION_ID`、不走 `intercom`；完成后由 Paseo `notifyOnFinish` 自动唤醒父会话，追问/复审统一用 `spawn-subagent resume <id> -- <新指令>`（或 `send_agent_prompt`）。该模式下 `ro` 只读角色与 Pi `exclude` 插件为 `systemPrompt` 软约束，无工具硬拦截
+- **Paseo 环境**（存在 `PASEO_AGENT_ID`）：优先走 Paseo 原生 `/mcp/agents` 派发，不论对端是 `pi` 还是 `agy`，子代理都挂在父会话 subagent 面板下、无需 `PI_INTERCOM_SESSION_ID`、不走 `intercom`；完成后由 Paseo `notifyOnFinish` 自动唤醒父会话，追问/复审统一用 `spawn-subagent resume <id> -- <新指令>`（或 `send_agent_prompt`）。该模式下工具范围（含 `ro` 与无 `bash`）为 `systemPrompt` 软约束，无工具硬拦截；Pi 自动运行的后台扩展无法靠提示词禁用
 - **普通终端环境**（Herdr.app `hc` / 旧 Herdr / Kitty）：
   - Oh My Pi（omp）使用原生子代理控制，只有 agy profile（如 `reviewer-agy`、`task-agy`）在 omp 中也用 `spawn-subagent` 派发
   - agy profile 启动交互式 agy CLI：子代理自己不调用工具回传；agy 没有 intercom 工具，主代理不能向它发 intercom 消息，追加任务一律用 `resume`
