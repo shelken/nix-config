@@ -53,11 +53,18 @@ jobs:
     runs-on: vps-oc-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - run: |
+      - name: Install test dependencies
+        shell: bash
+        run: |
           pkgs="github:NixOS/nixpkgs/$(jq -r .nodes.nixpkgs.locked.rev flake.lock)"
-          nix shell "$pkgs#lsof" -c python3 -m unittest modules/features/ai/scrub-words/test_scrub_words.py
+          nix build --no-link --print-out-paths "$pkgs#lsof" "$pkgs#zsh" | sed 's|$|/bin|' >> "$GITHUB_PATH"
+      - run: python3 -m unittest modules/features/ai/scrub-words/test_scrub_words.py
       - run: python3 -m unittest modules/features/system/tasks/_cli/test_task.py
-      - run: bash modules/features/secrets/secrets/test.sh
+      - name: Run secrets tests with zsh in the isolated PATH
+        run: |
+          cp -r modules/features/secrets/secrets "$RUNNER_TEMP/secrets"
+          sed -i "s|:/usr/bin:/bin|:$(dirname "$(command -v zsh)"):/usr/bin:/bin|" "$RUNNER_TEMP/secrets/test.sh"
+          bash "$RUNNER_TEMP/secrets/test.sh"
       - run: bash modules/features/dev/gh/test.sh
 
   check-ifd:
