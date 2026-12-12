@@ -15,6 +15,7 @@ env:
 
 jobs:
   pre-commit:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: vps-oc-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -50,6 +51,7 @@ jobs:
       - run: xargs -0 -r deadnix --fail < "$RUNNER_TEMP/nix-files"
 
   unit-tests:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: vps-oc-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -60,21 +62,18 @@ jobs:
           nix build --no-link --print-out-paths "$pkgs#lsof" "$pkgs#zsh" | sed 's|$|/bin|' >> "$GITHUB_PATH"
       - run: python3 -m unittest modules/features/ai/scrub-words/test_scrub_words.py
       - run: python3 -m unittest modules/features/system/tasks/_cli/test_task.py
-      - name: Run secrets tests with zsh in the isolated PATH
-        run: |
-          cp -r modules/features/secrets/secrets "$RUNNER_TEMP/secrets"
-          sed -i "s|:/usr/bin:/bin|:$(dirname "$(command -v zsh)"):/usr/bin:/bin|" "$RUNNER_TEMP/secrets/test.sh"
-          bash "$RUNNER_TEMP/secrets/test.sh"
+      - run: bash modules/features/secrets/secrets/test.sh
       - run: bash modules/features/dev/gh/test.sh
 
   check-ifd:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: vps-oc-arm
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
       - run: |
-          files=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA" -- '*.nix' flake.lock)
+          files=$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- '*.nix' flake.lock)
           if [[ -z "$files" ]]; then
             echo 'Skipping IFD check: no Nix files or flake.lock changed.'
             exit 0
