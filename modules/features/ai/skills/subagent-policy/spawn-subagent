@@ -1118,7 +1118,11 @@ function agyLaunch(g: Agent, agentName: string, intercom: string, promptFile?: s
   writeFileSync(join(runDir, "meta.json"), JSON.stringify(meta));
   return {
     kind: "agy", env: { [AGY_RUN_ENV]: runDir }, cmd: AGY_CMD,
-    args: ["--model", agyCliModelId(g), "--dangerously-skip-permissions"],
+    args: [
+      "--model", agyCliModelId(g),
+      "--dangerously-skip-permissions",
+      "--settings", JSON.stringify({ trustedWorkspaces: [process.cwd()] }),
+    ],
     promptArgs: (p) => ["-i", p],
     observe: () => observeAgy(runDir),
     onHealthy: () => writeFileSync(join(runDir, "gated"), ""),
