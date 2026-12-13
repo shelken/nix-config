@@ -12,6 +12,16 @@
       extractVersionTemplate: "{{#if patch}}^(?:[a-z]+-)?v?(?<version>\\d+\\.\\d+\\.\\d+)(?:\\+.*)?${{else}}^(?:[a-z]+-)?v?(?<version>\\d+\\.\\d+)(?:\\.\\d+)?(?:\\+.*)?${{/if}}",
       versioningTemplate: "loose",
     },
+    {
+      customType: "regex",
+      description: "GitHub Release 预编译资产（同步更新 tag 与 64 位 sha256）",
+      managerFilePatterns: ["/\\.nix$/"],
+      matchStrings: [
+        'url = "https://github\\.com/(?<depName>[^/\\s"]+/[^/\\s"]+)/releases/download/(?<currentValue>[^/\\s"]+)/[^"\\s]+";\\s*\\n\\s*sha256 = "(?<currentDigest>[a-f0-9]{64})";',
+      ],
+      datasourceTemplate: "github-release-attachments",
+      versioningTemplate: "semver",
+    },
   ],
   packageRules: [
     {
@@ -47,13 +57,10 @@
       ],
     },
     {
-      description: "cfsm-agent 版本追踪：仅提醒更新、不自动合并，合并前需同步四平台 SRI 哈希",
+      description: "cfsm-agent 预编译二进制：按 github-release-attachments 同步更新 tag 与四平台 sha256",
       matchPackageNames: ["huilang-me/cfsm-agent"],
-      groupName: null,
+      groupName: "cfsm-agent",
       automerge: false,
-      prBodyNotes: [
-        "此 PR 仅更新 `version`，不会自动更新 `fetchurl` 哈希。合并前请切到此分支按上游 release `checksums.txt` 更新 `modules/features/homelab/cfsm-agent/_package.nix` 的四平台 SRI 哈希并验证构建。",
-      ],
     },
     {
       description: "跳过受 microsandbox#2121 回归影响的版本（0.7.16–0.8.4）",
