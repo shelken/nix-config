@@ -123,7 +123,7 @@
 
     # 钉 release tag：main 上的提交可能领先已发布的二进制
     openwrt-nix = {
-      url = "github:lonerOrz/openwrt-nix/v0.1.2";
+      url = "github:lonerOrz/openwrt-nix/v0.2.0";
       flake = false;
     };
 
