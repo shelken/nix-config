@@ -1,0 +1,67 @@
+name: Sync Flake Lock for Renovate
+
+on:
+  pull_request:
+    paths:
+      - flake.nix
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  sync-flake-lock:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'renovate[bot]' &&
+      github.actor == 'renovate[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Update changed flake inputs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          NIX_CONFIG: "extra-access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}"
+        run: |
+          if git diff --name-only "$BASE_SHA...HEAD" -- flake.lock | grep -q .; then
+            echo "flake.lock already updated in this PR, skipping."
+            exit 0
+          fi
+
+          base_flake="$RUNNER_TEMP/base-flake.nix"
+          git show "$BASE_SHA:flake.nix" > "$base_flake"
+          base_inputs=$(BASE_FLAKE="$base_flake" nix eval --impure --json --expr '(import (builtins.getEnv "BASE_FLAKE")).inputs')
+          head_inputs=$(nix eval --impure --json --expr '(import ./flake.nix).inputs')
+          mapfile -t inputs < <(
+            jq -rn --argjson b "$base_inputs" --argjson h "$head_inputs" '
+              ($h | keys[]) as $k
+              | select($k != "secrets" and $b[$k] != $h[$k])
+              | $k
+            '
+          )
+
+          if ((${#inputs[@]} == 0)); then
+            echo "No public flake inputs changed."
+            exit 0
+          fi
+
+          nix flake update "${inputs[@]}"
+          git diff --quiet flake.lock && exit 0
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add flake.lock
+          git commit -m "chore(deps): sync flake.lock for ${inputs[*]}"
+          git push

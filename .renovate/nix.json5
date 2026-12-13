@@ -42,13 +42,5 @@
       automerge: true,
       ignoreTests: true,
     },
-    {
-      description: "flake.nix 显式版本 tag 升级提示",
-      matchManagers: ["custom.regex"],
-      matchFileNames: ["flake.nix"],
-      prBodyNotes: [
-        "此 PR 仅更新 `flake.nix` 中的版本 tag（Hosted Renovate 不会自动运行 `nix flake update`），合并前请切到此分支执行 `nix flake update` 同步 `flake.lock`。",
-      ],
-    },
   ],
 }
