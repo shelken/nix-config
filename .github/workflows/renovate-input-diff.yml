@@ -24,6 +24,7 @@ jobs:
         with:
           # base 修订要当 git ref 求值（需要它的 def 与树都在本地）
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
