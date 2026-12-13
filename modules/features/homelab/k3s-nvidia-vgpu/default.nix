@@ -51,6 +51,12 @@
         enable = true;
         # device plugin 经 NVIDIA_VISIBLE_DEVICES 传 GPU UUID，cdi 模式按名字在规格里找设备
         device-name-strategy = "uuid";
+        mounts = [
+          {
+            hostPath = "${lib.getLib config.hardware.nvidia.package}/share/vulkan/icd.d/nvidia_icd.${pkgs.stdenv.hostPlatform.uname.processor}.json";
+            containerPath = "/etc/vulkan/icd.d/nvidia_icd.json";
+          }
+        ];
       };
       # 默认 auto 模式在创建容器时现场生成 CDI 规格，靠 ldcache 找驱动库，NixOS 上找不到；
       # 改用 cdi-generator 预先生成的 /var/run/cdi 规格。nixpkgs 只在启用 docker 时写这份配置
