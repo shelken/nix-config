@@ -1,0 +1,41 @@
+name: Unit Tests
+
+on:
+  pull_request:
+    paths:
+      - modules/features/ai/scrub-words/**
+      - modules/features/system/tasks/_cli/**
+      - modules/features/secrets/secrets/**
+      - modules/features/dev/gh/**
+      - .github/workflows/unit-tests.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install zsh
+        run: sudo apt-get -qq update && sudo apt-get -qq install -y --no-install-recommends zsh
+
+      - name: Run scrub-words tests
+        run: python3 -m unittest modules/features/ai/scrub-words/test_scrub_words.py
+
+      - name: Run tasks CLI tests
+        run: python3 -m unittest modules/features/system/tasks/_cli/test_task.py
+
+      - name: Run secrets tests
+        run: bash modules/features/secrets/secrets/test.sh
+
+      - name: Run gh tests
+        run: bash modules/features/dev/gh/test.sh
