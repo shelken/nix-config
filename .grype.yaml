@@ -1,21 +1,6 @@
 check-for-app-update: false
-
+add-cpes-if-none: true
 match:
-  dotnet:
-    using-cpes: false
-  golang:
-    using-cpes: false
-  java:
-    using-cpes: false
-  javascript:
-    using-cpes: false
-  python:
-    using-cpes: false
-  ruby:
-    using-cpes: false
-  rust:
-    using-cpes: false
   stock:
     using-cpes: true
-
 ignore: []

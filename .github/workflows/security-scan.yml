@@ -6,288 +6,71 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - hosts/router-mine/firmware.lock.json
-      - hosts/sakamoto/apps/compose.yaml
-      - hosts/vps/vps-cc/apps/**
-      - modules/features/ai/pi/settings.json
-      - modules/features/ai/omp/plugins/package.json
-      - modules/features/dev/herdr/plugins.lock
-      - modules/features/**/*.nix
-      - utils/script/security/**
+      - hosts/**
+      - "**/package.json"
+      - "**/settings.json"
+      - utils/script/security_scan.py
       - .grype.yaml
       - .github/workflows/security-scan.yml
 
 permissions: {}
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  # renovate: datasource=github-releases depName=anchore/grype
   GRYPE_VERSION: "0.122.1"
   GRYPE_SHA256: "f1ba7e2917ee1395618de20a98da0aa7c0fb1788927797651047c50502a37538"
-  # renovate: datasource=github-releases depName=google/osv-scanner
   OSV_SCANNER_VERSION: "2.7.1"
   OSV_SCANNER_SHA256: "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
 
 jobs:
-  changes:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    outputs:
-      containers: ${{ steps.detect.outputs.containers }}
-      openwrt: ${{ steps.detect.outputs.openwrt }}
-      npm: ${{ steps.detect.outputs.npm }}
-      tools: ${{ steps.detect.outputs.tools }}
-    steps:
-      - name: Checkout
-        if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Detect changed scan surfaces
-        id: detect
-        run: |
-          if [ "${{ github.event_name }}" != "pull_request" ]; then
-            {
-              echo "containers=true"
-              echo "openwrt=true"
-              echo "npm=true"
-              echo "tools=true"
-            } >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD")
-          match() { echo "$changed" | grep -Eq "$1" && echo "true" || echo "false"; }
-
-          core='^(utils/script/security/|\.grype\.yaml$|\.github/workflows/security-scan\.yml$)'
-          {
-            echo "containers=$(match "$core|^hosts/sakamoto/apps/compose\.yaml$|^hosts/vps/vps-cc/apps/")"
-            echo "openwrt=$(match "$core|^hosts/router-mine/firmware\.lock\.json$")"
-            echo "npm=$(match "$core|^modules/features/ai/pi/settings\.json$|^modules/features/ai/omp/plugins/package\.json$|^modules/features/.*\.nix$")"
-            echo "tools=$(match "$core|^modules/features/.*\.nix$|^modules/features/dev/herdr/plugins\.lock$")"
-          } >> "$GITHUB_OUTPUT"
-
-  grype-containers:
-    needs: changes
-    if: needs.changes.outputs.containers == 'true'
+  scan:
     runs-on: ubuntu-latest
     permissions:
       contents: read
       security-events: write
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Extract security inventory
-        run: python3 -m utils.script.security.extract --repo . --out "$RUNNER_TEMP/sec-inv" --require-non-empty
-
-      - name: Install Grype
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/grype/db
+          key: grype-db-${{ github.run_id }}
+          restore-keys: grype-db-
+      - name: Install scanners
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
-          archive="$RUNNER_TEMP/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
-          curl -fsSL "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz" -o "$archive"
-          echo "${GRYPE_SHA256}  ${archive}" | sha256sum -c -
-          tar -xzf "$archive" -C "$RUNNER_TEMP/bin" grype
+          curl -fsSL "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz" -o "$RUNNER_TEMP/grype.tgz"
+          echo "${GRYPE_SHA256}  $RUNNER_TEMP/grype.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/grype.tgz" -C "$RUNNER_TEMP/bin" grype
+          curl -fsSL "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64" -o "$RUNNER_TEMP/bin/osv-scanner"
+          echo "${OSV_SCANNER_SHA256}  $RUNNER_TEMP/bin/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bin/osv-scanner"
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-
-      - name: Scan container images
+      - name: Extract and scan
         run: |
-          mkdir -p "$RUNNER_TEMP/grype-containers/sarif" "$RUNNER_TEMP/grype-containers/json"
-          idx=0
-          while IFS= read -r ref; do
-            idx=$((idx + 1))
-            stem=$(printf '%02d' "$idx")
-            echo "Scanning $ref"
-            grype "$ref" \
-              -o "sarif=$RUNNER_TEMP/grype-containers/sarif/${stem}.sarif" \
-              -o "json=$RUNNER_TEMP/grype-containers/json/${stem}.json"
-          done < <(jq -r '.[].reference' "$RUNNER_TEMP/sec-inv/containers.json")
-
-          python3 -m utils.script.security.report merge-sarif \
-            --containers "$RUNNER_TEMP/sec-inv/containers.json" \
-            --output "$RUNNER_TEMP/grype-containers.sarif" \
-            "$RUNNER_TEMP"/grype-containers/sarif/*.sarif
-
+          python3 utils/script/security_scan.py extract
+          npm --prefix .sec-scan/npm install --package-lock-only --ignore-scripts --no-audit --no-fund --legacy-peer-deps
+          grype db update
+          python3 utils/script/security_scan.py scan
       - name: Upload container SARIF
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        with:
-          sarif_file: ${{ runner.temp }}/grype-containers.sarif
-          category: grype-containers
-
-      - name: Write container Job Summary
-        run: |
-          python3 -m utils.script.security.report summary \
-            --engine grype \
-            --title "Grype: Container Images" \
-            --containers "$RUNNER_TEMP/sec-inv/containers.json" \
-            --output "$GITHUB_STEP_SUMMARY" \
-            "$RUNNER_TEMP"/grype-containers/json/*.json
-
-  grype-sbom:
-    needs: changes
-    if: needs.changes.outputs.openwrt == 'true' || needs.changes.outputs.tools == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Extract security inventory
-        run: python3 -m utils.script.security.extract --repo . --out "$RUNNER_TEMP/sec-inv" --require-non-empty
-
-      - name: Install Grype
-        run: |
-          mkdir -p "$RUNNER_TEMP/bin"
-          archive="$RUNNER_TEMP/grype_${GRYPE_VERSION}_linux_amd64.tar.gz"
-          curl -fsSL "https://github.com/anchore/grype/releases/download/v${GRYPE_VERSION}/grype_${GRYPE_VERSION}_linux_amd64.tar.gz" -o "$archive"
-          echo "${GRYPE_SHA256}  ${archive}" | sha256sum -c -
-          tar -xzf "$archive" -C "$RUNNER_TEMP/bin" grype
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-
-      - name: Scan OpenWrt firmware and CPE tools SBOMs
-        run: |
-          mkdir -p "$RUNNER_TEMP/grype-sbom"
-          grype "sbom:$RUNNER_TEMP/sec-inv/openwrt.cdx.json" \
-            -o "sarif=$RUNNER_TEMP/grype-sbom/openwrt.raw.sarif" \
-            -o "json=$RUNNER_TEMP/grype-sbom/openwrt.json"
-          python3 -m utils.script.security.report normalize-sarif \
-            --input "$RUNNER_TEMP/grype-sbom/openwrt.raw.sarif" \
-            --output "$RUNNER_TEMP/grype-openwrt.sarif" \
-            --default-uri "hosts/router-mine/firmware.lock.json"
-
-          grype "sbom:$RUNNER_TEMP/sec-inv/tools-grype.cdx.json" \
-            -o "sarif=$RUNNER_TEMP/grype-sbom/tools.raw.sarif" \
-            -o "json=$RUNNER_TEMP/grype-sbom/tools.json"
-          python3 -m utils.script.security.report normalize-sarif \
-            --input "$RUNNER_TEMP/grype-sbom/tools.raw.sarif" \
-            --output "$RUNNER_TEMP/grype-tools.sarif" \
-            --default-uri "modules/features/dev/mise.nix"
-
+        with: { sarif_file: .sec-scan/grype-containers.sarif, category: grype-containers }
       - name: Upload OpenWrt SARIF
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        with:
-          sarif_file: ${{ runner.temp }}/grype-openwrt.sarif
-          category: grype-openwrt
-
-      - name: Upload CPE tools SARIF
+        with: { sarif_file: .sec-scan/grype-openwrt.sarif, category: grype-openwrt }
+      - name: Upload tools SARIF
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        with:
-          sarif_file: ${{ runner.temp }}/grype-tools.sarif
-          category: grype-tools
-
-      - name: Write Grype SBOM Job Summary
-        run: |
-          python3 -m utils.script.security.report summary \
-            --engine grype \
-            --title "Grype: OpenWrt Firmware (router-mine)" \
-            --output "$GITHUB_STEP_SUMMARY" \
-            "$RUNNER_TEMP/grype-sbom/openwrt.json"
-          python3 -m utils.script.security.report summary \
-            --engine grype \
-            --title "Grype: CPE Tools (bun / rust)" \
-            --output "$GITHUB_STEP_SUMMARY" \
-            "$RUNNER_TEMP/grype-sbom/tools.json"
-
-  osv-scan:
-    needs: changes
-    if: needs.changes.outputs.npm == 'true' || needs.changes.outputs.tools == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "22"
-
-      - name: Extract security inventory
-        run: python3 -m utils.script.security.extract --repo . --out "$RUNNER_TEMP/sec-inv" --require-non-empty
-
-      - name: Resolve temporary npm lockfiles
-        run: |
-          for dir in "$RUNNER_TEMP"/sec-inv/npm/*; do
-            [ -f "$dir/package.json" ] || continue
-            echo "Resolving lockfile in $dir"
-            npm --prefix "$dir" install --package-lock-only --ignore-scripts --no-audit --no-fund --legacy-peer-deps
-          done
-
-      - name: Install OSV-Scanner
-        run: |
-          mkdir -p "$RUNNER_TEMP/bin"
-          bin="$RUNNER_TEMP/bin/osv-scanner"
-          curl -fsSL "https://github.com/google/osv-scanner/releases/download/v${OSV_SCANNER_VERSION}/osv-scanner_linux_amd64" -o "$bin"
-          echo "${OSV_SCANNER_SHA256}  ${bin}" | sha256sum -c -
-          chmod +x "$bin"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-
-      - name: Scan npm and OSV ecosystem tools
-        run: |
-          run_osv() {
-            local rc=0
-            osv-scanner "$@" || rc=$?
-            if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then
-              echo "::error::osv-scanner failed with exit code $rc"
-              exit "$rc"
-            fi
-          }
-
-          run_osv scan source -r "$RUNNER_TEMP/sec-inv/npm" \
-            --format sarif \
-            --output "$RUNNER_TEMP/osv-npm.raw.sarif"
-          python3 -m utils.script.security.report normalize-sarif \
-            --input "$RUNNER_TEMP/osv-npm.raw.sarif" \
-            --output "$RUNNER_TEMP/osv-npm.sarif" \
-            --default-uri "modules/features/ai/pi/settings.json"
-
-          run_osv scan source -L "$RUNNER_TEMP/sec-inv/tools-osv.cdx.json" \
-            --format sarif \
-            --output "$RUNNER_TEMP/osv-tools.raw.sarif"
-          python3 -m utils.script.security.report normalize-sarif \
-            --input "$RUNNER_TEMP/osv-tools.raw.sarif" \
-            --output "$RUNNER_TEMP/osv-tools.sarif" \
-            --default-uri "modules/features/dev/mise.nix"
-
+        with: { sarif_file: .sec-scan/grype-tools.sarif, category: grype-tools }
       - name: Upload npm SARIF
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        with:
-          sarif_file: ${{ runner.temp }}/osv-npm.sarif
-          category: osv-npm
-
-      - name: Upload OSV tools SARIF
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        with:
-          sarif_file: ${{ runner.temp }}/osv-tools.sarif
-          category: osv-tools
-
-      - name: Write OSV-Scanner Job Summary
-        run: |
-          python3 -m utils.script.security.report summary \
-            --engine osv-sarif \
-            --title "OSV-Scanner: npm & Ecosystem Tools" \
-            --skipped "$RUNNER_TEMP/sec-inv/skipped.json" \
-            --output "$GITHUB_STEP_SUMMARY" \
-            "$RUNNER_TEMP/osv-npm.sarif" \
-            "$RUNNER_TEMP/osv-tools.sarif"
+        with: { sarif_file: .sec-scan/osv-npm.sarif, category: osv-npm }
