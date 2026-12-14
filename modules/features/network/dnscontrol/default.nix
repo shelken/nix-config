@@ -30,6 +30,6 @@
       home.packages = [ dnscontrolCf ];
 
       # renovate: datasource=github-releases depName=DNSControl/dnscontrol
-      programs.mise.globalConfig.tools."github:DNSControl/dnscontrol" = "5.11.0";
+      programs.mise.globalConfig.tools."github:DNSControl/dnscontrol" = "5.12.0";
     };
 }
