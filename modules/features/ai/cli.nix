@@ -18,14 +18,14 @@
         programs.mise.globalConfig.tools = {
           herdr = "latest";
           # renovate: datasource=npm depName=ctx7
-          "npm:ctx7" = "0.13.1";
+          "npm:ctx7" = "0.13.3";
           "npm:@seflless/deepwiki" = {
             # renovate: datasource=npm depName=@seflless/deepwiki
             version = "0.1.8";
             allow_low_downloads = true;
           };
           # renovate: datasource=npm depName=@llamaindex/liteparse
-          "npm:@llamaindex/liteparse" = "2.22.0";
+          "npm:@llamaindex/liteparse" = "2.23.4";
           # renovate: datasource=github-releases depName=rtk-ai/rtk
           rtk = "1.3";
         };

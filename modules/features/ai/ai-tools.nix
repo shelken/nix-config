@@ -31,7 +31,7 @@
     mermaid-lint.mise = {
       name = "npm:@mermaid-lint/cli";
       # renovate: datasource=npm depName=@mermaid-lint/cli
-      version = "0.53.1";
+      version = "0.76.0";
     };
     pi = {
       sandboxCommand = "pi";
