@@ -93,6 +93,8 @@ def _rel_sarif(path: Path, prefix: str, default_uri: str) -> dict:
     doc = json.loads(path.read_text(encoding="utf-8"))
     for run in doc.get("runs", []):
         for res in run.get("results", []):
+            if isinstance(fp := res.get("partialFingerprints"), dict):
+                fp.pop("primaryLocationLineHash", None)
             locs = res.get("locations") or []
             if not locs:
                 res["locations"] = [{"physicalLocation": {"artifactLocation": {"uri": default_uri}, "region": {"startLine": 1}}}]
