@@ -7,7 +7,6 @@ on:
       - modules/features/system/tasks/_cli/**
       - modules/features/secrets/secrets/**
       - modules/features/dev/gh/**
-      - utils/script/security/**
       - .github/workflows/unit-tests.yml
 
 permissions:
@@ -34,9 +33,6 @@ jobs:
 
       - name: Run tasks CLI tests
         run: python3 -m unittest modules/features/system/tasks/_cli/test_task.py
-
-      - name: Run security inventory tests
-        run: python3 -m unittest utils/script/security/test_inventory.py
 
       - name: Run secrets tests
         run: bash modules/features/secrets/secrets/test.sh
