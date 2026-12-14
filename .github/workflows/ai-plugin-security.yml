@@ -6,86 +6,93 @@ on:
       - modules/features/ai/pi/settings.json
       - modules/features/ai/omp/plugins/package.json
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
-  review:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      plugins: ${{ steps.detect.outputs.result }}
+    steps:
+      - name: Detect added or updated plugins
+        id: detect
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            async function sources(ref) {
+              async function read(path) {
+                const { data } = await github.rest.repos.getContent({ ...context.repo, ref, path })
+                return JSON.parse(Buffer.from(data.content, 'base64'))
+              }
+
+              const pi = await read('modules/features/ai/pi/settings.json')
+              const omp = await read('modules/features/ai/omp/plugins/package.json')
+              return {
+                pi: pi.packages.map(p => p.source ?? p).filter(p => !p.startsWith('-')),
+                omp: Object.values(omp.dependencies),
+              }
+            }
+
+            const before = await sources(context.payload.pull_request.base.sha)
+            const after = await sources(context.sha)
+            const added = new Set([
+              ...after.pi.filter(p => !before.pi.includes(p)),
+              ...after.omp.filter(p => !before.omp.includes(p)),
+            ])
+
+            const pinned = /^npm:(?<name>(?:@[\w.-]+\/)?\w[\w.-]*)@(?<version>\d+\.\d+\.\d+(?:-[\w.-]+)?)$/
+            const plugins = []
+            for (const source of added) {
+              const plugin = pinned.exec(source)?.groups
+              if (plugin) plugins.push(plugin)
+              else core.warning('新增来源未固定 npm 版本或不受支持，请人工复核清单')
+            }
+            return plugins
+
+  scan:
+    needs: changes
+    if: needs.changes.outputs.plugins != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: ${{ fromJSON(needs.changes.outputs.plugins) }}
+    name: ${{ matrix.plugin.name }}@${{ matrix.plugin.version }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      PACKAGE: ${{ matrix.plugin.name }}
+      VERSION: ${{ matrix.plugin.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /modules/features/ai/pi/settings.json
-            /modules/features/ai/omp/plugins/package.json
-
-      - name: Review changed plugins
-        shell: python
+      - name: OSV · Known vulnerabilities
         run: |
-          import json
-          import os
-          import re
-          import subprocess
-          import tempfile
-          import urllib.request
+          jq -n '{package: {ecosystem: "npm", name: env.PACKAGE}, version: env.VERSION}' > query.json
+          curl -fsS --retry 2 --json @query.json https://api.osv.dev/v1/query > osv.json
 
-          def plugins(ref):
-              def read(path):
-                  return json.loads(subprocess.check_output(["git", "show", f"{ref}:modules/features/ai/{path}"]))
+          ids=$(jq -r '[.vulns[]?.id] | join(", ")' osv.json)
+          if [[ -n "$ids" ]]; then
+            echo "::warning::OSV: $ids"
+          fi
+          echo "**OSV** · ${ids:-未命中}" >> "$GITHUB_STEP_SUMMARY"
 
-              pi = read("pi/settings.json")["packages"]
-              omp = read("omp/plugins/package.json")["dependencies"]
-              sources = [p["source"] if isinstance(p, dict) else p for p in pi]
-              return {p for p in sources if not p.startswith("-")}, set(omp.values())
+      - name: GuardDog · Suspicious behavior
+        if: ${{ !cancelled() }}
+        run: |
+          pipx run --spec guarddog==3.2.0 guarddog npm scan "$PACKAGE" \
+            --version "$VERSION" --output-format json > guarddog.json
 
-          # PR 合并提交的第一父提交是目标分支。先分别比较，再合并两个宿主的变更。
-          old_pi, old_omp = plugins("HEAD^1")
-          pi, omp = plugins("HEAD")
-          changed = sorted((pi - old_pi) | (omp - old_omp))
-          queries = []
-          for source in changed:
-              match = re.fullmatch(r"npm:((?:@[\w.-]+/)?[\w][\w.-]*)@(\d+\.\d+\.\d+(?:-[\w.-]+)?)", source, re.ASCII)
-              if not match:
-                  print("::warning::新增来源未固定 npm 版本或不受支持，请人工复核清单")
-                  continue
-              name, version = match.groups()
-              queries.append({"package": {"ecosystem": "npm", "name": name}, "version": version})
-
-          if not queries:
-              print("没有需要扫描的固定版本 npm 插件")
-              raise SystemExit
-
-          request = urllib.request.Request("https://api.osv.dev/v1/querybatch",
-                                           json.dumps({"queries": queries}).encode(),
-                                           {"Content-Type": "application/json"})
-          with urllib.request.urlopen(request, timeout=30) as response:
-              results = json.load(response)["results"]
-
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary, tempfile.TemporaryDirectory() as work:
-              print("| 插件 | OSV | GuardDog |\n|---|---|---|", file=summary)
-              for query, result in zip(queries, results, strict=True):
-                  name, version = query["package"]["name"], query["version"]
-                  package = f"{name}@{version}"
-                  ids = [v["id"] for v in result.get("vulns", [])]
-                  if ids:
-                      print(f"::warning::{package} · OSV: {', '.join(ids)}")
-
-                  # GuardDog 会把同名本地路径当作扫描目标，在空目录中按包名查询。
-                  scan = json.loads(subprocess.check_output([
-                      "pipx", "run", "--spec", "guarddog==3.2.0", "guarddog",
-                      "npm", "scan", name, "--version", version, "--output-format", "json",
-                  ], cwd=work))
-                  if scan["errors"]:
-                      raise RuntimeError(f"{package} 扫描未完成：{scan['errors']}")
-                  rules = [rule for rule, findings in scan["results"].items() if findings]
-                  if scan["issues"]:
-                      print(f"::warning::{package} · GuardDog: {', '.join(rules)}")
-                  print(f"| `{package}` | {', '.join(ids) or '未命中'} | {', '.join(rules) or '未命中'} |", file=summary)
+          rules=$(jq -r '
+            if .errors != {} then error(.errors | tostring) end
+            | .results | to_entries
+            | map(select(.value | length > 0).key)
+            | join(", ")
+          ' guarddog.json)
+          if [[ -n "$rules" ]]; then
+            echo "::warning::GuardDog: $rules"
+          fi
+          echo "**GuardDog** · ${rules:-未命中}" >> "$GITHUB_STEP_SUMMARY"
