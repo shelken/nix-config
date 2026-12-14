@@ -31,6 +31,8 @@
       matchPackageNames: ["!k3s-io/k3s", "!huilang-me/cfsm-agent"],
       groupName: "mise tools",
       schedule: ["* 0-3 * * 1"],
+      // 长于 mise 默认 minimum_release_age（24h），否则新版本安装被 packslip 冷却期拒绝
+      minimumReleaseAge: "3 days",
     },
     {
       description: "独立开 PR 的 mise 工具白名单（仍在每周一检查）",
