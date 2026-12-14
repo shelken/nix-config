@@ -1,0 +1,91 @@
+name: AI Plugin Security
+
+on:
+  pull_request:
+    paths:
+      - modules/features/ai/pi/settings.json
+      - modules/features/ai/omp/plugins/package.json
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /modules/features/ai/pi/settings.json
+            /modules/features/ai/omp/plugins/package.json
+
+      - name: Review changed plugins
+        shell: python
+        run: |
+          import json
+          import os
+          import re
+          import subprocess
+          import tempfile
+          import urllib.request
+
+          def plugins(ref):
+              def read(path):
+                  return json.loads(subprocess.check_output(["git", "show", f"{ref}:modules/features/ai/{path}"]))
+
+              pi = read("pi/settings.json")["packages"]
+              omp = read("omp/plugins/package.json")["dependencies"]
+              sources = [p["source"] if isinstance(p, dict) else p for p in pi]
+              return {p for p in sources if not p.startswith("-")}, set(omp.values())
+
+          # PR 合并提交的第一父提交是目标分支。先分别比较，再合并两个宿主的变更。
+          old_pi, old_omp = plugins("HEAD^1")
+          pi, omp = plugins("HEAD")
+          changed = sorted((pi - old_pi) | (omp - old_omp))
+          queries = []
+          for source in changed:
+              match = re.fullmatch(r"npm:((?:@[\w.-]+/)?[\w][\w.-]*)@(\d+\.\d+\.\d+(?:-[\w.-]+)?)", source, re.ASCII)
+              if not match:
+                  print("::warning::新增来源未固定 npm 版本或不受支持，请人工复核清单")
+                  continue
+              name, version = match.groups()
+              queries.append({"package": {"ecosystem": "npm", "name": name}, "version": version})
+
+          if not queries:
+              print("没有需要扫描的固定版本 npm 插件")
+              raise SystemExit
+
+          request = urllib.request.Request("https://api.osv.dev/v1/querybatch",
+                                           json.dumps({"queries": queries}).encode(),
+                                           {"Content-Type": "application/json"})
+          with urllib.request.urlopen(request, timeout=30) as response:
+              results = json.load(response)["results"]
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary, tempfile.TemporaryDirectory() as work:
+              print("| 插件 | OSV | GuardDog |\n|---|---|---|", file=summary)
+              for query, result in zip(queries, results, strict=True):
+                  name, version = query["package"]["name"], query["version"]
+                  package = f"{name}@{version}"
+                  ids = [v["id"] for v in result.get("vulns", [])]
+                  if ids:
+                      print(f"::warning::{package} · OSV: {', '.join(ids)}")
+
+                  # GuardDog 会把同名本地路径当作扫描目标，在空目录中按包名查询。
+                  scan = json.loads(subprocess.check_output([
+                      "pipx", "run", "--spec", "guarddog==3.2.0", "guarddog",
+                      "npm", "scan", name, "--version", version, "--output-format", "json",
+                  ], cwd=work))
+                  if scan["errors"]:
+                      raise RuntimeError(f"{package} 扫描未完成：{scan['errors']}")
+                  rules = [rule for rule, findings in scan["results"].items() if findings]
+                  if scan["issues"]:
+                      print(f"::warning::{package} · GuardDog: {', '.join(rules)}")
+                  print(f"| `{package}` | {', '.join(ids) or '未命中'} | {', '.join(rules) or '未命中'} |", file=summary)
