@@ -89,14 +89,20 @@ def extract(repo: Path, out: Path) -> None:
     print(json.dumps({"containers": len(c_list), "openwrt": len(openwrt), "npm": len(npm_deps), "tools": len(tools), "skipped": len(skipped)}))
 
 
-def _rel_sarif(path: Path, prefix: str) -> dict:
+def _rel_sarif(path: Path, prefix: str, default_uri: str) -> dict:
     doc = json.loads(path.read_text(encoding="utf-8"))
     for run in doc.get("runs", []):
         for res in run.get("results", []):
-            for loc in res.get("locations", []):
-                art = loc.get("physicalLocation", {}).get("artifactLocation", {})
-                if uri := str(art.get("uri", "")).removeprefix("file://").removeprefix(prefix).lstrip("/"):
-                    art["uri"] = uri
+            locs = res.get("locations") or []
+            if not locs:
+                res["locations"] = [{"physicalLocation": {"artifactLocation": {"uri": default_uri}, "region": {"startLine": 1}}}]
+                continue
+            for loc in locs:
+                phys = loc.setdefault("physicalLocation", {})
+                art = phys.setdefault("artifactLocation", {})
+                uri = str(art.get("uri", "")).removeprefix("file://").removeprefix(prefix).lstrip("/")
+                art["uri"] = uri or default_uri
+                phys.setdefault("region", {"startLine": 1})
     _wjson(path, doc)
     return doc
 
@@ -114,12 +120,12 @@ def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
         subprocess.run(["grype", target, "-o", f"sarif={sarif}", "-o", f"json={jpath}"], check=True)
         return f"{ref.split('@', 1)[0]} ({', '.join(item['hosts'])})", sarif, jpath
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=6) as pool:
         c_res = list(pool.map(scan_img, enumerate(c_list, 1)))
 
     rules, results, driver = {}, [], {"name": "grype"}
     for _, sarif, _ in c_res:
-        for run in _rel_sarif(sarif, prefix).get("runs", []):
+        for run in _rel_sarif(sarif, prefix, ".sec-scan/containers.json").get("runs", []):
             drv = run.get("tool", {}).get("driver", {})
             if drv.get("name"):
                 driver = {k: v for k, v in drv.items() if k != "rules"}
@@ -131,12 +137,12 @@ def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
 
     for name in ("openwrt", "tools"):
         subprocess.run(["grype", f"sbom:{out / f'{name}.cdx.json'}", "-o", f"sarif={out / f'grype-{name}.sarif'}", "-o", f"json={out / f'grype-{name}.json'}"], check=True)
-        _rel_sarif(out / f"grype-{name}.sarif", prefix)
+        _rel_sarif(out / f"grype-{name}.sarif", prefix, f".sec-scan/{name}.cdx.json")
 
-    osv = subprocess.run(["osv-scanner", "scan", "source", "-r", str(out / "npm"), "--format", "sarif", "--output", str(out / "osv-npm.sarif")])
+    osv = subprocess.run(["osv-scanner", "scan", "source", "-r", str(out / "npm"), "--format", "sarif", "--output-file", str(out / "osv-npm.sarif")])
     if osv.returncode not in (0, 1):
         raise SystemExit(osv.returncode)
-    osv_doc = _rel_sarif(out / "osv-npm.sarif", prefix)
+    osv_doc = _rel_sarif(out / "osv-npm.sarif", prefix, ".sec-scan/npm/package-lock.json")
 
     if summary_path:
         lines, kev, crit, counts = ["## Security Scan Summary", ""], [], [], Counter()

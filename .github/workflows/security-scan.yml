@@ -55,8 +55,11 @@ jobs:
       - name: Extract and scan
         run: |
           python3 utils/script/security_scan.py extract
-          npm --prefix .sec-scan/npm install --package-lock-only --ignore-scripts --no-audit --no-fund --legacy-peer-deps
-          grype db update
+          npm --prefix .sec-scan/npm install --package-lock-only --ignore-scripts --no-audit --no-fund --legacy-peer-deps &
+          p1=$!
+          grype db update &
+          p2=$!
+          wait "$p1" "$p2"
           python3 utils/script/security_scan.py scan
       - name: Upload container SARIF
         if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
