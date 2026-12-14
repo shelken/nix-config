@@ -1,2741 +1,504 @@
 #!/usr/bin/env bun
-import { execFileSync, execSync, spawn as spawnProcess, spawnSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { runBuiltinChecks } from "./lib/checks.ts"
 import {
-  appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync,
-  readlinkSync, renameSync, statSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
-} from "node:fs";
-import { createConnection, createServer, type Socket } from "node:net";
-import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+  AGY_HOST_ENV,
+  CliError,
+  DEFAULT_WAIT_TIMEOUT_SEC,
+  SUB_HOME,
+  canEdit,
+  displayModel,
+  displayThinking,
+  formatAge,
+  formatTable,
+  type Backend,
+  type CatalogLoader,
+  type Overrides,
+} from "./lib/core.ts"
+import {
+  ensureAgyInbox,
+  formatInboxMessage,
+  inboxSocketPath,
+  resolveTerminalHost,
+  runInboxDaemon,
+  waitOverSocket,
+} from "./lib/inbox.ts"
+import { createPaseoBackend } from "./lib/paseo.ts"
+import {
+  createTerminalCatalogLoader,
+  listAgents,
+  loadSubagentConfig,
+  parseBatchManifest,
+  resolveAgent,
+  validateAgentModel,
+} from "./lib/profiles.ts"
+import { prepareEnv, runAgyHook } from "./lib/runners.ts"
+import { createTerminalBackend, detectBackend } from "./lib/terminals.ts"
 
-const scriptDir = dirname(fileURLToPath(import.meta.url));
-const agentsDir = join(homedir(), ".pi", "agent", "agents");
-const config = JSON.parse(readFileSync(join(scriptDir, "subagent-config.json"), "utf8"));
-const subHome = join(homedir(), ".pi", "agent-subagent");
-// hc 与 kitty 直接 exec pi/agy，不经 shell，用不上主窗口别名里的 sec-run：hc run 继承的守护进程环境、
-// kitty --copy-env 复制的窗口环境里都没有 provider 凭据。每次派发现场解析，不依赖调用者可能过期的环境
-const PI_CMD = ["sec-run", "pi"];
-const AGY_CMD = ["sec-run", "agy"];
+const entryScript = fileURLToPath(import.meta.url)
+const subCfg = loadSubagentConfig(dirname(entryScript))
 
-type Runner = "pi" | "agy";
-type BackendKind = "paseo" | "hc" | "herdr" | "kitty";
-type Overrides = { model?: string; thinking?: string };
-type Agent = {
-  name: string;
-  runner: Runner;
-  model: string;
-  thinking: string;
-  tools: string;
-  exclude: string[];
-  description: string;
-  body: string;
-};
-type Resolved = { agent: Agent } | { error: string };
-type ProfileMd = { name: string; description: string; role: string; tools: string; body: string };
-type AgyProfile = { base: string; model?: string; thinking?: string };
-
-const agyProfiles: Record<string, AgyProfile> = config.agyProfiles ?? {};
-
-const ompConfigPath = join(homedir(), ".omp", "agent", "config.yml");
-const PI_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
-const PI_THINKING_SET = new Set<string>(PI_THINKING_LEVELS);
-const LEVEL = /:(off|minimal|low|medium|high|xhigh|max)$/;
-const AGY_SUFFIX = /^(.+)-(minimal|low|medium|high|xhigh|max)$/;
-const EMPTY_THINKING_ALIASES = new Set(["", "-", "none"]);
-
-type ModelConfig = { roles: Record<string, string>; overrides: Record<string, string> };
-
-function normalizeThinkingOverride(raw: string, runner: Runner): string {
-  const v = raw.trim().toLowerCase();
-  if (runner === "pi") return v === "none" || v === "-" ? "off" : v;
-  return EMPTY_THINKING_ALIASES.has(v) || v === "off" ? "" : v;
-}
-
-function validateModelSyntax(model: string, runner: Runner): string | null {
-  if (!model.trim()) return "model 不能为空";
-  if (model.startsWith("@")) return `运行时不支持 @role 语法 '${model}'，请直接传完整模型 ID`;
-  if (LEVEL.test(model)) return `运行时不支持 ':level' 后缀 '${model}'，请用 --thinking 分开传档位`;
-  if (runner === "pi" && !model.includes("/")) {
-    return `pi 模型需要完整 provider/model 格式，收到 '${model}'`;
-  }
-  return null;
-}
-
-function loadModelConfig(): ModelConfig {
-  if (!existsSync(ompConfigPath)) {
-    throw new Error(`模型配置不存在: ${ompConfigPath}（model/thinking 只读此文件，无静态兜底）`);
-  }
-  let doc: any;
-  try {
-    doc = Bun.YAML.parse(readFileSync(ompConfigPath, "utf8"));
-  } catch (e: any) {
-    throw new Error(`模型配置不是合法 YAML: ${ompConfigPath}（${e.message}）`);
-  }
-  if (!doc || typeof doc !== "object") throw new Error(`模型配置内容无效: ${ompConfigPath}`);
-  return {
-    roles: doc.modelRoles && typeof doc.modelRoles === "object" ? doc.modelRoles : {},
-    overrides: doc.task?.agentModelOverrides && typeof doc.task.agentModelOverrides === "object"
-      ? doc.task.agentModelOverrides
-      : {},
-  };
-}
-
-function resolveSpec(
-  spec: string,
-  roles: Record<string, string>,
-  seen: string[] = [],
-): { model: string; thinking: string } | null {
-  const m = spec.match(LEVEL);
-  const level = m ? m[1] : null;
-  const ref = m ? spec.slice(0, m.index) : spec;
-  if (ref.startsWith("@")) {
-    const role = ref.slice(1);
-    if (seen.includes(role)) return null;
-    const next = roles[role];
-    if (typeof next !== "string") return null;
-    const base = resolveSpec(next, roles, [...seen, role]);
-    return base ? { model: base.model, thinking: level ?? base.thinking } : null;
-  }
-  if (!ref.includes("/")) return null;
-  return { model: ref, thinking: level ?? "" };
-}
-
-function resolveModel(
-  profile: string,
-  cfg: ModelConfig,
-  role: string,
-): { model: string; thinking: string } | { error: string } {
-  const spec = cfg.overrides[profile] ?? `@${role}`;
-  const resolved = resolveSpec(spec, cfg.roles);
-  if (!resolved) {
-    return { error: `config.yml 无法解析 '${spec}'（role '${role}' 不在 modelRoles、引用成环或缺 provider/model）` };
-  }
-  if (!resolved.thinking) return { error: `config.yml 的 '${spec}' 没有 thinking 档位` };
-  return { model: resolved.model, thinking: resolved.thinking };
-}
-
-function readProfileMd(profile: string): ProfileMd | { error: string } {
-  const mdName = existsSync(agentsDir)
-    ? readdirSync(agentsDir).find((f) => basename(f, ".md").toLowerCase() === profile.toLowerCase())
-    : undefined;
-  if (!mdName) return { error: "agents 目录无对应 md" };
-  const name = basename(mdName, ".md");
-  const text = readFileSync(join(agentsDir, mdName), "utf8");
-  const block = text.match(/^---\n([\s\S]*?)\n---/);
-  if (!block) return { error: "md 缺少 frontmatter" };
-  let f: Record<string, unknown>;
-  try {
-    f = Bun.YAML.parse(block[1]) ?? {};
-  } catch (e: any) {
-    return { error: `md frontmatter 不是合法 YAML（${e.message}）` };
-  }
-  const s: Record<string, string> = {};
-  for (const key of ["description", "role", "tools"]) {
-    const v = f[key] ?? "";
-    if (typeof v === "string") s[key] = v;
-    else if (key === "tools" && Array.isArray(v) && v.every((x) => typeof x === "string")) s[key] = v.join(",");
-    else return { error: `md 的 ${key} 字段必须是${key === "tools" ? "字符串或字符串数组" : "字符串"}` };
-  }
-  if (!s.tools) return { error: "md 缺少 tools 字段" };
-  if (!s.role) return { error: "md 缺少 role 字段（请先重新生成 agents：just hm）" };
-  return {
-    name, description: s.description, role: s.role, tools: s.tools,
-    body: text.replace(/^---\n[\s\S]*?\n---\n?/, "").trim(),
-  };
-}
-
-function resolveAgent(
-  profile: string,
-  opts: { cfg?: ModelConfig | null; loadCfg?: () => ModelConfig; overrides?: Overrides } = {},
-): Resolved {
-  const ov = opts.overrides;
-  const hasModelOv = ov?.model !== undefined;
-  const hasThinkOv = ov?.thinking !== undefined;
-  const agy = agyProfiles[profile.toLowerCase()];
-
-  if (agy) {
-    if (typeof agy.base !== "string" || !agy.base) {
-      return { error: "agyProfiles 条目缺少字符串 base" };
-    }
-    const md = readProfileMd(agy.base);
-    if ("error" in md) return { error: `agyProfiles 的 base '${agy.base}' 无法解析（${md.error}）` };
-    const model = hasModelOv ? ov!.model!.trim() : (typeof agy.model === "string" ? agy.model.trim() : "");
-    if (!model) return { error: "agyProfiles 条目缺少有效 model" };
-    const syntaxErr = validateModelSyntax(model, "agy");
-    if (syntaxErr) return { error: syntaxErr };
-    const thinking = hasThinkOv
-      ? normalizeThinkingOverride(ov!.thinking!, "agy")
-      : (typeof agy.thinking === "string" ? normalizeThinkingOverride(agy.thinking, "agy") : "");
-    return {
-      agent: {
-        name: profile.toLowerCase(), runner: "agy", model, thinking, tools: md.tools,
-        exclude: [], description: md.description, body: md.body,
-      },
-    };
-  }
-
-  const md = readProfileMd(profile);
-  if ("error" in md) return md;
-
-  let model: string;
-  let thinking: string;
-  if (hasModelOv && hasThinkOv) {
-    model = ov!.model!.trim();
-    thinking = normalizeThinkingOverride(ov!.thinking!, "pi");
-  } else {
-    let cfg: ModelConfig;
-    try {
-      cfg = opts.cfg ?? (opts.loadCfg ? opts.loadCfg() : loadModelConfig());
-    } catch (e: any) {
-      return { error: e.message ?? String(e) };
-    }
-    const resolved = resolveModel(md.name, cfg, md.role);
-    if ("error" in resolved) return resolved;
-    model = hasModelOv ? ov!.model!.trim() : resolved.model;
-    thinking = hasThinkOv ? normalizeThinkingOverride(ov!.thinking!, "pi") : resolved.thinking;
-  }
-
-  const syntaxErr = validateModelSyntax(model, "pi");
-  if (syntaxErr) return { error: syntaxErr };
-  if (!thinking) return { error: "pi 模型需要 thinking 档位（如 off/minimal/low/medium/high/xhigh/max）" };
-
-  return {
-    agent: {
-      name: md.name, runner: "pi", model, thinking, tools: md.tools,
-      exclude: (config.exclude ?? []) as string[], description: md.description, body: md.body,
-    },
-  };
-}
-
-const agyPluginHooks = join(homedir(), ".gemini", "config", "plugins", "spawn-subagent", "hooks.json");
-
-type AgyCliCatalogEntry = {
-  baseId: string;
-  thinkings: Set<string>;
-  cliIds: Map<string, string>;
-};
-
-function parseAgyModelsOutput(raw: string): Map<string, AgyCliCatalogEntry> {
-  const catalog = new Map<string, AgyCliCatalogEntry>();
-  const ids = raw
-    .split("\n")
-    .map((l) => l.replace(/\r/g, "").split(/\s+/)[0]?.trim() ?? "")
-    .filter((id) => /^[a-z0-9][a-z0-9.-]*$/.test(id));
-  for (const id of ids) {
-    const m = id.match(AGY_SUFFIX);
-    const baseId = m ? m[1] : id;
-    const thinking = m ? m[2] : "";
-    let entry = catalog.get(baseId);
-    if (!entry) {
-      entry = { baseId, thinkings: new Set(), cliIds: new Map() };
-      catalog.set(baseId, entry);
-    }
-    if (thinking) entry.thinkings.add(thinking);
-    entry.cliIds.set(thinking, id);
-  }
-  return catalog;
-}
-
-type PiCliModelEntry = { id: string; thinkingOptions: string[] };
-
-function resolvePiSupportedThinkingLevels(model: {
-  reasoning?: unknown;
-  thinkingLevelMap?: Record<string, unknown> | null;
-}): string[] {
-  if (!model.reasoning) return [];
-  const map = model.thinkingLevelMap && typeof model.thinkingLevelMap === "object"
-    ? model.thinkingLevelMap
-    : undefined;
-  return PI_THINKING_LEVELS.filter((level) => {
-    const mapped = map?.[level];
-    if (mapped === null) return false;
-    if (level === "xhigh" || level === "max") return mapped !== undefined;
-    return true;
-  });
-}
-
-function parsePiRpcModelsOutput(raw: string): Map<string, PiCliModelEntry> {
-  const catalog = new Map<string, PiCliModelEntry>();
-  for (const line of raw.split("\n")) {
-    if (!line.trim()) continue;
-    let msg: any;
-    try { msg = JSON.parse(line); } catch { continue; }
-    if (msg?.type !== "response" || msg?.command !== "get_available_models") continue;
-    if (msg.success === false) {
-      throw new Error(String(msg.error || "pi RPC get_available_models 返回失败"));
-    }
-    const models = Array.isArray(msg.data?.models) ? msg.data.models : [];
-    for (const m of models) {
-      if (typeof m?.provider !== "string" || typeof m?.id !== "string") continue;
-      const fullId = `${m.provider}/${m.id}`;
-      catalog.set(fullId, { id: fullId, thinkingOptions: resolvePiSupportedThinkingLevels(m) });
-    }
-  }
-  return catalog;
-}
-
-function agyCliModelId(g: Agent): string {
-  return g.thinking ? `${g.model}-${g.thinking}` : g.model;
-}
-
-type PaseoModelEntry = { id: string; thinkingOptions: string[] };
-
-let terminalPiCatalog: Map<string, PiCliModelEntry> | null = null;
-let terminalAgyCatalog: Map<string, AgyCliCatalogEntry> | null = null;
-const paseoCatalogCache = new Map<string, Map<string, PaseoModelEntry>>();
-
-function loadTerminalPiCatalog(): Map<string, PiCliModelEntry> {
-  if (terminalPiCatalog) return terminalPiCatalog;
-  try {
-    const [cmd, ...prefix] = PI_CMD;
-    const out = execFileSync(cmd, [...prefix, "--mode", "rpc", "--no-session"], {
-      encoding: "utf8",
-      input: JSON.stringify({ id: "1", type: "get_available_models" }) + "\n",
-      stdio: ["pipe", "pipe", "pipe"],
-      timeout: 20_000,
-    });
-    terminalPiCatalog = parsePiRpcModelsOutput(out);
-    if (terminalPiCatalog.size === 0) throw new Error("未返回任何可用模型");
-    return terminalPiCatalog;
-  } catch (e: any) {
-    throw new Error(`无法获取 pi 模型列表（pi --mode rpc get_available_models: ${cliError(e)}）`);
-  }
-}
-
-function loadTerminalAgyCatalog(): Map<string, AgyCliCatalogEntry> {
-  if (terminalAgyCatalog) return terminalAgyCatalog;
-  try {
-    const out = execFileSync("agy", ["models"], {
-      encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 15_000,
-    });
-    terminalAgyCatalog = parseAgyModelsOutput(out);
-    if (terminalAgyCatalog.size === 0) throw new Error("输出为空");
-    return terminalAgyCatalog;
-  } catch (e: any) {
-    throw new Error(`无法获取 agy 模型列表（agy models: ${cliError(e)}）`);
-  }
-}
-
-async function loadPaseoCatalog(ctx: PaseoContext, provider: "pi" | "antigravity"): Promise<Map<string, PaseoModelEntry>> {
-  const cached = paseoCatalogCache.get(provider);
-  if (cached) return cached;
-  const data = await paseoMcpCall(ctx, "list_models", { provider });
-  const list = Array.isArray(data?.models) ? data.models : [];
-  const map = new Map<string, PaseoModelEntry>();
-  for (const item of list) {
-    if (typeof item?.id !== "string") continue;
-    const opts = Array.isArray(item.thinkingOptions)
-      ? item.thinkingOptions.map((o: any) => String(o?.id ?? "")).filter(Boolean)
-      : [];
-    map.set(item.id, { id: item.id, thinkingOptions: opts });
-  }
-  if (map.size === 0) throw new Error(`Paseo provider '${provider}' 未返回任何可用模型`);
-  paseoCatalogCache.set(provider, map);
-  return map;
-}
-
-async function validateAgentModel(
-  g: Agent,
-  backend: BackendKind,
-  paseoCtx?: PaseoContext,
-): Promise<string | null> {
-  if (backend === "paseo") {
-    if (!paseoCtx) throw new Error("缺少 Paseo 上下文");
-    const provider = g.runner === "agy" ? "antigravity" : "pi";
-    const catalog = await loadPaseoCatalog(paseoCtx, provider);
-    const entry = catalog.get(g.model);
-    if (!entry) {
-      const hint = provider === "antigravity"
-        ? `可用: ${[...catalog.keys()].join(", ")}`
-        : "可用模型请查看 `paseo provider models pi`";
-      return `Paseo ${provider} 不认识模型 '${g.model}'（profile ${g.name}），${hint}`;
-    }
-    if (entry.thinkingOptions.length === 0) {
-      if (g.thinking && g.thinking !== "off") {
-        return `模型 '${g.model}' 不支持 thinking 档位（收到 '${g.thinking}'，请传 --thinking ${g.runner === "pi" ? "off" : "none"}）`;
-      }
-      return null;
-    }
-    if (!g.thinking) {
-      return `模型 '${g.model}' 需要指定 thinking 档位，可用: ${entry.thinkingOptions.join(", ")}`;
-    }
-    if (!entry.thinkingOptions.includes(g.thinking)) {
-      return `模型 '${g.model}' 不支持 thinking '${g.thinking}'，可用: ${entry.thinkingOptions.join(", ")}`;
-    }
-    return null;
-  }
-
-  if (g.runner === "agy") {
-    if (!existsSync(agyPluginHooks)) return `agy 插件未安装（缺 ${agyPluginHooks}，先运行 just hm）`;
-    const catalog = loadTerminalAgyCatalog();
-    const entry = catalog.get(g.model);
-    if (!entry) {
-      return `agy 不认识模型 '${g.model}'（profile ${g.name}），可用基础 ID: ${[...catalog.keys()].join(", ")}`;
-    }
-    if (entry.thinkings.size === 0) {
-      if (g.thinking) {
-        return `agy 模型 '${g.model}' 不支持 thinking 档位（收到 '${g.thinking}'，请传 --thinking none）`;
-      }
-      return null;
-    }
-    if (!g.thinking || !entry.thinkings.has(g.thinking)) {
-      return `agy 模型 '${g.model}' 不支持 thinking '${g.thinking || "-"}'，可用: ${[...entry.thinkings].join(", ")}`;
-    }
-    return null;
-  }
-
-  if (!PI_THINKING_SET.has(g.thinking)) {
-    return `pi 不支持 thinking '${g.thinking}'，可用: ${PI_THINKING_LEVELS.join(", ")}`;
-  }
-  const catalog = loadTerminalPiCatalog();
-  const entry = catalog.get(g.model);
-  if (!entry) {
-    return `pi 不认识模型 '${g.model}'（profile ${g.name}），可用模型请查看 \`pi --list-models\``;
-  }
-  if (entry.thinkingOptions.length === 0) {
-    if (g.thinking !== "off") {
-      return `pi 模型 '${g.model}' 不支持 thinking '${g.thinking}'（该模型仅允许 --thinking off）`;
-    }
-    return null;
-  }
-  if (!entry.thinkingOptions.includes(g.thinking)) {
-    return `pi 模型 '${g.model}' 不支持 thinking '${g.thinking}'，可用: ${entry.thinkingOptions.join(", ")}`;
-  }
-  return null;
-}
-
-const PASEO_SPAWN_LABEL = "spawned-by";
-const PASEO_SPAWN_VALUE = "spawn-subagent";
-const PASEO_PARENT_LABEL = "spawn-parent";
-const PASEO_NONCE_LABEL = "spawn-nonce";
-const PASEO_DEFAULT_TIMEOUT_MS = 45_000;
-// Paseo 服务端 createAgentCommand 的首轮启动等待上限为 120s，创建超时须覆盖该窗口
-const PASEO_CREATE_TIMEOUT_MS = 135_000;
-
-type PaseoContext = {
-  callerAgentId: string;
-  url: string;
-  unixSocket?: string;
-  token: string;
-};
-
-function parsePaseoListen(listen: string): { urlBase: string; unixSocket?: string } {
-  const trimmed = listen.trim();
-  if (trimmed.startsWith("unix://")) {
-    return { urlBase: "http://localhost", unixSocket: trimmed.slice("unix://".length).trim() };
-  }
-  if (trimmed.startsWith("/")) {
-    return { urlBase: "http://localhost", unixSocket: trimmed };
-  }
-  const hostPort = trimmed
-    .replace(/^tcp:\/\//, "")
-    .replace(/^0\.0\.0\.0:/, "127.0.0.1:")
-    .replace(/^\[::\]:/, "[::1]:")
-    .replace(/^:::/, "[::1]:");
-  return { urlBase: `http://${hostPort}` };
-}
-
-function resolvePaseoContext(): PaseoContext {
-  const callerAgentId = process.env.PASEO_AGENT_ID?.trim();
-  if (!callerAgentId) throw new Error("缺少 PASEO_AGENT_ID");
-  const paseoHome = process.env.PASEO_HOME?.trim() || join(homedir(), ".paseo");
-  const pidPath = join(paseoHome, "paseo.pid");
-  const credPath = join(paseoHome, "local-credential");
-  if (!existsSync(pidPath)) throw new Error(`Paseo 守护进程未运行（缺少 ${pidPath}）`);
-  let pidInfo: any;
-  try {
-    pidInfo = JSON.parse(readFileSync(pidPath, "utf8"));
-  } catch (e: any) {
-    throw new Error(`无法解析 ${pidPath}（${e.message}）`);
-  }
-  if (typeof pidInfo?.listen !== "string" || !pidInfo.listen.trim()) {
-    throw new Error(`${pidPath} 缺少 listen 地址`);
-  }
-  if (!existsSync(credPath)) throw new Error(`缺少本地凭证文件 ${credPath}`);
-  const token = readFileSync(credPath, "utf8").trim();
-  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error(`${credPath} 凭证格式无效`);
-  const { urlBase, unixSocket } = parsePaseoListen(pidInfo.listen);
-  return {
-    callerAgentId,
-    url: `${urlBase}/mcp/agents?callerAgentId=${encodeURIComponent(callerAgentId)}`,
-    unixSocket,
-    token,
-  };
-}
-
-function parseMcpResponseBody(text: string): any {
-  const trimmed = text.trim();
-  if (!trimmed) throw new Error("Paseo MCP 返回空响应");
-  if (trimmed.startsWith("{")) return JSON.parse(trimmed);
-  const dataLines = trimmed
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l.startsWith("data: "))
-    .map((l) => l.slice(6).trim())
-    .filter(Boolean);
-  if (dataLines.length === 0) throw new Error(`无法解析 Paseo MCP 响应: ${trimmed.slice(0, 200)}`);
-  return JSON.parse(dataLines.at(-1)!);
-}
-
-class PaseoServerError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "PaseoServerError";
-  }
-}
-
-async function paseoMcpCall(
-  ctx: PaseoContext,
-  toolName: string,
-  args: Record<string, unknown>,
-  timeoutMs = PASEO_DEFAULT_TIMEOUT_MS,
-): Promise<any> {
-  const fetchInit: any = {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Accept": "application/json, text/event-stream",
-      "Authorization": `Bearer ${ctx.token}`,
-    },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name: toolName, arguments: args },
-    }),
-    signal: AbortSignal.timeout(timeoutMs),
-  };
-  if (ctx.unixSocket) fetchInit.unix = ctx.unixSocket;
-
-  let res: Response;
-  try {
-    res = await fetch(ctx.url, fetchInit);
-  } catch (e: any) {
-    throw new Error(`连接 Paseo 失败（${e.message ?? e}）`);
-  }
-  const text = await res.text();
-  if (!res.ok) {
-    let msg = text.trim();
-    try { msg = JSON.parse(msg)?.error ?? msg; } catch {}
-    throw new PaseoServerError(`Paseo MCP HTTP ${res.status}: ${msg || res.statusText}`);
-  }
-  const envelope = parseMcpResponseBody(text);
-  if (envelope.error) {
-    throw new PaseoServerError(envelope.error.message || JSON.stringify(envelope.error));
-  }
-  const result = envelope.result;
-  if (result?.isError) {
-    const errText = Array.isArray(result.content)
-      ? result.content.map((c: any) => c?.text ?? "").filter(Boolean).join("\n")
-      : "";
-    throw new PaseoServerError(errText || `Paseo 工具 ${toolName} 执行失败`);
-  }
-  if (result?.structuredContent && typeof result.structuredContent === "object") {
-    return result.structuredContent;
-  }
-  if (Array.isArray(result?.content) && typeof result.content[0]?.text === "string") {
-    const t = result.content[0].text;
-    const jsonStart = t.indexOf("{");
-    if (jsonStart >= 0) {
-      try { return JSON.parse(t.slice(jsonStart)); } catch {}
-    }
-    return { text: t };
-  }
-  return result;
-}
-
-async function validatePaseoContext(ctx: PaseoContext): Promise<void> {
-  let status: any;
-  try {
-    status = await paseoMcpCall(ctx, "get_agent_status", { agentId: ctx.callerAgentId });
-  } catch (e: any) {
-    throw new Error(`PASEO_AGENT_ID='${ctx.callerAgentId}' 不可用（${e.message ?? e}）`);
-  }
-  const snap = status?.snapshot;
-  if (!snap || snap.id !== ctx.callerAgentId) {
-    throw new Error(`PASEO_AGENT_ID='${ctx.callerAgentId}' 在当前 Paseo 守护进程中不存在`);
-  }
-  if (snap.archivedAt) {
-    throw new Error(`PASEO_AGENT_ID='${ctx.callerAgentId}' 已归档`);
-  }
-}
-
-function paseoSystemPrompt(g: Agent, slug: string): string {
-  const toolList = g.tools.split(",").map((s) => s.trim()).filter(Boolean);
-  const allowBash = toolList.includes("bash");
-  const rules = [
-    `你是通过 spawn-subagent 在 Paseo 环境中派发的子代理（profile: ${g.name}，slug: ${slug}），为当前父代理工作。`,
-    "完成任务后直接输出最终结论；不要调用 intercom 或其他消息回传工具，Paseo 会在本轮结束时自动将你的最终回复通知父代理。",
-    "不要派生子代理，不要向用户提问；缺少信息或受阻时，直接在最终回复中写明原因与所需信息。",
-    `你的 profile 允许的工具范围（Paseo 软约束）: ${toolList.join(", ")}；请仅使用与该范围等价的能力。`,
-    ...(!canEdit(g.tools)
-      ? ["你是只读角色（Paseo 软约束）：不要修改、创建或删除任何文件，包括通过 shell 命令修改。"]
-      : []),
-    ...(!allowBash
-      ? ["你的 profile 不包含 bash 工具（Paseo 软约束）：不要执行任何 shell / 终端命令。"]
-      : []),
-    ...(g.runner === "pi" && g.exclude.length > 0
-      ? [`以下 Pi 扩展在子代理配置中属于排除列表，请不要主动调用它们提供的工具或命令（注：自动触发的后台扩展无法通过提示词禁用）: ${g.exclude.join(", ")}。`]
-      : []),
-  ];
-  return [g.body, `## spawn-subagent 约定\n${rules.map((r) => `- ${r}`).join("\n")}`]
-    .filter(Boolean)
-    .join("\n\n");
-}
-
-function paseoInitialPrompt(g: Agent, slug: string, task: string): string {
-  return `你是通过 spawn-subagent 派发的子代理（profile: ${g.name}，slug: ${slug}）。
-请直接完成下方任务并在最终回复中给出结论（无需调用回传工具，Paseo 会自动通知主代理）。
-
-任务原文:
----
-${task}
----`;
-}
-
-function paseoTitle(profile: string, slug: string): string {
-  const full = `${profile} · ${slug}`;
-  return full.length <= 60 ? full : full.slice(0, 60);
-}
-
-const PASEO_HEALTH_WINDOW_MS = 3_000;
-
-async function findCreatedByNonce(ctx: PaseoContext, nonce: string): Promise<{ found: string | null; error?: string }> {
-  try {
-    const res = await paseoMcpCall(
-      ctx,
-      "list_agents",
-      {
-        labels: {
-          [PASEO_SPAWN_LABEL]: PASEO_SPAWN_VALUE,
-          [PASEO_PARENT_LABEL]: ctx.callerAgentId,
-          [PASEO_NONCE_LABEL]: nonce,
-        },
-        includeBackground: true,
-        limit: 10,
-      },
-      10_000,
-    );
-    const first = Array.isArray(res?.agents) ? res.agents[0] : null;
-    return { found: typeof first?.agentId === "string" ? first.agentId : null };
-  } catch (e: any) {
-    return { found: null, error: String(e.message ?? e) };
-  }
-}
-
-async function spawnViaPaseo(
-  ctx: PaseoContext,
-  g: Agent,
-  slug: string,
-  task: string,
-): Promise<DispatchResult> {
-  const providerPrefix = g.runner === "agy" ? "antigravity" : "pi";
-  const settings: Record<string, unknown> = {
-    systemPrompt: paseoSystemPrompt(g, slug),
-  };
-  const catalog = await loadPaseoCatalog(ctx, providerPrefix);
-  const modelMeta = catalog.get(g.model);
-  if (modelMeta && modelMeta.thinkingOptions.length > 0 && g.thinking) {
-    settings.thinkingOptionId = g.thinking;
-  }
-
-  const nonce = randomUUID();
-  let agentId = "";
-  let initialStatus = "";
-
-  try {
-    const created = await paseoMcpCall(
-      ctx,
-      "create_agent",
-      {
-        title: paseoTitle(g.name, slug),
-        provider: `${providerPrefix}/${g.model}`,
-        initialPrompt: paseoInitialPrompt(g, slug, task),
-        notifyOnFinish: true,
-        settings,
-        labels: {
-          [PASEO_SPAWN_LABEL]: PASEO_SPAWN_VALUE,
-          [PASEO_PARENT_LABEL]: ctx.callerAgentId,
-          [PASEO_NONCE_LABEL]: nonce,
-          profile: g.name,
-          slug,
-        },
-      },
-      PASEO_CREATE_TIMEOUT_MS,
-    );
-    agentId = String(created?.agentId ?? "");
-    initialStatus = String(created?.status ?? "");
-  } catch (e: any) {
-    const msg = String(e.message ?? e);
-    const probe = await findCreatedByNonce(ctx, nonce);
-    // 服务端明确拒绝（MCP/HTTP 错误）与传输结果未知必须分开处理：
-    // 即便查到同 nonce 子代理，也无法确认首条任务与 finish subscription 已成功提交，绝不洗白为成功
-    if (e instanceof PaseoServerError) {
-      if (probe.found) {
-        return {
-          profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-          pane: probe.found, agentName: `${g.name}-${slug}`, healthy: false,
-          reason: `launch-error (status-unknown): ${msg}（服务端已存在子代理 ${probe.found}，但首条任务或完成通知可能未登记；请先用 spawn-subagent ps 检查/清理，勿盲目重发）`,
-        };
-      }
-      if (probe.error) {
-        return {
-          profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-          pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
-          reason: `launch-error (uncertain): ${msg}（残留核对失败: ${probe.error}；请先执行 spawn-subagent ps 检查后再决定是否重发）`,
-        };
-      }
-      return {
-        profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-        pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
-        reason: CONFIG_ERROR.test(msg) ? `config-error: ${msg}` : `launch-error: ${msg}`,
-      };
-    }
-    if (probe.found) {
-      return {
-        profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-        pane: probe.found, agentName: `${g.name}-${slug}`, healthy: false,
-        reason: `launch-error (status-unknown): ${msg}（已发现子代理 ${probe.found}，但无法确认首条任务与完成通知是否成功登记；请先用 spawn-subagent ps 检查，勿盲目重发）`,
-      };
-    }
-    const probeNote = probe.error ? `核对失败: ${probe.error}` : "暂未在列表中查到记录，但服务端可能仍在创建中";
-    return {
-      profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-      pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
-      reason: `launch-error (uncertain): ${msg}（${probeNote}；请先执行 spawn-subagent ps 核对后再决定是否重试）`,
-    };
-  }
-
-  if (!agentId) {
-    return {
-      profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-      pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
-      reason: "launch-error: Paseo create_agent 未返回 agentId",
-    };
-  }
-
-  // 短窗口观察启动后是否立即报错（如 401/404/429）；仅确认到有效运行/完成态才返回成功
-  const deadline = Date.now() + PASEO_HEALTH_WINDOW_MS;
-  let confirmed = false;
-  let lastStatus = initialStatus;
-  let lastProbeError = "";
-  while (Date.now() < deadline) {
-    try {
-      const st = await paseoMcpCall(ctx, "get_agent_status", { agentId });
-      const snap = st?.snapshot;
-      if (snap?.archivedAt) {
-        return {
-          profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-          pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
-          reason: "transient: 子代理在启动观察期间已被归档",
-        };
-      }
-      const status = String(st?.status ?? snap?.status ?? "");
-      lastStatus = status;
-      lastProbeError = "";
-      if (status === "idle") {
-        return {
-          profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-          pane: agentId, agentName: `${g.name}-${slug}`, healthy: true,
-        };
-      }
-      if (status === "error") {
-        const lastError = typeof snap?.lastError === "string" ? snap.lastError.trim() : "";
-        const errDetail = lastError || "agent entered error state after creation";
-        try { await paseoMcpCall(ctx, "archive_agent", { agentId }); } catch {}
-        return {
-          profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-          pane: "-", agentName: `${g.name}-${slug}`, healthy: false,
-          reason: classifyFailure(errDetail),
-        };
-      }
-      if (status === "closed") {
-        return {
-          profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-          pane: agentId, agentName: `${g.name}-${slug}`, healthy: false,
-          reason: `transient (status-unknown): 子代理 ${agentId} 处于 closed 状态，请用 spawn-subagent ps 检查后再决定是否重发`,
-        };
-      }
-      if (status === "running" || status === "initializing") {
-        confirmed = true;
-      }
-    } catch (e: any) {
-      lastProbeError = String(e.message ?? e);
-    }
-    await sleep(500);
-  }
-
-  if (!confirmed) {
-    const detail = lastProbeError || (lastStatus ? `未确认有效运行状态（status=${lastStatus}）` : "未能确认子代理状态");
-    return {
-      profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-      pane: agentId, agentName: `${g.name}-${slug}`, healthy: false,
-      reason: `transient (status-unknown): 子代理 ${agentId} 已创建但健康检查未确认（${detail}），请先用 spawn-subagent ps 检查，勿盲目重发`,
-    };
-  }
-
-  return {
-    profile: g.name, slug, model: displayModel(g), thinking: displayThinking(g),
-    pane: agentId, agentName: `${g.name}-${slug}`, healthy: true,
-  };
-}
-
-type ManagedSubagent = {
-  id: string;
-  name: string;
-  profile: string;
-  slug: string;
-  state: "running" | "finished" | "error";
-  ageMs: number;
-};
-
-async function requirePaseoChild(ctx: PaseoContext, id: string): Promise<{ id: string; snapshot: any }> {
-  let st: any;
-  try {
-    st = await paseoMcpCall(ctx, "get_agent_status", { agentId: id });
-  } catch (e: any) {
-    throw new Error(`子代理 ${id} 不存在或无法查询（${e.message ?? e}）`);
-  }
-  const snap = st?.snapshot;
-  if (!snap) throw new Error(`子代理 ${id} 不存在`);
-  const labels = snap.labels ?? {};
-  if (labels[PASEO_SPAWN_LABEL] !== PASEO_SPAWN_VALUE || labels[PASEO_PARENT_LABEL] !== ctx.callerAgentId) {
-    throw new Error(`子代理 ${id} 不是当前 Paseo 会话通过 spawn-subagent 派发的子代理`);
-  }
-  return { id: String(snap.id), snapshot: snap };
-}
-
-async function paseoSubagents(ctx: PaseoContext): Promise<ManagedSubagent[]> {
-  const res = await paseoMcpCall(ctx, "list_agents", {
-    labels: {
-      [PASEO_SPAWN_LABEL]: PASEO_SPAWN_VALUE,
-      [PASEO_PARENT_LABEL]: ctx.callerAgentId,
-    },
-    includeBackground: true,
-    limit: 100,
-  });
-  if (res?.hasMore) {
-    console.error("spawn-subagent: 警告: 当前会话子代理数超过 100 条上限，仅返回前 100 条");
-  }
-  const rows: any[] = Array.isArray(res?.agents) ? res.agents : [];
-  const now = Date.now();
-  const detailed = await Promise.all(rows.map(async (row) => {
-    const id = String(row.agentId ?? "");
-    let snap: any = null;
-    try {
-      snap = (await paseoMcpCall(ctx, "get_agent_status", { agentId: id }))?.snapshot ?? null;
-    } catch {}
-    const labels = snap?.labels ?? {};
-    const rawStatus = String(snap?.status ?? row.status ?? "idle");
-    const state: ManagedSubagent["state"] =
-      rawStatus === "running" || rawStatus === "initializing"
-        ? "running"
-        : rawStatus === "error"
-          ? "error"
-          : "finished";
-    const createdMs = Date.parse(snap?.createdAt ?? row.updatedAt ?? "") || now;
-    return {
-      id,
-      name: String(snap?.title ?? row.title ?? id),
-      profile: String(labels.profile ?? "-"),
-      slug: String(labels.slug ?? "-"),
-      state,
-      ageMs: Math.max(0, now - createdMs),
-    };
-  }));
-  return detailed;
-}
-
-function herdr(args: string[]): any {
-  return JSON.parse(execFileSync("herdr", args, { encoding: "utf8" }));
-}
-
-const displayModel = (g: Agent) => (g.runner === "agy" ? `agy/${g.model}` : g.model);
-const displayThinking = (g: Agent) => (g.thinking ? g.thinking : "-");
-
-function usage() {
-  console.log(`spawn-subagent - 在 Paseo、Herdr.app(hc)、旧 Herdr 或 Kitty 中启动/管理 pi 或 agy 子代理
+function usage(): void {
+  console.log(`spawn-subagent - 在 Paseo、Herdr.app(hc)、旧 Herdr 或 Kitty 中启动与管理 pi / agy 子代理
 
 用法:
   spawn-subagent <profile> <slug> [--model <id>] [--thinking <level>] [--dry-run] -- <task>
-      启动单个子代理，stdout 输出 ID（stderr 打印生效模型摘要）
-  spawn-subagent batch <manifest.json> [--json] [--dry-run]
-      按 manifest 文件并发编排多个子代理（支持顶层与条目级 model/thinking 覆盖）
+      启动单个子代理，stdout 输出 ID，stderr 打印生效模型摘要
+  spawn-subagent batch <manifest.json|-> [--json] [--dry-run]
+      按 manifest 文件（或 '-' 从 stdin）并发编排多个子代理
   spawn-subagent resume <id> -- <task>
-      复用已有子代理，注入新任务（不重启；Paseo 与 hc 后端仅允许当前会话派发的子代理）
-  spawn-subagent list [-v] [--json]
-      列出所有 agent（表头 NAME|RUNNER|ACCESS|MODEL|THINK，末行总数）
-      ACCESS: tools 含 edit/write 为 rw，否则 ro；config.yml 读不到则报错退出
-      -v 加 description 行；--json 输出数组（含 runner、tools 与 description）
-  spawn-subagent --check
-      自检解析与健康门 + 派生 settings + 校验模型目录 + 打印所有 agent 生效值，不启动
-  spawn-subagent close <id>
-      关闭/归档子代理；旧 Herdr 另聚焦回主 pane
-  spawn-subagent close --finished | --all
-      批量关闭/归档当前会话派发的子代理：仅已结束的 / 全部（Paseo 与 Herdr.app(hc)）
-  spawn-subagent ps [--json]
-      列出当前会话派发的子代理：ID|PROFILE|SLUG|STATE|AGE（Paseo 与 Herdr.app(hc)）
+      向已有子代理注入新任务（不重启；Paseo、hc 与 Kitty 校验归属当前会话）
   spawn-subagent wait [--count <n>] [--timeout <sec>] [--json]
-      普通终端 agy 主代理收件：从当前会话的 pi-intercom 收件箱等待并返回 <n> 条回传（默认 count=1, timeout=300）
+      普通终端 agy 主代理收件（默认 count=1, timeout=${DEFAULT_WAIT_TIMEOUT_SEC}）
+  spawn-subagent ps [--json]
+      列出当前会话派发的子代理：ID|PROFILE|SLUG|STATE|AGE（Paseo、hc 与 Kitty）
+  spawn-subagent close <id> | --finished | --all
+      关闭或归档子代理；--finished 支持 Paseo 与 hc，--all 支持 Paseo、hc 与 Kitty
+  spawn-subagent list [-v] [--json]
+      列出所有 profile（NAME|RUNNER|ACCESS|MODEL|THINK）
+  spawn-subagent --check
+      执行内置自检、派生 settings 并校验模型目录，不启动子代理
   spawn-subagent -h | --help
       显示本帮助
 
 命令选择:
-  单个 agent → 单发；并发多个 agent（不论任务是否相同）→ batch，禁止循环单发
+  单个 agent 用单发；并发多个 agent 用 batch，禁止循环单发
 
-model / thinking 运行时覆盖:
-  - Pi 与 agy 均支持，覆盖不切换 runner，两字段可单独覆盖，缺省沿用 profile 默认值；
-    两字段同时给出时允许跳过失效的 config.yml，仍读取 profile 的身份、提示词与 tools。
-  - Pi 传完整 provider/model（如 cpa/gpt-5.6-terra）与档位（off|minimal|low|medium|high|xhigh|max）；
-  - agy 传基础模型 ID（如 gemini-4-hydrogen）与独立档位（如 high；无档位模型传 --thinking none）。
-  - 不支持 @role 或 ':level' 运行时语法。
-  - 派发前按当前环境校验实时目录（Paseo 调 list_models；普通终端 Pi 调 pi --mode rpc get_available_models、agy 调 agy models），
-    型号不存在或与档位不兼容一律报 config-error、整体零派发。
-  - --dry-run 执行完整解析、目录校验与上下文检查并打印生效配置，不启动子代理。
+profile 与 model / thinking 覆盖:
+  - Pi profile 来自 ~/.pi/agent/agents/<profile>.md，默认 model/thinking 取自 ~/.omp/agent/config.yml
+  - agy profile 来自同目录 subagent-config.json 的 agyProfiles（base + model + thinking）
+  - 支持单发参数与 batch 顶层/条目覆盖（按字段独立生效：条目 > 顶层 > profile 默认）
+  - Pi 传完整 provider/model 与档位（off|minimal|low|medium|high|xhigh|max）
+  - agy 传基础模型 ID 与独立档位（无档位模型传 --thinking none）
+  - 派发前实时校验模型目录；非法型号或档位一律报 config-error、零派发
 
-profile:
-  对应 ~/.pi/agent/agents/<profile>.md（大小写不敏感，agent 名统一小写）：
-  默认 model/thinking 取自 ~/.omp/agent/config.yml（task.agentModelOverrides 优先，其次 md 的 role 对应 modelRoles）。
-agy profile:
-  由 subagent-config.json 的 agyProfiles 定义（base + 基础 model + thinking）。
-  普通终端自动拼接 <model>-<thinking> 传给 agy CLI，并依赖 ~/.gemini/config/plugins/spawn-subagent 注入提示、硬拦只读/嵌套并用 Stop hook 经 intercom 回传；
-  Paseo 环境直接走 antigravity provider（ACP 原生追加 systemPrompt，notifyOnFinish 自动回传；工具限制为 systemPrompt 软约束）。
-
-退出码与输出:
-  exit 0: 派发成功（或 --dry-run 通过）。
-      单发 stdout 仅输出 ID，stderr 打印一行含生效 model/thinking/backend 的摘要；
-      batch 文本每行: profile\\tslug\\tmodel\\tthinking\\tid\\tok
-  exit 1: 失败（batch 全部失败，或校验/上下文无效，此时零派发）。stderr 带分类前缀:
-      context-error: 当前后端上下文无效（整体零派发）
-      config-error:  模型/档位/认证配置错或额度用尽
-      transient:     运行时瞬态失败或健康检查超时
-      launch-error:  会话/终端启动失败
-  exit 2: 仅 batch，部分失败——健康的 agent 已在运行，只对失败项重发，不要整体重试
-  batch --json: stdout 只输出 JSON 数组 [{profile, slug, model, thinking, id, status, reason?}]，
-      进度与明细走 stderr；派发前失败（exit 1）时 stdout 无输出。
-  派发成功后应立即结束当前回合等待通知（Paseo 由 notifyOnFinish 唤醒；普通终端由 intercom 唤醒）。
-
-manifest (batch，文件路径，不支持内联 JSON 或 stdin):
+batch manifest（JSON 文件或 '-' 从 stdin 读取）:
   {
-    "task": "审查 src/auth。结论引用文件与行号。",
+    "task": "可选共享背景任务",
     "model": "可选顶层默认 model",
     "thinking": "可选顶层默认 thinking",
     "agents": [
       "reviewer-ds",
-      { "profile": "reviewer-gemini", "slug": "auth-security", "model": "cpa/gpt-5.6-terra", "thinking": "high", "task": "重点检查权限边界。" }
+      { "profile": "reviewer-gpt", "slug": "auth", "model": "...", "thinking": "high", "task": "专项分工" }
     ]
   }
-  优先级（按字段独立生效）: agent 条目 > manifest 顶层 > profile 默认值。
+  batch --json: stdout 仅输出 JSON 数组 [{profile, slug, model, thinking, id, status, reason?}]，
+  进度与明细走 stderr；派发前校验失败（exit 1）时 stdout 无输出
 
-后端选择（按环境变量优先级择一，失效即 context-error，不回退）:
-  1. Paseo（PASEO_AGENT_ID）: 通过本地 /mcp/agents?callerAgentId=$PASEO_AGENT_ID 原生派发，
-     出现在父会话 subagent 面板；自动开启 notifyOnFinish 唤醒父会话；不要求 PI_INTERCOM_SESSION_ID；
-     工具范围（含只读与无 bash）通过 systemPrompt 软约束，Pi 自动触发的后台扩展无法靠提示词禁用。
-  2. Herdr.app（HC_TERMINAL_ID）: 后台启动，支持 ps / close --finished|--all，经 intercom 回传。
-  3. 旧 Herdr（HERDR_PANE_ID）: 右列分屏，经 intercom 回传。
-  4. Kitty（KITTY_WINDOW_ID）: 右列分屏，经 intercom 回传。
-  普通终端中，主代理为 pi 时读取 PI_INTERCOM_SESSION_ID；主代理为 agy（无 PI_INTERCOM_SESSION_ID、有 ANTIGRAVITY_CONVERSATION_ID）时自动使用会话 ID 维护后台收件箱，配合后台 \`spawn-subagent wait\` 唤醒主会话。
+后端与回传（按环境变量优先级择一，失效即 context-error，不回退）:
+  1. Paseo（PASEO_AGENT_ID）: 原生 /mcp/agents 派发，notifyOnFinish 自动唤醒，ro/无 bash 为软约束
+  2. Herdr.app（HC_TERMINAL_ID） / 旧 Herdr（HERDR_PANE_ID） / Kitty（KITTY_WINDOW_ID）:
+     - Pi 主代理（PI_INTERCOM_SESSION_ID）: 派发即返回，intercom 自动唤醒
+     - agy 主代理（ANTIGRAVITY_CONVERSATION_ID）: 派发与 resume 非阻塞返回，后台运行 wait 收件唤醒
+
+退出码:
+  0  成功（或 --dry-run 通过）
+  1  失败（context-error / config-error / transient / launch-error）
+  2  仅 batch 部分失败（健康子代理已在运行，只重发失败项）
 
 示例:
   spawn-subagent task-gpt fix-auth --model cpa/gpt-5.6-terra --thinking high -- "修复鉴权边界"
-  spawn-subagent task-agy check-api --model gemini-4-hydrogen --thinking medium --dry-run -- "核查接口"
-  spawn-subagent batch /tmp/review.json --json
+  spawn-subagent scout-agy check-api --model gemini-4-hydrogen --thinking low --dry-run -- "核查接口"
+  spawn-subagent batch - --json <<'EOF'
+  {"task":"审查 auth 模块","agents":["reviewer-gpt","reviewer-ds"]}
+  EOF
   spawn-subagent wait
   spawn-subagent resume <id> -- "补充检查错误处理"
-env: PASEO_AGENT_ID (PASEO_HOME) | HC_TERMINAL_ID | HERDR_PANE_ID | KITTY_WINDOW_ID, PI_INTERCOM_SESSION_ID | ANTIGRAVITY_CONVERSATION_ID`);
+env: PASEO_AGENT_ID (PASEO_HOME) | HC_TERMINAL_ID | HERDR_PANE_ID | KITTY_WINDOW_ID, PI_INTERCOM_SESSION_ID | ANTIGRAVITY_CONVERSATION_ID`)
 }
 
-function listAgents(opts: { verbose?: boolean; json?: boolean } = {}) {
-  if (!existsSync(agentsDir)) return console.error(`agents 目录不存在: ${agentsDir}`);
-  let cfg: ModelConfig;
-  try {
-    cfg = loadModelConfig();
-  } catch (e: any) {
-    console.error(`spawn-subagent: ${e.message}`);
-    process.exit(1);
+function readFlag(argv: readonly string[], i: number, name: string): [string, number] {
+  const arg = argv[i]!
+  const val = arg === name ? argv[i + 1] : arg.slice(name.length + 1)
+  if (val === undefined) throw new CliError("usage", `${name} 缺少参数值`)
+  return [val, arg === name ? i + 1 : i]
+}
+
+function positiveInt(raw: string, flag: string): number {
+  if (!/^[1-9][0-9]*$/.test(raw)) throw new CliError("usage", `${flag} 必须是正整数，收到 '${raw}'`)
+  return Number(raw)
+}
+
+function assertOnlyFlags(cmd: string, args: readonly string[], allowed: readonly string[]): Set<string> {
+  for (const a of args) {
+    if (!allowed.includes(a)) throw new CliError("usage", `${cmd} 不支持参数 '${a}'`)
   }
-  const mdNames = readdirSync(agentsDir).filter((x) => x.endsWith(".md")).map((x) => basename(x, ".md"));
-  const names = [...new Set([...mdNames, ...Object.keys(agyProfiles)])].sort();
-  const rows = names.map((name) => ({ name, r: resolveAgent(name, { cfg }) }));
-  const access = (tools: string) => (canEdit(tools) ? "rw" : "ro");
-
-  if (opts.json) {
-    console.log(JSON.stringify(rows.map(({ name, r }) => "error" in r
-      ? { name, error: r.error }
-      : {
-        name, runner: r.agent.runner, access: access(r.agent.tools),
-        model: displayModel(r.agent), thinking: displayThinking(r.agent),
-        tools: r.agent.tools.split(","), description: r.agent.description,
-      }), null, 2));
-    return;
-  }
-
-  const ok = rows.flatMap(({ r }) => ("agent" in r ? [r.agent] : []));
-  const w = (pick: (g: Agent) => string, head: string) => Math.max(head.length, ...ok.map((g) => pick(g).length));
-  const wName = Math.max(4, ...rows.map((x) => x.name.length));
-  const wModel = w(displayModel, "MODEL");
-  const line = (...c: string[]) => `${c[0].padEnd(wName)}  ${c[1].padEnd(6)}  ${c[2].padEnd(6)}  ${c[3].padEnd(wModel)}  ${c[4]}`;
-  console.log(line("NAME", "RUNNER", "ACCESS", "MODEL", "THINK"));
-  for (const { name, r } of rows) {
-    if ("error" in r) console.log(`${name.padEnd(wName)}  <无法解析: ${r.error}>`);
-    else {
-      const g = r.agent;
-      console.log(line(g.name, g.runner, access(g.tools), displayModel(g), displayThinking(g)));
-    }
-    if (opts.verbose && "agent" in r) console.log(`  ${r.agent.description}`);
-  }
-  const backendNote = process.env.PASEO_AGENT_ID?.trim()
-    ? " (当前后端: paseo，ro profile 为 systemPrompt 软约束)"
-    : "";
-  console.log(`${rows.length} agents${backendNote}`);
+  return new Set(args)
 }
 
-function prepareEnv(exclude: string[]) {
-  const main = join(homedir(), ".pi", "agent");
-  const sub = join(homedir(), ".pi", "agent-subagent");
-  mkdirSync(join(sub, "sessions"), { recursive: true });
-  mkdirSync(join(sub, "tmp"), { recursive: true });
-  const own = ["settings.json", "sessions", "tmp"];
-  const linked = readdirSync(main).filter((ent) => !own.includes(ent));
-  for (const ent of linked) {
-    const src = join(main, ent), dst = join(sub, ent);
-    let cur: string | null = null;
-    try { cur = readlinkSync(dst); } catch { /* dst 不存在或不是软链 */ }
-    if (cur === src) continue;
-    rmSync(dst, { recursive: true, force: true });
-    symlinkSync(src, dst, lstatSync(src).isDirectory() ? "dir" : "file");
-  }
-  for (const ent of readdirSync(sub)) {
-    if (own.includes(ent) || linked.includes(ent)) continue;
-    const dst = join(sub, ent);
-    if (!lstatSync(dst).isSymbolicLink()) continue;
-    const target = resolve(sub, readlinkSync(dst));
-    if (target === join(main, ent) && !existsSync(target)) unlinkSync(dst);
-  }
-  const pkgName = (p: any): string | null => {
-    if (p && typeof p === "object") p = p.source;
-    if (typeof p !== "string" || !p) return null;
-    const s = p.replace(/^-/, "");
-    const bare = s.includes(":") && !s.startsWith("/") ? s.split(":").slice(1).join(":") : s;
-    return bare.split("/").filter(Boolean).at(-1)?.split("@")[0] ?? null;
-  };
-  const settings = JSON.parse(readFileSync(join(main, "settings.json"), "utf8"));
-  settings.packages = settings.packages.map((p: any) => {
-    const name = pkgName(p);
-    if (name && exclude.includes(name)) {
-      if (p && typeof p === "object") {
-        const src = String(p.source);
-        return src.startsWith("-") ? p : { ...p, source: "-" + src };
-      }
-      if (typeof p === "string" && !p.startsWith("-")) return "-" + p;
-    }
-    return p;
-  });
-  const file = join(sub, "settings.json");
-  const next = JSON.stringify(settings, null, 2) + "\n";
-  if (existsSync(file) && readFileSync(file, "utf8") === next) return;
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, next);
-  renameSync(tmp, file);
+async function resolveBackend(opts: { requireHost: boolean; forDispatch: boolean }): Promise<Backend> {
+  const kind = detectBackend()
+  return kind === "paseo"
+    ? createPaseoBackend()
+    : createTerminalBackend(kind, { entryScript, exclude: subCfg.exclude, ...opts })
 }
 
-function layoutPane(mainPane: string): string {
-  const layout = herdr(["pane", "layout", "--pane", mainPane]).result.layout;
-  const mainX = layout.panes.find((p: any) => p.pane_id === mainPane).rect.x;
-  const right = layout.panes
-    .filter((p: any) => p.rect.x > mainX)
-    .sort((a: any, b: any) => a.rect.y - b.rect.y);
-  const target = right.at(-1)?.pane_id;
-  const newPane = target
-    ? herdr(["pane", "split", "--pane", target, "--direction", "down", "--ratio", "0.5", "--no-focus"]).result.pane.pane_id
-    : herdr(["pane", "split", "--pane", mainPane, "--direction", "right", "--ratio", "0.55", "--no-focus"]).result.pane.pane_id;
-  for (let i = 0; i < 6; i++) {
-    const l = herdr(["pane", "layout", "--pane", mainPane]).result.layout;
-    const panes = l.panes
-      .filter((p: any) => p.rect.x === l.panes.find((q: any) => q.pane_id === newPane).rect.x)
-      .sort((a: any, b: any) => a.rect.y - b.rect.y);
-    const n = panes.length;
-    if (n < 2) break;
-    const colX = l.panes.find((q: any) => q.pane_id === newPane).rect.x;
-    const splits = l.splits
-      .filter((s: any) => s.direction === "down" && Math.abs((s.rect?.x ?? -1) - colX) < 1)
-      .sort((a: any, b: any) => a.rect.y - b.rect.y);
-    let changed = false;
-    for (let k = n - 2; k >= 0; k--) {
-      const cur = splits[k].ratio, want = 1 / (n - k);
-      const delta = Math.round((want - cur) * 1e6) / 1e6;
-      if (delta === 0) continue;
-      const dir = delta > 0 ? "down" : "up";
-      const pane = delta > 0 ? panes[k] : panes[k + 1];
-      herdr(["pane", "resize", "--pane", pane.pane_id, "--direction", dir, "--amount", String(Math.abs(delta))]);
-      changed = true;
-    }
-    if (!changed) break;
-  }
-  return newPane;
-}
-
-function writeAgentBody(name: string, body: string): string | undefined {
-  if (!body) return undefined;
-  const dir = join(subHome, "tmp", "agent-prompts");
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, `${name}.md`);
-  writeFileSync(file, body + "\n");
-  return file;
-}
-
-type Launch = {
-  kind: Runner;
-  env: Record<string, string>;
-  cmd: string[];
-  args: string[];
-  promptArgs: (prompt: string) => string[];
-  observe: () => HealthObservation;
-  onHealthy?: () => void;
-};
-
-const canEdit = (tools: string) => /(^|,)(edit|write)(,|$)/.test(tools);
-const envPairs = (env: Record<string, string>) => Object.entries(env).map(([k, v]) => `${k}=${v}`);
-
-function piLaunch(g: Agent, promptFile?: string): Launch {
-  const sessionId = randomUUID();
-  const locate = sessionLocator(sessionId);
-  return {
-    kind: "pi", env: { PI_CODING_AGENT_DIR: subHome }, cmd: PI_CMD,
-    args: [
-      "--session-id", sessionId, "--model", g.model, "--thinking", g.thinking, "--tools", g.tools,
-      ...(promptFile ? ["--append-system-prompt", promptFile] : []),
-    ],
-    promptArgs: (p) => ["--", p],
-    observe: () => {
-      const f = locate();
-      return f && existsSync(f) ? observeHealth(readFileSync(f, "utf8")) : { status: "none" };
-    },
-  };
-}
-
-function agyLaunch(g: Agent, agentName: string, intercom: string, promptFile?: string): Launch {
-  const runDir = join(subHome, "tmp", "agy", agentName);
-  mkdirSync(runDir, { recursive: true });
-  const meta: AgyMeta = { agentName, profile: g.name, intercom, readOnly: !canEdit(g.tools), promptFile };
-  writeFileSync(join(runDir, "meta.json"), JSON.stringify(meta));
-  return {
-    kind: "agy", env: { [AGY_RUN_ENV]: runDir }, cmd: AGY_CMD,
-    args: [
-      "--model", agyCliModelId(g),
-      "--dangerously-skip-permissions",
-      "--settings", JSON.stringify({ trustedWorkspaces: [process.cwd()] }),
-    ],
-    promptArgs: (p) => ["-i", p],
-    observe: () => observeAgy(runDir),
-    onHealthy: () => writeFileSync(join(runDir, "gated"), ""),
-  };
-}
-
-type Term = {
-  kind: Exclude<BackendKind, "paseo">;
-  validate(): void;
-  start(o: { agentName: string; profile: string; slug: string; launch: Launch; prompt: string }): { pane: string; alive?: () => boolean };
-  send(pane: string, text: string): boolean;
-  close(pane: string): void;
-  focusMain?(): void;
-};
-
-function herdrPrompt(pane: string, prompt: string): boolean {
-  for (let i = 0; i < 20; i++) {
-    try {
-      const out = execFileSync("herdr", ["agent", "prompt", pane, prompt], { encoding: "utf8" });
-      if (out.includes('"type":"agent_prompted"')) return true;
-    } catch { /* 未就绪或 pane 已关闭, 重试 */ }
-    execSync("sleep 2");
-  }
-  return false;
-}
-
-// split 后立刻 agent start，新 pane 的 shell 还在跑 .zshrc 启动子进程，start 返回结构化
-// agent_pane_busy（herdr#2773/#3208），--timeout 不覆盖这个前置检查。pane get/list 没有就绪
-// 字段（agent_status 恒为 unknown），唯一权威信号是 start 自身的 agent_pane_busy；
-// 再用 pane process-info 的 shell_pid 确认 pane 里仍是活着的 shell，在固定期限内重试。
-const HERDR_START_READY_MS = 10_000;
-
-function paneShellAlive(pane: string): boolean | undefined {
-  try {
-    const shellPid = herdr(["pane", "process-info", "--pane", pane]).result.process_info?.shell_pid;
-    return typeof shellPid === "number" && shellPid > 0;
-  } catch { return undefined; }
-}
-
-function herdrAgentStart(agentName: string, newPane: string, kind: Runner, args: string[]): any {
-  const deadline = Date.now() + HERDR_START_READY_MS;
-  for (;;) {
-    try {
-      return herdr(["agent", "start", agentName, "--kind", kind, "--pane", newPane, "--", ...args]);
-    } catch (e: any) {
-      let code: string | undefined;
-      try { code = JSON.parse(String(e.stderr || e.stdout || ""))?.error?.code; } catch { /* 非结构化错误 */ }
-      if (code !== "agent_pane_busy" || Date.now() >= deadline || paneShellAlive(newPane) === false) throw e;
-      execSync("sleep 0.25");
-    }
-  }
-}
-
-const herdrTerm: Term = {
-  kind: "herdr",
-  validate() {
-    const pane = process.env.HERDR_PANE_ID!;
-    try { herdr(["pane", "get", pane]); } catch (e: any) {
-      throw new Error(`HERDR_PANE_ID='${pane}' 对应的旧 Herdr pane 不存在或不可用（${cliError(e)}）`);
-    }
-  },
-  start({ agentName, launch, prompt }) {
-    const newPane = layoutPane(process.env.HERDR_PANE_ID!);
-    const closeNew = () => { try { execFileSync("herdr", ["pane", "close", newPane]); } catch {} };
-    try {
-      execFileSync("herdr", ["pane", "run", newPane, `export ${envPairs(launch.env).join(" ")}`]);
-      herdrAgentStart(agentName, newPane, launch.kind, launch.args);
-    } catch (e: any) {
-      closeNew();
-      throw new Error(`启动失败: ${String(e.message ?? e)}`);
-    }
-    if (!herdrPrompt(newPane, prompt)) {
-      closeNew();
-      throw new Error("prompt 注入失败（20 次重试后 pane 未就绪）");
-    }
-    return { pane: newPane };
-  },
-  send: herdrPrompt,
-  close: (pane) => { execFileSync("herdr", ["pane", "close", pane]); },
-  focusMain: () => { execFileSync("herdr", ["agent", "focus", process.env.HERDR_PANE_ID!]); },
-};
-
-type KittyWindow = { id: number; lines: number; user_vars?: Record<string, string> };
-type KittyTab = { layout: string; windows: KittyWindow[] };
-
-function kitten(args: string[], input?: string): string {
-  return execFileSync("kitten", ["@", ...args], { encoding: "utf8", input });
-}
-function kittyTabs(): KittyTab[] {
-  return JSON.parse(kitten(["ls"])).flatMap((o: any) => o.tabs);
-}
-function kittyTabOf(main: string): KittyTab {
-  const tab = kittyTabs().find((t) => t.windows.some((w) => String(w.id) === main));
-  if (!tab) throw new Error(`kitty 找不到主窗口 ${main}`);
-  return tab;
-}
-const kittyRight = (main: string) => kittyTabOf(main).windows.filter((w) => w.user_vars?.subagent === "1");
-
-function kittyEqualize(main: string) {
-  for (let i = 0; i < 6; i++) {
-    const right = kittyRight(main);
-    if (right.length < 2) return;
-    const want = Math.floor(right.reduce((sum, w) => sum + w.lines, 0) / right.length);
-    let changed = false;
-    for (const w of right.slice(0, -1)) {
-      const cur = kittyRight(main).find((x) => x.id === w.id)!.lines;
-      const delta = want - cur;
-      if (Math.abs(delta) < 2) continue;
-      kitten(["resize-window", "--match", `id:${w.id}`, "--axis=vertical", "--increment", String(delta)]);
-      changed = true;
-    }
-    if (!changed) return;
-  }
-}
-
-const kittyAlive = (pane: string) => kittyTabs().some((t) => t.windows.some((w) => String(w.id) === pane));
-
-// 会话文件定位: pi 的 --session-id 让它落盘为 <ts>_<id>.jsonl，目录名由 pi 决定，故遍历查找
-function sessionLocator(sessionId: string): () => string | null {
-  let found: string | null = null;
-  return () => {
-    if (found) return found;
-    const root = join(subHome, "sessions");
-    if (!existsSync(root)) return null;
-    for (const d of readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory())) {
-      const f = readdirSync(join(root, d.name)).find((x) => x.endsWith(`_${sessionId}.jsonl`));
-      if (f) return (found = join(root, d.name, f));
-    }
-    return null;
-  };
-}
-
-const kittyTerm: Term = {
-  kind: "kitty",
-  validate() {
-    const main = process.env.KITTY_WINDOW_ID!;
-    let layout: string;
-    try { layout = kittyTabOf(main).layout; } catch (e: any) {
-      throw new Error(`KITTY_WINDOW_ID='${main}' 不可用（${cliError(e)}）`);
-    }
-    if (layout !== "splits") throw new Error(`kitty 当前 tab 布局为 '${layout}'，需要 splits`);
-  },
-  start({ launch, prompt }) {
-    const main = process.env.KITTY_WINDOW_ID!;
-    const anchor = kittyRight(main).at(-1)?.id;
-    const placement = anchor
-      ? ["--location=hsplit", "--bias=50", "--next-to", `id:${anchor}`]
-      : ["--location=vsplit", "--bias=45", "--next-to", `id:${main}`];
-    let pane: string;
-    try {
-      pane = kitten([
-        "launch", "--match", `window_id:${main}`, "--copy-env", "--keep-focus",
-        "--cwd", process.cwd(), "--var", "subagent=1", ...envPairs(launch.env).flatMap((p) => ["--env", p]),
-        ...placement, "--", ...launch.cmd, ...launch.args, ...launch.promptArgs(prompt),
-      ]).trim();
-    } catch (e: any) {
-      throw new Error(`启动失败: ${String(e.message ?? e)}`);
-    }
-    try {
-      kittyEqualize(main);
-    } catch (e: any) {
-      try { kitten(["close-window", "--match", `id:${pane}`]); } catch {}
-      throw new Error(`布局调整失败: ${String(e.message ?? e)}`);
-    }
-    return { pane, alive: () => kittyAlive(pane) };
-  },
-  send(pane, text) {
-    if (!kittyAlive(pane)) return false;
-    kitten(["send-text", "--match", `id:${pane}`, "--bracketed-paste=enable", "--stdin"], text);
-    execSync("sleep 1");
-    kitten(["send-key", "--match", `id:${pane}`, "enter"]);
-    return true;
-  },
-  close: (pane) => { kitten(["close-window", "--match", `id:${pane}`]); },
-};
-
-const hcOut = (args: string[]): any => JSON.parse(execFileSync("hc", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
-
-function hcGet(id: string): any | null {
-  try { return hcOut(["get", "--json", id]); } catch (e: any) {
-    if (e.status === 3) return null;
-    throw e;
-  }
-}
-
-const HC_SPAWN_LABEL = "spawned-by=spawn-subagent";
-
-function hcSubagents(): ManagedSubagent[] {
-  const { terminals } = hcOut(["ls", "--all", "--json", "--label", HC_SPAWN_LABEL]);
-  const now = Date.now();
-  return terminals.flatMap((x: any) => {
-    const t = hcGet(x.address);
-    if (!t || t.parent !== process.env.HC_TERMINAL_ID) return [];
-    return [{
-      id: t.address, name: t.name, profile: t.labels?.profile ?? "-", slug: t.labels?.slug ?? "-",
-      state: t.state === "live" ? "running" : "finished", ageMs: now - t.created_ms,
-    }];
-  });
-}
-
-// hc send 是“粘贴并回车”，传错 ID 指到非子代理终端（如用户的 shell）会把任务文本当命令执行，
-// 所以 send/close 都只允许操作当前终端自己启动的子终端
-function requireHcChild(pane: string) {
-  const t = hcGet(pane);
-  if (!t) throw new Error(`终端 ${pane} 不存在`);
-  if (t.parent !== process.env.HC_TERMINAL_ID) throw new Error(`终端 ${pane} 不是当前终端启动的子终端`);
-}
-
-const hcTerm: Term = {
-  kind: "hc",
-  validate() {
-    const id = process.env.HC_TERMINAL_ID!;
-    let t: any;
-    try { t = hcGet(id); } catch (e: any) {
-      throw new Error(`HC_TERMINAL_ID='${id}' 无法查询（${cliError(e)}）`);
-    }
-    if (!t) throw new Error(`HC_TERMINAL_ID='${id}' 不存在`);
-    if (t.state !== "live") throw new Error(`HC_TERMINAL_ID='${id}' 已结束`);
-  },
-  start({ agentName, profile, slug, launch, prompt }) {
-    let pane: string;
-    try {
-      const out = hcOut([
-        "run", "--bg", "--json", "--name", agentName, "--parent", process.env.HC_TERMINAL_ID!, "--cwd", process.cwd(),
-        "--label", HC_SPAWN_LABEL, "--label", `profile=${profile}`, "--label", `slug=${slug}`,
-        "env", ...envPairs(launch.env), `PATH=${process.env.PATH}`,
-        ...launch.cmd, ...launch.args, ...launch.promptArgs(prompt),
-      ]);
-      if (typeof out?.address !== "string") throw new Error("hc run 未返回 address");
-      pane = out.address;
-    } catch (e: any) {
-      throw new Error(`启动失败: ${cliError(e)}`);
-    }
-    return { pane, alive: () => { try { return hcGet(pane)?.state === "live"; } catch { return true; } } };
-  },
-  send(pane, text) {
-    requireHcChild(pane);
-    try { execFileSync("hc", ["send", "--json", pane, text], { stdio: "ignore" }); return true; } catch { return false; }
-  },
-  close(pane) {
-    requireHcChild(pane);
-    execFileSync("hc", ["kill", "--json", pane], { stdio: "ignore" });
-    execFileSync("hc", ["rm", "--json", pane], { stdio: "ignore" });
-  },
-};
-
-function cliError(e: any): string {
-  try { return JSON.parse(String(e.stderr || e.stdout || ""))?.error?.message ?? String(e.message ?? e); } catch {
-    return String(e.stderr || e.message || e).trim();
-  }
-}
-
-// PASEO_AGENT_ID 最优先，其次 HC_TERMINAL_ID（Herdr.app 内可能残留旧 HERDR_PANE_ID），其次旧 Herdr，最后 Kitty
-function detectBackend(): BackendKind {
-  if (process.env.PASEO_AGENT_ID?.trim()) return "paseo";
-  if (process.env.HC_TERMINAL_ID) return "hc";
-  if (process.env.HERDR_PANE_ID) return "herdr";
-  if (process.env.KITTY_WINDOW_ID) return "kitty";
-  throw new Error("需要在 Paseo（PASEO_AGENT_ID）、Herdr.app（HC_TERMINAL_ID）、旧 Herdr（HERDR_PANE_ID）或 Kitty（KITTY_WINDOW_ID）中运行");
-}
-
-function getTerminalByKind(kind: Exclude<BackendKind, "paseo">): Term {
-  if (kind === "hc") return hcTerm;
-  if (kind === "herdr") return herdrTerm;
-  return kittyTerm;
-}
-
-type DispatchContext =
-  | { kind: "paseo"; paseo: PaseoContext }
-  | { kind: Exclude<BackendKind, "paseo">; term: Term; intercom: string; isAgyHost: boolean };
-
-type TerminalHost = { intercom: string; isAgyHost: boolean };
-
-function resolveTerminalIntercom(): TerminalHost {
-  const piId = process.env.PI_INTERCOM_SESSION_ID?.trim();
-  if (piId) return { intercom: piId, isAgyHost: false };
-  const agyId = process.env[AGY_HOST_ENV]?.trim();
-  if (agyId) return { intercom: agyId, isAgyHost: true };
-  throw new Error(`需要 PI_INTERCOM_SESSION_ID（或在 agy 会话中提供 ${AGY_HOST_ENV}）`);
-}
-
-async function ensureHostMailbox(host: TerminalHost): Promise<void> {
-  if (host.isAgyHost) await ensureAgyInbox(host.intercom);
-}
-
-async function requireContext(): Promise<DispatchContext> {
-  let backend: BackendKind;
-  try {
-    backend = detectBackend();
-  } catch (e: any) {
-    console.error(`spawn-subagent: context-error: ${e.message}`);
-    process.exit(1);
-  }
-  if (backend === "paseo") {
-    try {
-      const paseo = resolvePaseoContext();
-      await validatePaseoContext(paseo);
-      return { kind: "paseo", paseo };
-    } catch (e: any) {
-      console.error(`spawn-subagent: context-error: ${e.message ?? e}`);
-      process.exit(1);
-    }
-  }
-  const term = getTerminalByKind(backend);
-  let ic: TerminalHost;
-  try {
-    ic = resolveTerminalIntercom();
-  } catch (e: any) {
-    console.error(`spawn-subagent: context-error: ${e.message}`);
-    process.exit(1);
-  }
-  try {
-    term.validate();
-  } catch (e: any) {
-    console.error(`spawn-subagent: context-error: ${e.message}`);
-    process.exit(1);
-  }
-  return { kind: backend, term, intercom: ic.intercom, isAgyHost: ic.isAgyHost };
-}
-
-async function resume(targetId: string, task: string) {
-  let backend: BackendKind;
-  try {
-    backend = detectBackend();
-  } catch (e: any) {
-    console.error(`spawn-subagent: context-error: ${e.message}`);
-    process.exit(1);
-  }
-
-  if (backend === "paseo") {
-    let paseo: PaseoContext;
-    try {
-      paseo = resolvePaseoContext();
-      await validatePaseoContext(paseo);
-    } catch (e: any) {
-      console.error(`spawn-subagent: context-error: ${e.message ?? e}`);
-      process.exit(1);
-    }
-    try {
-      const { id } = await requirePaseoChild(paseo, targetId);
-      await paseoMcpCall(paseo, "send_agent_prompt", {
-        agentId: id,
-        prompt: `（会话延续）新任务，完成后直接输出最终结论（Paseo 会自动通知主代理）:\n---\n${task}`,
-        notifyOnFinish: true,
-      });
-      console.log(id);
-      return;
-    } catch (e: any) {
-      console.error(`spawn-subagent: resume 失败（${e.message ?? e}）: ${targetId}`);
-      process.exit(1);
-    }
-  }
-
-  let ic: TerminalHost;
-  try {
-    ic = resolveTerminalIntercom();
-    await ensureHostMailbox(ic);
-  } catch (e: any) {
-    console.error(`spawn-subagent: context-error: ${e.message ?? e}`);
-    process.exit(1);
-  }
-  const prompt = `（会话延续）新任务，完成后按首条任务的回传协议向主代理（session ${ic.intercom}）回报结论:\n---\n${task}`;
-  let sent: boolean;
-  try { sent = getTerminalByKind(backend).send(targetId, prompt); } catch (e: any) {
-    console.error(`spawn-subagent: resume 被拒绝（${cliError(e)}）: ${targetId}`);
-    process.exit(1);
-  }
-  if (!sent) {
-    console.error(`spawn-subagent: resume 注入失败（pane '${targetId}' 未就绪或已关闭）`);
-    process.exit(1);
-  }
-  console.log(targetId);
-}
-
-function formatAge(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  return `${Math.floor(s / 86400)}d`;
-}
-
-async function psAgents(json: boolean) {
-  let backend: BackendKind;
-  try { backend = detectBackend(); } catch (e: any) {
-    console.error(`spawn-subagent: context-error: ${e.message}`);
-    process.exit(1);
-  }
-
-  let agents: ManagedSubagent[];
-  if (backend === "paseo") {
-    try {
-      const paseo = resolvePaseoContext();
-      await validatePaseoContext(paseo);
-      agents = await paseoSubagents(paseo);
-    } catch (e: any) {
-      console.error(`spawn-subagent: context-error: ${e.message ?? e}`);
-      process.exit(1);
-    }
-  } else if (backend === "hc") {
-    agents = hcSubagents();
-  } else {
-    console.error("spawn-subagent: ps 仅支持 Paseo 与 Herdr.app(hc)");
-    process.exit(1);
-  }
-
-  const running = agents.filter((a) => a.state === "running").length;
-  if (json) {
-    console.log(JSON.stringify(agents.map((a) => ({
-      id: a.id, name: a.name, profile: a.profile, slug: a.slug, state: a.state, ageSeconds: Math.floor(a.ageMs / 1000),
-    })), null, 2));
-    return;
-  }
-  const wId = Math.max(2, ...agents.map((a) => a.id.length));
-  const wProfile = Math.max(7, ...agents.map((a) => a.profile.length));
-  const wSlug = Math.max(4, ...agents.map((a) => a.slug.length));
-  const line = (...c: string[]) => `${c[0].padEnd(wId)}  ${c[1].padEnd(wProfile)}  ${c[2].padEnd(wSlug)}  ${c[3].padEnd(8)}  ${c[4]}`;
-  console.log(line("ID", "PROFILE", "SLUG", "STATE", "AGE"));
-  for (const a of agents) console.log(line(a.id, a.profile, a.slug, a.state, formatAge(a.ageMs)));
-  console.log(`${running} running, ${agents.length - running} finished`);
-}
-
-async function closeAgents(scope: "finished" | "all") {
-  let backend: BackendKind;
-  try { backend = detectBackend(); } catch (e: any) {
-    console.error(`spawn-subagent: context-error: ${e.message}`);
-    process.exit(1);
-  }
-
-  if (backend === "paseo") {
-    let paseo: PaseoContext;
-    try {
-      paseo = resolvePaseoContext();
-      await validatePaseoContext(paseo);
-    } catch (e: any) {
-      console.error(`spawn-subagent: context-error: ${e.message ?? e}`);
-      process.exit(1);
-    }
-    const targets = (await paseoSubagents(paseo)).filter((a) => scope === "all" || a.state !== "running");
-    let failed = 0;
-    for (const a of targets) {
-      try {
-        await paseoMcpCall(paseo, "archive_agent", { agentId: a.id });
-        console.log(`closed ${a.id} (${a.profile}, ${a.slug}, ${a.state})`);
-      } catch (e: any) {
-        failed++;
-        console.error(`spawn-subagent: 关闭失败（${e.message ?? e}）: ${a.id}`);
-      }
-    }
-    console.log(`${targets.length - failed} closed`);
-    if (failed) process.exit(1);
-    return;
-  }
-
-  if (backend !== "hc") {
-    console.error(`spawn-subagent: close --${scope} 仅支持 Paseo 与 Herdr.app(hc)`);
-    process.exit(1);
-  }
-  const targets = hcSubagents().filter((a) => scope === "all" || a.state !== "running");
-  let failed = 0;
-  for (const a of targets) {
-    try {
-      hcTerm.close(a.id);
-      console.log(`closed ${a.id} (${a.profile}, ${a.slug}, ${a.state})`);
-    } catch (e: any) {
-      failed++;
-      console.error(`spawn-subagent: 关闭失败（${cliError(e)}）: ${a.id}`);
-    }
-  }
-  console.log(`${targets.length - failed} closed`);
-  if (failed) process.exit(1);
-}
-
-async function closeOne(id: string) {
-  let backend: BackendKind;
-  try { backend = detectBackend(); } catch (e: any) {
-    console.error(`spawn-subagent: context-error: ${e.message}`);
-    process.exit(1);
-  }
-
-  if (backend === "paseo") {
-    try {
-      const paseo = resolvePaseoContext();
-      await validatePaseoContext(paseo);
-      const { id: resolvedId } = await requirePaseoChild(paseo, id);
-      await paseoMcpCall(paseo, "archive_agent", { agentId: resolvedId });
-      console.log(`closed ${resolvedId}`);
-      return;
-    } catch (e: any) {
-      console.error(`spawn-subagent: 关闭失败（${e.message ?? e}）: ${id}`);
-      process.exit(1);
-    }
-  }
-
-  try {
-    const term = getTerminalByKind(backend);
-    term.close(id);
-    term.focusMain?.();
-    console.log(`closed ${id}`);
-  } catch (e: any) {
-    console.error(`spawn-subagent: 关闭失败（${cliError(e)}）: ${id}`);
-    process.exit(1);
-  }
-}
-
-function sleep(ms: number) {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
-type SessionEvent = {
-  type?: string;
-  message?: { role?: string; stopReason?: string; errorMessage?: string };
-};
-type HealthObservation = { status: "none" | "healthy" | "error"; reason?: string; final?: boolean };
-
-function observeHealth(text: string): HealthObservation {
-  let reason = "";
-  for (const line of text.trim().split("\n")) {
-    let event: SessionEvent;
-    try { event = JSON.parse(line); } catch { continue; }
-    const message = event.type === "message" ? event.message : null;
-    if (message?.role !== "assistant") continue;
-    if (message.stopReason !== "error") return { status: "healthy" };
-    reason = message.errorMessage || "model error";
-  }
-  return reason ? { status: "error", reason } : { status: "none" };
-}
-
-const CONFIG_ERROR = /(?<![a-z0-9])(?:400|401|403|404|429)(?![a-z0-9])|(?<![a-z])(?:un)?auth(?:entic[a-z]*|oriz[a-z]*)?(?![a-z])|(?<![a-z])(?:forbidden|not_found|resource_exhausted)/i;
-
-async function healthGate(
-  observe: () => HealthObservation,
-  alive: (() => boolean) | undefined,
-  timeoutMs: number,
-): Promise<{ healthy: boolean; reason?: string } | null> {
-  const deadline = Date.now() + timeoutMs;
-  let lastErrorText = "";
-  while (Date.now() < deadline) {
-    const observation = observe();
-    if (observation.status === "healthy") return { healthy: true };
-    if (observation.status === "error") {
-      lastErrorText = observation.reason ?? "model error";
-      if (observation.final || CONFIG_ERROR.test(lastErrorText)) {
-        return { healthy: false, reason: lastErrorText };
-      }
-    }
-    if (alive && !alive()) {
-      return { healthy: false, reason: lastErrorText || "pane exited before model response" };
-    }
-    await sleep(1000);
-  }
-  return lastErrorText ? { healthy: false, reason: lastErrorText } : null;
-}
-
-const AGY_RUN_ENV = "SPAWN_SUBAGENT_AGY_RUN";
-const AGY_HOST_ENV = "ANTIGRAVITY_CONVERSATION_ID";
-const AGY_EDIT_TOOLS = ["write_file", "edit_file"];
-const intercomRoot = join(homedir(), ".pi", "agent", "npm", "node_modules", "pi-intercom");
-const intercomCli = join(intercomRoot, "cli.ts");
-const INBOX_IDLE_MS = 30 * 60_000;
-const INBOX_BOOT_TIMEOUT_MS = 10_000;
-const INBOX_PROBE_TIMEOUT_MS = 500;
-const INBOX_POLL_MS = 50;
-const DEFAULT_WAIT_TIMEOUT_SEC = 300;
-
-type InboxMessage = { from: string; fromId: string; text: string; at: string };
-type WaitArgs = { count: number; timeoutSec: number; json: boolean };
-
-function inboxSocketPath(sessionId: string): string {
-  // macOS sun_path 上限 104 字节，固定短哈希避免路径过长
-  const idHash = createHash("sha256").update(sessionId).digest("hex").slice(0, 16);
-  return join(subHome, "tmp", "inbox", `${idHash}.sock`);
-}
-
-function inboxErrorPath(sockPath: string): string {
-  return `${sockPath}.err`;
-}
-
-function readJsonLines(socket: Socket, onMessage: (msg: any) => void) {
-  let buf = "";
-  socket.on("data", (chunk) => {
-    buf += chunk.toString("utf8");
-    for (let nl = buf.indexOf("\n"); nl >= 0; nl = buf.indexOf("\n")) {
-      const line = buf.slice(0, nl).trim();
-      buf = buf.slice(nl + 1);
-      if (!line) continue;
-      try { onMessage(JSON.parse(line)); } catch {}
-    }
-  });
-}
-
-function probeSocket(sockPath: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const s = createConnection(sockPath);
-    const done = (ok: boolean) => { s.destroy(); resolve(ok); };
-    s.setTimeout(INBOX_PROBE_TIMEOUT_MS, () => done(false));
-    s.once("connect", () => done(true));
-    s.once("error", () => done(false));
-  });
-}
-
-function createInboxHub(sockPath: string, onIdle?: () => void, idleMs = INBOX_IDLE_MS) {
-  const queue: InboxMessage[] = [];
-  const sockets = new Set<Socket>();
-  let waiter: { socket: Socket; want: number; inFlight: InboxMessage[]; acked: boolean } | null = null;
-  let idleTimer: ReturnType<typeof setTimeout> | null = null;
-  let bound = false;
-
-  const armIdle = () => {
-    if (idleTimer) clearTimeout(idleTimer);
-    if (!onIdle) return;
-    idleTimer = setTimeout(() => { if (!waiter) onIdle(); else armIdle(); }, idleMs);
-    idleTimer.unref();
-  };
-
-  const flush = () => {
-    while (waiter && waiter.inFlight.length < waiter.want && queue.length > 0) {
-      if (!waiter.socket.writable || waiter.socket.destroyed) {
-        waiter.socket.destroy();
-        return;
-      }
-      const msg = queue.shift()!;
-      waiter.inFlight.push(msg);
-      waiter.socket.write(`${JSON.stringify(msg)}\n`);
-    }
-  };
-
-  const server = createServer((socket) => {
-    sockets.add(socket);
-    armIdle();
-    socket.on("error", () => socket.destroy());
-    readJsonLines(socket, (cmd) => {
-      if (typeof cmd?.want === "number" && cmd.want > 0) {
-        if (waiter) {
-          socket.end(`${JSON.stringify({ error: "已有等待端连接当前收件箱" })}\n`);
-          return;
-        }
-        waiter = { socket, want: cmd.want, inFlight: [], acked: false };
-        flush();
-      } else if (cmd?.ack === true && waiter?.socket === socket) {
-        waiter.acked = true;
-        waiter.inFlight = [];
-        waiter = null;
-        socket.end();
-        armIdle();
-      }
-    });
-    socket.on("close", () => {
-      sockets.delete(socket);
-      if (waiter?.socket !== socket) return;
-      if (!waiter.acked && waiter.inFlight.length > 0) queue.unshift(...waiter.inFlight);
-      waiter = null;
-      armIdle();
-    });
-  });
-
-  return {
-    listen: () => new Promise<void>((resolve, reject) => {
-      mkdirSync(dirname(sockPath), { recursive: true });
-      rmSync(sockPath, { force: true });
-      server.once("error", reject);
-      server.listen(sockPath, () => {
-        server.off("error", reject);
-        server.on("error", () => {});
-        bound = true;
-        armIdle();
-        resolve();
-      });
-    }),
-    push: (msg: InboxMessage) => { queue.push(msg); armIdle(); flush(); },
-    close: async () => {
-      if (idleTimer) clearTimeout(idleTimer);
-      for (const s of sockets) s.destroy();
-      if (!bound) return;
-      bound = false;
-      await new Promise<void>((r) => server.close(() => r()));
-      rmSync(sockPath, { force: true });
-    },
-  };
-}
-
-function intercomModule(rel: string): string {
-  const full = join(intercomRoot, rel);
-  if (!existsSync(full)) throw new Error(`缺少 pi-intercom 模块（${full}）`);
-  return full;
-}
-
-async function connectIntercomMailbox(sessionId: string, onMessage: (msg: InboxMessage) => void) {
-  const [{ IntercomClient }, { spawnBrokerIfNeeded }, { loadConfig }] = await Promise.all([
-    import(intercomModule(join("broker", "client.ts"))),
-    import(intercomModule(join("broker", "spawn.ts"))),
-    import(intercomModule("config.ts")),
-  ]);
-  const icfg = loadConfig();
-  await spawnBrokerIfNeeded(icfg.brokerCommand, icfg.brokerArgs);
-  const client = new IntercomClient();
-  client.on("message", (from: any, message: any) => {
-    onMessage({
-      from: String(from?.name ?? "unknown"),
-      fromId: String(from?.id ?? ""),
-      text: String(message?.content?.text ?? message?.text ?? ""),
-      at: new Date().toISOString(),
-    });
-  });
-  const now = Date.now();
-  await client.connect(
-    { name: "agy-host", cwd: process.cwd(), model: "agy-host", pid: process.pid, startedAt: now, lastActivity: now, status: "idle" },
-    sessionId,
-  );
-  return client;
-}
-
-async function ensureAgyInbox(sessionId: string): Promise<void> {
-  const sockPath = inboxSocketPath(sessionId);
-  if (await probeSocket(sockPath)) return;
-
-  mkdirSync(dirname(sockPath), { recursive: true });
-  const errPath = inboxErrorPath(sockPath);
-  const startedAt = Date.now();
-
-  const child = spawnProcess(process.execPath, [fileURLToPath(import.meta.url), "_inbox", sessionId], {
-    detached: true,
-    stdio: "ignore",
-  });
-  child.unref();
-
-  const deadline = startedAt + INBOX_BOOT_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    if (await probeSocket(sockPath)) return;
-    if (existsSync(errPath)) {
-      try {
-        if (statSync(errPath).mtimeMs >= startedAt - INBOX_POLL_MS) {
-          throw new Error(readFileSync(errPath, "utf8").trim() || "收件箱启动失败");
-        }
-      } catch (e: any) {
-        if (e.code !== "ENOENT") throw e;
-      }
-    }
-    await sleep(INBOX_POLL_MS);
-  }
-  throw new Error(`收件箱启动超时（${INBOX_BOOT_TIMEOUT_MS / 1000}s）`);
-}
-
-async function runInboxDaemon(sessionId: string) {
-  const sockPath = inboxSocketPath(sessionId);
-  const errPath = inboxErrorPath(sockPath);
-  if (await probeSocket(sockPath)) return;
-
-  let client: Awaited<ReturnType<typeof connectIntercomMailbox>> | null = null;
-  let hub: ReturnType<typeof createInboxHub> | null = null;
-  try {
-    let stopResolve!: () => void;
-    const stopPromise = new Promise<void>((r) => { stopResolve = r; });
-    hub = createInboxHub(sockPath, stopResolve);
-    // 先在 pi-intercom 注册独占 sessionId，确认胜出后再绑定本地 socket，防止并发竞态删掉活 socket
-    client = await connectIntercomMailbox(sessionId, (m) => hub!.push(m));
-    client.on("disconnected", stopResolve);
-    process.once("SIGINT", stopResolve);
-    process.once("SIGTERM", stopResolve);
-    await hub.listen();
-    rmSync(errPath, { force: true });
-    await stopPromise;
-  } catch (e: any) {
-    if (e?.name === "IntercomSessionHeldError") {
-      for (let i = 0; i < 10; i++) {
-        if (await probeSocket(sockPath)) return;
-        await sleep(INBOX_POLL_MS);
-      }
-    } else if (await probeSocket(sockPath)) {
-      return;
-    }
-    try { writeFileSync(errPath, String(e?.message ?? e)); } catch {}
-    process.exitCode = 1;
-  } finally {
-    await hub?.close().catch(() => {});
-    await client?.disconnect().catch(() => {});
-  }
-}
-
-function waitOverSocket(sockPath: string, count: number, timeoutMs: number): Promise<InboxMessage[]> {
-  return new Promise((resolve, reject) => {
-    const s = createConnection(sockPath);
-    const items: InboxMessage[] = [];
-    let ackSent = false;
-    let settled = false;
-    const finish = (err?: Error) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      process.off("SIGINT", onSig);
-      process.off("SIGTERM", onSig);
-      if (err) { s.destroy(); reject(err); }
-      else resolve(items);
-    };
-    const onSig = (sig: NodeJS.Signals) => finish(new Error(`wait 中断（收到 ${sig}）`));
-    const timer = setTimeout(() => finish(new Error(`wait 超时（${Math.round(timeoutMs / 1000)}s 内收到 ${items.length}/${count} 条回传）`)), timeoutMs);
-    process.once("SIGINT", onSig);
-    process.once("SIGTERM", onSig);
-
-    s.once("error", (e) => finish(new Error(`连接收件箱失败（${e.message}）`)));
-    s.once("connect", () => s.write(`${JSON.stringify({ want: count })}\n`));
-    readJsonLines(s, (msg) => {
-      if (settled || ackSent) return;
-      if (typeof msg?.error === "string") { finish(new Error(msg.error)); return; }
-      items.push(msg as InboxMessage);
-      if (items.length >= count) {
-        ackSent = true;
-        // 等服务端读完 ack 并主动关闭连接，确保返回后立即发起的下一次 wait 不会撞上旧 waiter
-        s.write(`${JSON.stringify({ ack: true })}\n`);
-      }
-    });
-    s.once("close", () => {
-      if (ackSent) finish();
-      else finish(new Error(`收件箱连接中断（已收到 ${items.length}/${count} 条）`));
-    });
-  });
-}
-
-function parseWaitArgs(argv: string[]): WaitArgs | { error: string } {
-  let count = 1;
-  let timeoutSec = DEFAULT_WAIT_TIMEOUT_SEC;
-  let json = false;
-  const parsePosInt = (raw: string | undefined, flag: string) => {
-    if (raw === undefined) return `${flag} 缺少参数值`;
-    if (!/^[1-9][0-9]*$/.test(raw)) return `${flag} 必须是正整数，收到 '${raw}'`;
-    return Number(raw);
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === "--json") { json = true; continue; }
-    if (a === "--count" || a.startsWith("--count=")) {
-      const r = parsePosInt(a === "--count" ? argv[++i] : a.slice("--count=".length), "--count");
-      if (typeof r === "string") return { error: r };
-      count = r;
-    } else if (a === "--timeout" || a.startsWith("--timeout=")) {
-      const r = parsePosInt(a === "--timeout" ? argv[++i] : a.slice("--timeout=".length), "--timeout");
-      if (typeof r === "string") return { error: r };
-      timeoutSec = r;
-    } else {
-      return { error: `wait 不支持参数 '${a}'` };
-    }
-  }
-  return { count, timeoutSec, json };
-}
-
-async function waitCommand(argv: string[]) {
-  if (process.env.PASEO_AGENT_ID?.trim()) {
-    console.error("spawn-subagent: context-error: Paseo 环境由 notifyOnFinish 自动唤醒，无需 wait");
-    process.exit(1);
-  }
-  let host: TerminalHost;
-  try { host = resolveTerminalIntercom(); } catch (e: any) {
-    console.error(`spawn-subagent: context-error: ${e.message}`);
-    process.exit(1);
-  }
-  if (!host.isAgyHost) {
-    console.error("spawn-subagent: context-error: Pi 会话由 intercom 自动唤醒，无需 wait");
-    process.exit(1);
-  }
-  const parsed = parseWaitArgs(argv);
-  if ("error" in parsed) {
-    console.error(`spawn-subagent: ${parsed.error}`);
-    process.exit(1);
-  }
-  try {
-    await ensureAgyInbox(host.intercom);
-  } catch (e: any) {
-    console.error(`spawn-subagent: context-error: ${e.message ?? e}`);
-    process.exit(1);
-  }
-  try {
-    const msgs = await waitOverSocket(inboxSocketPath(host.intercom), parsed.count, parsed.timeoutSec * 1000);
-    console.log(parsed.json
-      ? JSON.stringify(msgs, null, 2)
-      : msgs.map((m) => `from: ${m.from}\n${m.text}`).join("\n\n"));
-  } catch (e: any) {
-    console.error(`spawn-subagent: transient: ${e.message ?? e}`);
-    process.exit(1);
-  }
-}
-
-type AgyMeta = { agentName: string; profile: string; intercom: string; readOnly: boolean; promptFile?: string };
-type AgyRoot = { conversationId: string; transcriptPath: string };
-type AgyStep = { type?: string; step_index?: number; content?: string; tool_calls?: unknown[] };
-
-function readJson<T>(file: string): T | null {
-  try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; }
-}
-
-function agySteps(transcript: string): AgyStep[] {
-  if (!existsSync(transcript)) return [];
-  return readFileSync(transcript, "utf8").split("\n").flatMap((line) => {
-    try { return [JSON.parse(line)]; } catch { return []; }
-  });
-}
-
-function agyFinalReply(steps: AgyStep[]): AgyStep | null {
-  const lastUser = steps.findLastIndex((s) => s.type === "USER_INPUT");
-  const last = steps.slice(lastUser + 1).findLast((s) => s.type === "PLANNER_RESPONSE");
-  return last && !last.tool_calls?.length ? last : null;
-}
-
-const agyResponded = (steps: AgyStep[]) => steps.some((s) => s.type === "PLANNER_RESPONSE");
-
-// transcript 要等首条回复完成才写入，高档位模型首轮思考常超过健康门期限且磁盘上没有流式信号。
-// 额度、认证等快速失败会以 Stop 报错或进程退出出现，所以会话启动后安静超过宽限即视为健康
-const AGY_QUIET_HEALTHY_MS = 20_000;
-
-function observeAgy(runDir: string): HealthObservation {
-  const rootFile = join(runDir, "root.json");
-  const root = readJson<AgyRoot>(rootFile);
-  const stop = readJson<{ terminationReason: string; error: string }>(join(runDir, "stop.json"));
-  if (root && agyResponded(agySteps(root.transcriptPath))) return { status: "healthy" };
-  if (stop) return { status: "error", final: true, reason: stop.error || `agy 在模型响应前停止（${stop.terminationReason}）` };
-  if (root && Date.now() - statSync(rootFile).mtimeMs > AGY_QUIET_HEALTHY_MS) return { status: "healthy" };
-  return { status: "none" };
-}
-
-function agySystemMessage(meta: AgyMeta): string {
-  const body = meta.promptFile ? readFileSync(meta.promptFile, "utf8").trim() : "";
-  const rules = [
-    `你是 spawn-subagent 派发的子代理（profile: ${meta.profile}，agent 名: ${meta.agentName}），为另一个会话里的主代理工作。`,
-    "每轮结束时，你的最终回复会被自动原样转发给主代理；不要调用任何工具回传。",
-    "不派生子代理，不用 ask_question 向用户提问：缺信息或受阻时，在最终回复里写明原因与所需信息。",
-    ...(meta.readOnly ? ["你是只读角色：不要修改任何文件，包括通过命令修改。"] : []),
-  ];
-  return `${body}\n\n## spawn-subagent 约定\n${rules.map((r) => `- ${r}`).join("\n")}`.trim();
-}
-
-function sendIntercom(meta: AgyMeta, text: string, cwd?: string) {
-  const r = spawnSync(process.execPath, [
-    intercomCli, "send", "--to", meta.intercom, "--name", meta.agentName, "--text", text, "--json",
-  ], { encoding: "utf8", timeout: 20_000, cwd: cwd && existsSync(cwd) ? cwd : undefined });
-  if (r.status !== 0) throw new Error(`intercom 投递失败: ${(r.stdout || r.stderr || String(r.error)).trim()}`);
-}
-
-function agyHookEvent(event: string, input: any, meta: AgyMeta, runDir: string): object {
-  const rootFile = join(runDir, "root.json");
-  if (event === "session-start") {
-    try {
-      writeFileSync(rootFile, JSON.stringify({ conversationId: input.conversationId, transcriptPath: input.transcriptPath }), { flag: "wx" });
-    } catch (e: any) {
-      if (e.code === "EEXIST") return {};
-      throw e;
-    }
-    return { injectSteps: [{ systemMessage: { systemMessage: agySystemMessage(meta) } }] };
-  }
-  if (event === "pre-tool") {
-    const tool = String(input.toolCall?.name ?? "");
-    if (AGY_EDIT_TOOLS.includes(tool)) {
-      return meta.readOnly
-        ? { decision: "deny", reason: `只读 profile（${meta.profile}）不能修改文件` }
-        : { decision: "allow" };
-    }
-    return { decision: "deny", reason: `spawn-subagent 子代理不能使用 ${tool}：不派生子代理，也不向用户提问；受阻时在最终回复中说明` };
-  }
-  if (event === "stop") {
-    const root = readJson<AgyRoot>(rootFile);
-    if (root?.conversationId !== input.conversationId) return {};
-    if (input.fullyIdle === false && !input.error) return {};
-    writeFileSync(join(runDir, "stop.json"), JSON.stringify({ terminationReason: input.terminationReason, error: input.error ?? "" }));
-    const steps = agySteps(root.transcriptPath);
-    if (!agyResponded(steps) && !existsSync(join(runDir, "gated"))) return {};
-    const final = agyFinalReply(steps);
-    const key = `${steps.length}`;
-    const sentFile = join(runDir, "sent");
-    if (existsSync(sentFile) && readFileSync(sentFile, "utf8") === key) return {};
-    let body = final?.content?.trim() || `agy 已停止（${input.terminationReason}），本轮没有最终回复`;
-    if (input.error) body = `agy 中断（${input.terminationReason}）: ${input.error}${final?.content ? `\n\n${final.content.trim()}` : ""}`;
-    sendIntercom(meta, `[${meta.agentName}]\n${body}`, input.cwd);
-    writeFileSync(sentFile, key);
-  }
-  return {};
-}
-
-async function agyHook(event: string) {
-  const runDir = process.env[AGY_RUN_ENV] ?? "";
-  let reply: object = {};
-  try {
-    const input = JSON.parse(await Bun.stdin.text());
-    const meta = readJson<AgyMeta>(join(runDir, "meta.json"));
-    if (!meta) throw new Error(`派发目录缺 meta.json: ${runDir}`);
-    reply = agyHookEvent(event, input, meta, runDir);
-  } catch (e: any) {
-    try { appendFileSync(join(runDir, "hook.log"), `${new Date().toISOString()} ${event}: ${e.stack ?? e}\n`); } catch { /* 目录不可写 */ }
-    // hook 失败时 agy 默认放行，受限工具必须显式拒绝，否则只读约束失效
-    if (event === "pre-tool") reply = { decision: "deny", reason: `spawn-subagent hook 出错: ${e.message ?? e}` };
-  }
-  console.log(JSON.stringify(reply));
-}
-
-type DispatchResult = {
-  profile: string;
-  slug: string;
-  model: string;
-  thinking: string;
-  pane: string;
-  agentName: string;
-  healthy: boolean;
-  reason?: string;
-};
-
-type Launched = {
-  term: Term;
-  agent: Agent;
-  slug: string;
-  pane: string;
-  agentName: string;
-  observe: () => HealthObservation;
-  onHealthy?: () => void;
-  alive?: () => boolean;
-};
-
-function launchInTerminal(
-  ctx: { term: Term; intercom: string },
-  g: Agent,
-  slug: string,
-  task: string,
-): Launched {
-  const ts = Date.now().toString(36);
-  const p = g.name.toLowerCase();
-  const slugBudget = 32 - 1 - ts.length - 1 - p.length;
-  let agentName: string;
-  if (slugBudget >= 1) {
-    agentName = `${p}-${slug.slice(0, slugBudget).replace(/-$/, "")}-${ts}`;
-  } else {
-    agentName = `${p.slice(0, 32 - 1 - ts.length).replace(/-$/, "")}-${ts}`;
-  }
-  if (agentName.length > 32) throw new Error(`无法构造 32 字符内的 agent 名（profile='${g.name}' slug='${slug}'）`);
-
-  const promptFile = writeAgentBody(p, g.body);
-  let launch: Launch;
-  let prompt: string;
-  if (g.runner === "agy") {
-    launch = agyLaunch(g, agentName, ctx.intercom, promptFile);
-    prompt = `你是通过 spawn-subagent 启动的 agy 子代理（profile: ${g.name}），按系统消息中的 spawn-subagent 约定工作。
-
-任务原文:
----
-${task}
----`;
-  } else {
-    prepareEnv(g.exclude);
-    launch = piLaunch(g, promptFile);
-    prompt = `你是通过 spawn-subagent 启动的 pi 子代理（profile: ${g.name}）。
-
-回传协议:
-- 完成或受阻时，用 intercom 工具向主代理 session 发送一条结论消息:
-  intercom({ action: "send", to: "${ctx.intercom}", message: "<结论>" })
-- 结论消息第一行必须是 [${agentName}]（你的 agent 名），供主代理对账。
-- 消息格式由下方任务描述，不设固定字段。
-- 阻塞或失败时保留当前 pane 供主代理检查，不要自行关闭。
-
-任务原文:
----
-${task}
----`;
-  }
-  const { pane, alive } = ctx.term.start({ agentName, profile: p, slug, launch, prompt });
-  return { term: ctx.term, agent: g, slug, pane, agentName, observe: launch.observe, onHealthy: launch.onHealthy, alive };
-}
-
-function classifyFailure(reason: string): string {
-  return CONFIG_ERROR.test(reason)
-    ? `config-error: ${reason}`
-    : `transient: ${reason}`;
-}
-
-async function gateAgent(l: Launched, timeoutMs: number): Promise<DispatchResult> {
-  const gate = await healthGate(l.observe, l.alive, timeoutMs);
-  const reason = gate && !gate.healthy ? classifyFailure(gate.reason ?? "") : (gate ? undefined : "transient: health-check timeout (no model response)");
-  if (reason) {
-    try { l.term.close(l.pane); } catch {}
-    return {
-      profile: l.agent.name, slug: l.slug, model: displayModel(l.agent), thinking: displayThinking(l.agent),
-      pane: "-", agentName: l.agentName, healthy: false, reason,
-    };
-  }
-  l.onHealthy?.();
-  return {
-    profile: l.agent.name, slug: l.slug, model: displayModel(l.agent), thinking: displayThinking(l.agent),
-    pane: l.pane, agentName: l.agentName, healthy: true,
-  };
-}
-
-type SingleArgs = {
-  profile: string;
-  slug: string;
-  overrides: Overrides;
-  dryRun: boolean;
-  task: string;
-};
-
-function parseSingleArgs(argv: string[]): SingleArgs | { error: string } {
-  const sep = argv.indexOf("--");
-  const head = sep >= 0 ? argv.slice(0, sep) : argv;
-  const positional: string[] = [];
-  const overrides: Overrides = {};
-  let dryRun = false;
-  let sawFlag = false;
+async function cmdSpawn(argv: readonly string[]): Promise<void> {
+  const sep = argv.indexOf("--")
+  const head = sep >= 0 ? argv.slice(0, sep) : argv
+  const positional: string[] = []
+  const overrides: Overrides = {}
+  let dryRun = false
+  let sawFlag = false
 
   for (let i = 0; i < head.length; i++) {
-    const arg = head[i];
-    if (arg === "--dry-run") {
-      dryRun = true;
-      sawFlag = true;
-    } else if (arg === "--model" || arg.startsWith("--model=")) {
-      const val = arg === "--model" ? head[++i] : arg.slice("--model=".length);
-      if (val === undefined) return { error: "--model 缺少参数值" };
-      overrides.model = val;
-      sawFlag = true;
-    } else if (arg === "--thinking" || arg.startsWith("--thinking=")) {
-      const val = arg === "--thinking" ? head[++i] : arg.slice("--thinking=".length);
-      if (val === undefined) return { error: "--thinking 缺少参数值" };
-      overrides.thinking = val;
-      sawFlag = true;
-    } else if (arg.startsWith("-")) {
-      return { error: `未知参数 '${arg}'（任务文本请放在 '--' 之后）` };
+    const a = head[i]!
+    if (a === "--dry-run") {
+      dryRun = true
+      sawFlag = true
+    } else if (a === "--model" || a.startsWith("--model=")) {
+      ;[overrides.model, i] = readFlag(head, i, "--model")
+      sawFlag = true
+    } else if (a === "--thinking" || a.startsWith("--thinking=")) {
+      ;[overrides.thinking, i] = readFlag(head, i, "--thinking")
+      sawFlag = true
+    } else if (a.startsWith("-")) {
+      throw new CliError("usage", `未知参数 '${a}'（任务文本请放在 '--' 之后）`)
     } else {
-      positional.push(arg);
+      positional.push(a)
     }
   }
 
-  let profile: string;
-  let slug: string;
-  let task: string;
+  let profile: string
+  let slug: string
+  let task: string
   if (sep >= 0) {
     if (positional.length !== 2) {
-      return { error: `分隔符 '--' 前需要 <profile> <slug> 两个位置参数，收到 ${positional.length} 个` };
+      throw new CliError("usage", `分隔符 '--' 前需要 <profile> <slug> 两个位置参数，收到 ${positional.length} 个`)
     }
-    [profile, slug] = positional;
-    task = argv.slice(sep + 1).join(" ");
+    ;[profile, slug] = positional as [string, string]
+    task = argv.slice(sep + 1).join(" ")
   } else {
-    if (sawFlag) return { error: "使用 --model / --thinking / --dry-run 时，请用 '--' 分隔任务文本" };
-    if (positional.length < 3) return { error: "参数不足，需要 <profile> <slug> -- <task>" };
-    [profile, slug] = positional;
-    task = positional.slice(2).join(" ");
+    if (sawFlag) throw new CliError("usage", "使用 --model / --thinking / --dry-run 时，请用 '--' 分隔任务文本")
+    if (positional.length < 3) throw new CliError("usage", "参数不足，需要 <profile> <slug> -- <task>")
+    ;[profile, slug] = positional as [string, string]
+    task = positional.slice(2).join(" ")
   }
+  if (!/^[a-z0-9-]+$/.test(slug)) throw new CliError("usage", `slug 只能含小写字母/数字/连字符: '${slug}'`)
+  if (!task.trim()) throw new CliError("usage", "task 不能为空")
 
-  if (!slug.match(/^[a-z0-9-]+$/)) {
-    return { error: `slug 只能含小写字母/数字/连字符: '${slug}'` };
-  }
-  if (!task.trim()) return { error: "task 不能为空" };
-  return { profile, slug, overrides, dryRun, task };
-}
+  const backend = await resolveBackend({ requireHost: true, forDispatch: true })
+  const resolved = resolveAgent(profile, subCfg, { overrides })
+  if ("error" in resolved) throw new CliError("config", `profile '${profile}' 无法解析（${resolved.error}）`)
+  const agent = resolved.agent
+  const modelErr = await validateAgentModel(agent, {
+    isPaseo: backend.kind === "paseo",
+    loadCatalog: backend.loadCatalog,
+  })
+  if (modelErr) throw new CliError("config", modelErr)
 
-async function spawn(args: SingleArgs) {
-  const ctx = await requireContext();
-  const resolved = resolveAgent(args.profile, { overrides: args.overrides });
-  if ("error" in resolved) {
-    console.error(`spawn-subagent: config-error: profile '${args.profile}' 无法解析（${resolved.error}）`);
-    process.exit(1);
-  }
-  const g = resolved.agent;
-
-  try {
-    const modelErr = await validateAgentModel(g, ctx.kind, ctx.kind === "paseo" ? ctx.paseo : undefined);
-    if (modelErr) {
-      console.error(`spawn-subagent: config-error: ${modelErr}`);
-      process.exit(1);
-    }
-  } catch (e: any) {
-    console.error(`spawn-subagent: config-error: ${e.message ?? e}`);
-    process.exit(1);
-  }
-
-  if (args.dryRun) {
+  if (dryRun) {
     console.log(
-      `dry-run: profile=${g.name} slug=${args.slug} runner=${g.runner} access=${canEdit(g.tools) ? "rw" : "ro"} model=${displayModel(g)} thinking=${displayThinking(g)} backend=${ctx.kind}`,
-    );
-    return;
+      `dry-run: profile=${agent.name} slug=${slug} runner=${agent.runner} access=${canEdit(agent.tools) ? "rw" : "ro"} model=${displayModel(agent)} thinking=${displayThinking(agent)} backend=${backend.kind}`,
+    )
+    return
   }
-
-  if (ctx.kind === "paseo") {
-    const r = await spawnViaPaseo(ctx.paseo, g, args.slug, args.task);
-    if (!r.healthy) {
-      console.error(`spawn-subagent: ${r.reason}`);
-      process.exit(1);
-    }
-    console.error(`spawned ${r.profile} (${r.model}, think=${r.thinking}, backend=paseo) -> ${r.pane}`);
-    console.log(r.pane);
-    return;
+  const [r] = await backend.dispatch([{ agent, slug, task }])
+  if (!r || !r.healthy) {
+    console.error(`spawn-subagent: ${r?.reason ?? "transient: 健康检查失败"}`)
+    process.exitCode = 1
+    return
   }
+  console.error(`spawned ${r.profile} (${r.model}, think=${r.thinking}, backend=${backend.kind}) -> ${r.pane}`)
+  console.log(r.pane)
+}
 
+async function cmdBatch(argv: readonly string[]): Promise<void> {
+  let manifest: string | undefined
+  let json = false
+  let dryRun = false
+  for (const a of argv) {
+    if (a === "--json") json = true
+    else if (a === "--dry-run") dryRun = true
+    else if (a.startsWith("-") && a !== "-") throw new CliError("usage", `batch 不支持参数 '${a}'`)
+    else if (!manifest) manifest = a
+    else throw new CliError("usage", `batch 收到多余位置参数 '${a}'`)
+  }
+  if (!manifest) throw new CliError("usage", "batch 需要 manifest 文件路径（或 '-'）")
+
+  let raw: string
   try {
-    await ensureHostMailbox(ctx);
-    const r = await gateAgent(launchInTerminal(ctx, g, args.slug, args.task), 45_000);
-    if (!r.healthy) {
-      console.error(`spawn-subagent: 模型失效（${r.reason}）`);
-      process.exit(1);
-    }
-    console.error(`spawned ${r.profile} (${r.model}, think=${r.thinking}, backend=${ctx.kind}) -> ${r.pane}`);
-    console.log(r.pane);
+    raw = manifest === "-" ? await Bun.stdin.text() : readFileSync(manifest, "utf8")
   } catch (e: any) {
-    console.error("spawn-subagent: 启动失败:", String(e.message ?? e));
-    process.exit(1);
+    throw new CliError("config", `无法读取 manifest '${manifest}': ${e?.message ?? e}`)
   }
-}
+  const entries = parseBatchManifest(raw, subCfg)
+  const backend = await resolveBackend({ requireHost: true, forDispatch: true })
+  const isPaseo = backend.kind === "paseo"
 
-function composeTask(sharedTask: string, agentTask: string | undefined): string {
-  if (!sharedTask) return agentTask ?? "";
-  if (!agentTask) return sharedTask;
-  return `${sharedTask}\n\n专项任务:\n---\n${agentTask}`;
-}
-
-function readOptionalOverrideField(
-  obj: Record<string, unknown>,
-  key: "model" | "thinking",
-  where: string,
-): { value?: string; error?: string } {
-  if (!(key in obj) || obj[key] === undefined) return {};
-  const v = obj[key];
-  if (key === "thinking" && v === null) return { value: "" };
-  if (typeof v !== "string") return { error: `${where} 的 ${key} 字段必须是字符串` };
-  if (key === "model" && !v.trim()) return { error: `${where} 的 model 不能为空字符串` };
-  return { value: v };
-}
-
-// json: stdout 只输出一个 JSON 数组，进度与逐行结果走 stderr
-// 退出码: 0 全部成功；1 全部失败或派发前失败；2 部分失败（健康的仍在运行，调用方不可整体重试，否则会重复派发）
-async function batch(manifestPath: string, opts: { json: boolean; dryRun: boolean }) {
-  let manifest: any;
-  try {
-    manifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
-  } catch (e: any) {
-    console.error(`spawn-subagent: manifest 解析失败: ${e.message}`);
-    process.exit(1);
-  }
-  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
-    console.error("spawn-subagent: manifest 必须是 JSON 对象");
-    process.exit(1);
-  }
-  const sharedTask = manifest.task ?? "";
-  if (typeof sharedTask !== "string") {
-    console.error("spawn-subagent: manifest 顶层 task 必须是字符串");
-    process.exit(1);
-  }
-  const rawAgents = manifest.agents;
-  if (!Array.isArray(rawAgents) || rawAgents.length === 0) {
-    console.error("spawn-subagent: manifest 需要非空 agents 数组");
-    process.exit(1);
-  }
-
-  const errors: string[] = [];
-  const topModel = readOptionalOverrideField(manifest, "model", "manifest 顶层");
-  const topThinking = readOptionalOverrideField(manifest, "thinking", "manifest 顶层");
-  if (topModel.error) errors.push(topModel.error);
-  if (topThinking.error) errors.push(topThinking.error);
-
-  let cachedCfg: ModelConfig | null | undefined;
-  const lazyLoadCfg = (): ModelConfig => {
-    if (cachedCfg === undefined) cachedCfg = loadModelConfig();
-    return cachedCfg;
-  };
-
-  const entries: { agent: Agent; slug: string; task: string }[] = [];
-  for (let idx = 0; idx < rawAgents.length; idx++) {
-    const a = rawAgents[idx];
-    const where = `agents[${idx}]`;
-    const isObj = typeof a === "object" && a !== null && !Array.isArray(a);
-    if (typeof a !== "string" && !isObj) {
-      errors.push(`${where} 必须是字符串或对象`);
-      continue;
-    }
-    const profile = typeof a === "string" ? a : a.profile;
-    if (typeof profile !== "string" || !profile.trim()) {
-      errors.push(`${where} 缺少字符串 profile`);
-      continue;
-    }
-    const slugRaw = typeof a === "string" ? undefined : a.slug;
-    if (slugRaw !== undefined && typeof slugRaw !== "string") {
-      errors.push(`${where} 的 slug 必须是字符串`);
-      continue;
-    }
-    const entryTask = typeof a === "string" ? undefined : a.task;
-    if (entryTask !== undefined && typeof entryTask !== "string") {
-      errors.push(`${where} 的 task 必须是字符串`);
-      continue;
-    }
-    const entryModel = isObj ? readOptionalOverrideField(a, "model", where) : {};
-    const entryThinking = isObj ? readOptionalOverrideField(a, "thinking", where) : {};
-    if (entryModel.error) errors.push(entryModel.error);
-    if (entryThinking.error) errors.push(entryThinking.error);
-
-    const overrides: Overrides = {
-      model: entryModel.value !== undefined ? entryModel.value : topModel.value,
-      thinking: entryThinking.value !== undefined ? entryThinking.value : topThinking.value,
-    };
-
-    const task = composeTask(sharedTask, entryTask);
-    const slug = slugRaw ?? profile.replace(/^reviewer-/i, "").replace(/[^a-z0-9-]/gi, "-").toLowerCase();
-    if (!slug.match(/^[a-z0-9-]+$/)) errors.push(`${where} 的 slug '${slug}' 只能含小写/数字/连字符`);
-    if (!task.trim()) errors.push(`${where}（profile '${profile}'）的 task 为空`);
-
-    const resolved = resolveAgent(profile, { loadCfg: lazyLoadCfg, overrides });
-    if ("error" in resolved) {
-      errors.push(`profile '${profile}' 无效（${resolved.error}）`);
-    } else {
-      entries.push({ agent: resolved.agent, slug, task });
-    }
-  }
-
-  if (errors.length) {
-    console.error("spawn-subagent: config-error: manifest 校验失败（未派发任何 agent）:");
-    for (const err of errors) console.error(`  - ${err}`);
-    process.exit(1);
-  }
-
-  const ctx = await requireContext();
-
-  const modelErrors: string[] = [];
+  const modelErrors = new Set<string>()
   for (const entry of entries) {
     try {
-      const err = await validateAgentModel(entry.agent, ctx.kind, ctx.kind === "paseo" ? ctx.paseo : undefined);
-      if (err) modelErrors.push(err);
+      const err = await validateAgentModel(entry.agent, { isPaseo, loadCatalog: backend.loadCatalog })
+      if (err) modelErrors.add(err)
     } catch (e: any) {
-      modelErrors.push(e.message ?? String(e));
+      modelErrors.add(e?.message ?? String(e))
     }
   }
-  if (modelErrors.length) {
-    console.error("spawn-subagent: config-error: 模型校验失败（未派发任何 agent）:");
-    for (const err of modelErrors) console.error(`  - ${err}`);
-    process.exit(1);
+  if (modelErrors.size) {
+    throw new CliError(
+      "config",
+      `模型校验失败（未派发任何 agent）:\n${[...modelErrors].map((e) => `  - ${e}`).join("\n")}`,
+    )
   }
 
-  if (opts.dryRun) {
-    if (opts.json) {
-      console.log(JSON.stringify(entries.map((e) => ({
-        profile: e.agent.name,
-        slug: e.slug,
-        runner: e.agent.runner,
-        access: canEdit(e.agent.tools) ? "rw" : "ro",
-        model: displayModel(e.agent),
-        thinking: displayThinking(e.agent),
-        backend: ctx.kind,
-      })), null, 2));
-      return;
+  if (dryRun) {
+    if (json) {
+      console.log(
+        JSON.stringify(
+          entries.map((e) => ({
+            profile: e.agent.name,
+            slug: e.slug,
+            runner: e.agent.runner,
+            access: canEdit(e.agent.tools) ? "rw" : "ro",
+            model: displayModel(e.agent),
+            thinking: displayThinking(e.agent),
+            backend: backend.kind,
+          })),
+          null,
+          2,
+        ),
+      )
+      return
     }
     for (const e of entries) {
-      console.log(`${e.agent.name}\t${e.slug}\t${displayModel(e.agent)}\t${displayThinking(e.agent)}\t${ctx.kind}\tdry-run`);
+      console.log(
+        `${e.agent.name}\t${e.slug}\t${displayModel(e.agent)}\t${displayThinking(e.agent)}\t${backend.kind}\tdry-run`,
+      )
     }
-    return;
+    return
   }
 
-  const progress = opts.json ? console.error : console.log;
-  progress(`spawn-subagent: 派发 ${entries.length} 个 agent (backend=${ctx.kind})...`);
-
-  let results: DispatchResult[];
-  if (ctx.kind === "paseo") {
-    results = await Promise.all(entries.map((entry) => spawnViaPaseo(ctx.paseo, entry.agent, entry.slug, entry.task)));
-  } else {
-    try { await ensureHostMailbox(ctx); } catch (e: any) {
-      console.error(`spawn-subagent: context-error: ${e.message ?? e}`);
-      process.exit(1);
-    }
-    const launched: { entry: { agent: Agent; slug: string; task: string }; result: Launched | null; error?: string }[] = [];
-    for (const entry of entries) {
-      try {
-        launched.push({ entry, result: launchInTerminal(ctx, entry.agent, entry.slug, entry.task) });
-      } catch (e: any) {
-        launched.push({ entry, result: null, error: String(e.message ?? e) });
-      }
-    }
-    results = await Promise.all(launched.map(async ({ entry, result, error }) => {
-      if (!result) {
-        return {
-          profile: entry.agent.name, slug: entry.slug,
-          model: displayModel(entry.agent), thinking: displayThinking(entry.agent),
-          pane: "-", agentName: "-", healthy: false, reason: `launch-error: ${error}`,
-        };
-      }
-      return gateAgent(result, 45_000);
-    }));
-  }
-
+  const progress = json ? console.error : console.log
+  progress(`spawn-subagent: 派发 ${entries.length} 个 agent (backend=${backend.kind})...`)
+  const results = await backend.dispatch(entries)
   for (const r of results) {
-    const line = `${r.profile}\t${r.slug}\t${r.model}\t${r.thinking}\t${r.pane}\t${r.healthy ? "ok" : "failed"}${r.reason ? `  (${r.reason})` : ""}`;
-    (r.healthy ? progress : console.error)(line);
+    const line = `${r.profile}\t${r.slug}\t${r.model}\t${r.thinking}\t${r.pane}\t${r.healthy ? "ok" : "failed"}${r.reason ? `  (${r.reason})` : ""}`
+    ;(r.healthy ? progress : console.error)(line)
   }
-  if (opts.json) {
-    console.log(JSON.stringify(results.map((r) => r.healthy
-      ? { profile: r.profile, slug: r.slug, model: r.model, thinking: r.thinking, id: r.pane, status: "ok" }
-      : { profile: r.profile, slug: r.slug, model: r.model, thinking: r.thinking, id: r.pane !== "-" ? r.pane : null, status: "failed", reason: r.reason }), null, 2));
+  if (json) {
+    console.log(
+      JSON.stringify(
+        results.map((r) => ({
+          profile: r.profile,
+          slug: r.slug,
+          model: r.model,
+          thinking: r.thinking,
+          id: r.healthy || r.pane !== "-" ? r.pane : null,
+          status: r.healthy ? "ok" : "failed",
+          ...(r.healthy ? {} : { reason: r.reason }),
+        })),
+        null,
+        2,
+      ),
+    )
   }
-  const failed = results.filter((r) => !r.healthy).length;
-  process.exit(failed === 0 ? 0 : failed === results.length ? 1 : 2);
+  const failed = results.filter((r) => !r.healthy).length
+  process.exitCode = failed === 0 ? 0 : failed === results.length ? 1 : 2
 }
 
-function checkHealthParser() {
-  const msg = (stopReason: string, errorMessage?: string) => JSON.stringify({ type: "message", message: { role: "assistant", stopReason, errorMessage } });
-  if (observeHealth(msg("stop")).status !== "healthy") throw new Error("健康签名自检失败");
-  if (observeHealth(`${msg("error", "503")}\n${msg("toolUse")}`).status !== "healthy") throw new Error("恢复签名自检失败");
-  if (observeHealth(msg("error", "404")).status !== "error") throw new Error("失效签名自检失败");
+async function cmdResume(argv: readonly string[]): Promise<void> {
+  const targetId = argv[0]
+  if (!targetId || targetId.startsWith("-")) throw new CliError("usage", "resume 需要 <id> -- <task>")
+  const rest = argv.slice(1)
+  const sep = rest.indexOf("--")
+  if (sep > 0) throw new CliError("usage", `resume 不支持参数 '${rest[0]}'`)
+  if (sep < 0) {
+    const bad = rest.find((a) => a.startsWith("-"))
+    if (bad) throw new CliError("usage", `resume 不支持参数 '${bad}'（任务文本请放在 '--' 之后）`)
+  }
+  const task = (sep === 0 ? rest.slice(1) : rest).join(" ")
+  if (!task.trim()) throw new CliError("usage", "resume 的 task 不能为空")
+  const backend = await resolveBackend({ requireHost: true, forDispatch: false })
+  console.log(await backend.resume(targetId, task))
 }
 
-function checkTaskComposition() {
-  if (composeTask("共享背景", "专项分工") !== "共享背景\n\n专项任务:\n---\n专项分工") {
-    throw new Error("任务组合自检失败: 共享背景与专项任务未正确组合");
-  }
-  if (composeTask("共享背景", undefined) !== "共享背景") {
-    throw new Error("任务组合自检失败: 仅共享任务时内容发生变化");
-  }
-  if (composeTask("", "专项分工") !== "专项分工") {
-    throw new Error("任务组合自检失败: 仅专项任务时内容发生变化");
-  }
-}
-
-function checkOverrideParsing() {
-  const ok = parseSingleArgs(["task-gpt", "demo", "--model", "cpa/gpt-5.6-terra", "--thinking", "high", "--dry-run", "--", "hello"]);
-  if ("error" in ok || ok.overrides.model !== "cpa/gpt-5.6-terra" || ok.overrides.thinking !== "high" || !ok.dryRun) {
-    throw new Error("单发参数解析自检失败");
-  }
-  const bad = parseSingleArgs(["task-gpt", "demo", "--unknown", "--", "hello"]);
-  if (!("error" in bad)) throw new Error("未知参数拒绝自检失败");
-
-  const agyCat = parseAgyModelsOutput(
-    "gemini-4-carbon-high  Gemini 4 Carbon (High)\ngemini-4-carbon-low  Gemini 4 Carbon (Low)\ngemini-pro-orchestrator-neon  Orchestrator (Neon)\n",
-  );
-  if (!agyCat.get("gemini-4-carbon")?.thinkings.has("high") || agyCat.get("gemini-pro-orchestrator-neon")?.thinkings.size !== 0) {
-    throw new Error("agy 模型目录解析自检失败");
-  }
-  if (validateModelSyntax("deepseek/deepseek-v4-flash:free", "pi") !== null) {
-    throw new Error(":free 模型 ID 不应被误判为 thinking 后缀");
-  }
-  if (validateModelSyntax("cpa/gpt-5.6-terra:high", "pi") === null) {
-    throw new Error(":high 简写应当被拒绝");
-  }
-  const piRpcCat = parsePiRpcModelsOutput(
-    JSON.stringify({
-      type: "response",
-      command: "get_available_models",
-      success: true,
-      data: {
-        models: [
-          {
-            provider: "cpa",
-            id: "gemini-3.8-flash",
-            reasoning: true,
-            thinkingLevelMap: { minimal: null, low: "low", medium: "medium", high: "high", xhigh: null, max: null },
-          },
-          { provider: "anthropic", id: "no-think", reasoning: false },
-        ],
-      },
-    }) + "\n",
-  );
-  const flash = piRpcCat.get("cpa/gemini-3.8-flash");
-  if (!flash || flash.thinkingOptions.includes("max") || flash.thinkingOptions.includes("minimal") || !flash.thinkingOptions.includes("high")) {
-    throw new Error("Pi RPC 按模型思考档位解析自检失败");
-  }
-  if ((piRpcCat.get("anthropic/no-think")?.thinkingOptions.length ?? -1) !== 0) {
-    throw new Error("Pi RPC 无思考模型解析自检失败");
-  }
-}
-
-async function checkInboxSocket() {
-  const okArgs = parseWaitArgs(["--count", "2", "--timeout=45", "--json"]);
-  if ("error" in okArgs || okArgs.count !== 2 || okArgs.timeoutSec !== 45 || !okArgs.json) {
-    throw new Error("wait 参数解析自检失败");
-  }
-  if (!("error" in parseWaitArgs(["--count", "0"])) || !("error" in parseWaitArgs(["--bogus"]))) {
-    throw new Error("wait 非法参数拒绝自检失败");
-  }
-
-  const sock = join(subHome, "tmp", "inbox", `check-${process.pid}.sock`);
-  const hub = createInboxHub(sock);
-  await hub.listen();
-  try {
-    const unbound = createInboxHub(sock);
-    await unbound.close();
-    if (!(await probeSocket(sock))) throw new Error("未绑定 hub.close 不应删掉活 socket");
-
-    const m1: InboxMessage = { from: "a", fromId: "1", text: "first", at: "t1" };
-    const m2: InboxMessage = { from: "b", fromId: "2", text: "second", at: "t2" };
-    hub.push(m1);
-    hub.push(m2);
-    const r1 = await waitOverSocket(sock, 1, 1_000);
-    if (r1.length !== 1 || r1[0].text !== "first") throw new Error("inbox 队列顺序自检失败");
-
-    let timedOut = false;
-    try { await waitOverSocket(sock, 2, 100); } catch { timedOut = true; }
-    if (!timedOut) throw new Error("inbox 超时自检未触发");
-
-    await new Promise<void>((resolve, reject) => {
-      const killer = createConnection(sock);
-      killer.once("error", reject);
-      killer.once("connect", () => killer.write(`${JSON.stringify({ want: 1 })}\n`));
-      killer.once("data", () => { killer.destroy(); resolve(); });
-    });
-    await sleep(30);
-
-    const w1 = waitOverSocket(sock, 2, 1_000);
-    await sleep(20);
-    let secondRejected = false;
-    try { await waitOverSocket(sock, 1, 500); } catch { secondRejected = true; }
-    if (!secondRejected) throw new Error("并发第二 waiter 拒绝自检失败");
-    hub.push({ from: "c", fromId: "3", text: "third", at: "t3" });
-    const r2 = await w1;
-    if (r2.length !== 2 || r2[0].text !== "second" || r2[1].text !== "third") {
-      throw new Error("inbox 异常断开回滚与续收自检失败");
-    }
-
-    for (let i = 0; i < 10; i++) hub.push({ from: "seq", fromId: String(i), text: `m${i}`, at: "t" });
-    for (let i = 0; i < 10; i++) {
-      const got = await waitOverSocket(sock, 1, 1_000);
-      if (got.length !== 1 || got[0].text !== `m${i}`) throw new Error(`连续无延迟 wait 自检失败（#${i}）`);
-    }
-  } finally {
-    await hub.close();
-  }
-}
-
-async function runCheck() {
-  checkHealthParser();
-  checkTaskComposition();
-  checkOverrideParsing();
-  await checkInboxSocket();
-  prepareEnv(config.exclude ?? []);
-  console.log("内置解析与健康门自检通过");
-  console.log(`派生 settings.json 就绪: ${join(homedir(), ".pi", "agent-subagent", "settings.json")}`);
-  console.log(`全局排除 exclude(subagent-config.json 统一生效): ${JSON.stringify(config.exclude ?? [])}`);
-
-  const backend: BackendKind = process.env.PASEO_AGENT_ID?.trim() ? "paseo" : "hc";
-  let paseoCtx: PaseoContext | undefined;
-  if (backend === "paseo") {
-    paseoCtx = resolvePaseoContext();
-    await validatePaseoContext(paseoCtx);
-    console.log(`Paseo 守护进程连接正常（caller=${paseoCtx.callerAgentId}）`);
-  } else {
-    try {
-      if (resolveTerminalIntercom().isAgyHost) console.log("agy 主代理收件模式就绪（使用 spawn-subagent wait 接收 pi-intercom 回传）");
-    } catch {}
-  }
-
-  for (const name of Object.keys(agyProfiles)) {
-    const r = resolveAgent(name);
-    let err: string | null;
-    try { err = "error" in r ? r.error : await validateAgentModel(r.agent, backend, paseoCtx); } catch (e: any) { err = e.message; }
-    console.log(err ? `agy profile ${name}: ${err}` : `agy profile ${name}: 模型 ${r.agent.model} (think=${displayThinking(r.agent)}) 可用`);
-  }
-  console.log();
-  listAgents();
-}
-
-const argv = process.argv.slice(2);
-const [c0, c1, ...rest] = argv;
-
-if (!c0 || c0 === "-h" || c0 === "--help") {
-  usage();
-} else if (c0 === "batch") {
-  const args = argv.slice(1);
-  let manifest: string | undefined;
-  let json = false;
-  let dryRun = false;
-  for (const a of args) {
-    if (a === "--json") json = true;
-    else if (a === "--dry-run") dryRun = true;
-    else if (a.startsWith("-")) {
-      console.error(`spawn-subagent: batch 不支持参数 '${a}'`);
-      process.exit(1);
-    } else if (!manifest) {
-      manifest = a;
+async function cmdWait(argv: readonly string[]): Promise<void> {
+  let count = 1
+  let timeoutSec = DEFAULT_WAIT_TIMEOUT_SEC
+  let json = false
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!
+    if (a === "--json") json = true
+    else if (a === "--count" || a.startsWith("--count=")) {
+      const [val, next] = readFlag(argv, i, "--count")
+      count = positiveInt(val, "--count")
+      i = next
+    } else if (a === "--timeout" || a.startsWith("--timeout=")) {
+      const [val, next] = readFlag(argv, i, "--timeout")
+      timeoutSec = positiveInt(val, "--timeout")
+      i = next
     } else {
-      console.error(`spawn-subagent: batch 收到多余位置参数 '${a}'`);
-      process.exit(1);
+      throw new CliError("usage", `wait 不支持参数 '${a}'`)
     }
   }
-  if (!manifest) {
-    console.error("spawn-subagent: batch 需要 manifest 文件路径");
-    process.exit(1);
+  if (process.env.PASEO_AGENT_ID?.trim()) {
+    throw new CliError("context", "Paseo 环境由 notifyOnFinish 自动唤醒，无需 wait")
   }
-  await batch(manifest, { json, dryRun });
-} else if (c0 === "list") {
-  const flags = argv.slice(1);
-  listAgents({ verbose: flags.includes("-v"), json: flags.includes("--json") });
-} else if (c0 === "--check") {
-  await runCheck();
-} else if (c0 === "_agy-hook") {
-  await agyHook(c1);
-} else if (c0 === "_inbox") {
-  if (!c1) process.exit(1);
-  await runInboxDaemon(c1);
-} else if (c0 === "wait") {
-  await waitCommand(argv.slice(1));
-} else if (c0 === "ps") {
-  await psAgents(argv.slice(1).includes("--json"));
-} else if (c0 === "close") {
-  if (!c1) {
-    console.error("spawn-subagent: close 需要 id、--finished 或 --all");
-    process.exit(1);
+  const host = resolveTerminalHost()
+  if (!host.isAgyHost) throw new CliError("context", "Pi 会话由 intercom 自动唤醒，无需 wait")
+  await ensureAgyInbox(host.intercom, entryScript)
+  try {
+    const msgs = await waitOverSocket(inboxSocketPath(host.intercom), count, timeoutSec * 1000)
+    console.log(json ? JSON.stringify(msgs, null, 2) : msgs.map(formatInboxMessage).join("\n\n"))
+  } catch (e: any) {
+    throw new CliError("transient", String(e.message ?? e))
   }
-  if (c1 === "--finished" || c1 === "--all") {
-    await closeAgents(c1 === "--all" ? "all" : "finished");
+}
+
+async function cmdPs(json: boolean): Promise<void> {
+  const backend = await resolveBackend({ requireHost: false, forDispatch: false })
+  if (!backend.list) throw new CliError("context", "ps 仅支持 Paseo、Herdr.app(hc) 与 Kitty")
+  const agents = await backend.list()
+  if (json) {
+    console.log(
+      JSON.stringify(
+        agents.map((a) => ({
+          id: a.id,
+          name: a.name,
+          profile: a.profile,
+          slug: a.slug,
+          state: a.state,
+          ageSeconds: Math.floor(a.ageMs / 1000),
+        })),
+        null,
+        2,
+      ),
+    )
+    return
+  }
+  const running = agents.filter((a) => a.state === "running").length
+  console.log(
+    formatTable(
+      ["ID", "PROFILE", "SLUG", "STATE", "AGE"],
+      agents.map((a) => [a.id, a.profile, a.slug, a.state, formatAge(a.ageMs)]),
+    ),
+  )
+  console.log(`${running} running, ${agents.length - running} finished`)
+}
+
+async function cmdClose(args: readonly string[]): Promise<void> {
+  if (args.length !== 1) throw new CliError("usage", "close 需要单个参数：<id>、--finished 或 --all")
+  const target = args[0]!
+  const backend = await resolveBackend({ requireHost: false, forDispatch: false })
+
+  if (target === "--finished" || target === "--all") {
+    const scope = target === "--all" ? "all" : "finished"
+    if (scope === "finished" && !backend.supportsFinished) {
+      throw new CliError(
+        "context",
+        "close --finished 仅支持 Paseo 与 Herdr.app(hc)（Kitty 窗口退出即关闭，请用 close <id> 或 close --all）",
+      )
+    }
+    if (!backend.list) throw new CliError("context", `close --${scope} 仅支持 Paseo、Herdr.app(hc) 与 Kitty`)
+    const targets = (await backend.list()).filter((a) => scope === "all" || a.state !== "running")
+    let failed = 0
+    for (const a of targets) {
+      try {
+        await backend.close(a.id)
+        console.log(`closed ${a.id} (${a.profile}, ${a.slug}, ${a.state})`)
+      } catch (e: any) {
+        failed++
+        console.error(e instanceof CliError ? e.format() : `spawn-subagent: 关闭失败: ${a.id}`)
+      }
+    }
+    console.log(`${targets.length - failed} closed`)
+    if (failed) process.exitCode = 1
+    return
+  }
+
+  if (target.startsWith("-")) throw new CliError("usage", `close 不支持参数 '${target}'`)
+  console.log(`closed ${await backend.close(target)}`)
+}
+
+async function cmdCheck(): Promise<void> {
+  await runBuiltinChecks()
+  prepareEnv(subCfg.exclude)
+  console.log("内置解析、健康门与收件箱自检通过")
+  console.log(`派生 settings.json 就绪: ${join(SUB_HOME, "settings.json")}`)
+  console.log(`全局排除 exclude(subagent-config.json 统一生效): ${JSON.stringify(subCfg.exclude)}`)
+
+  const paseoId = process.env.PASEO_AGENT_ID?.trim()
+  const isPaseo = Boolean(paseoId)
+  let loadCatalog: CatalogLoader
+  if (isPaseo) {
+    loadCatalog = (await createPaseoBackend()).loadCatalog
+    console.log(`Paseo 守护进程连接正常（caller=${paseoId}）`)
   } else {
-    await closeOne(c1);
+    loadCatalog = createTerminalCatalogLoader()
+    if (!process.env.PI_INTERCOM_SESSION_ID?.trim() && process.env[AGY_HOST_ENV]?.trim()) {
+      console.log("agy 主代理收件模式就绪（使用 spawn-subagent wait 接收 pi-intercom 回传）")
+    }
   }
-} else if (c0 === "resume") {
-  const sep = argv.indexOf("--");
-  const task = sep >= 0 ? argv.slice(sep + 1).join(" ") : rest.join(" ");
-  if (!c1 || !task.trim()) {
-    usage();
-    process.exit(1);
+
+  let agyErrors = 0
+  for (const name of Object.keys(subCfg.agyProfiles)) {
+    const r = resolveAgent(name, subCfg)
+    if ("error" in r) {
+      agyErrors++
+      console.log(`agy profile ${name}: ${r.error}`)
+      continue
+    }
+    let err: string | null
+    try {
+      err = await validateAgentModel(r.agent, { isPaseo, loadCatalog })
+    } catch (e: any) {
+      err = e?.message ?? String(e)
+    }
+    if (err) agyErrors++
+    console.log(
+      err
+        ? `agy profile ${name}: ${err}`
+        : `agy profile ${name}: 模型 ${r.agent.model} (think=${displayThinking(r.agent)}) 可用`,
+    )
   }
-  await resume(c1, task);
-} else {
-  const parsed = parseSingleArgs(argv);
-  if ("error" in parsed) {
-    console.error(`spawn-subagent: ${parsed.error}`);
-    process.exit(1);
+  console.log()
+  console.log(listAgents(subCfg, { isPaseo }))
+  if (agyErrors > 0) process.exitCode = 1
+}
+
+async function main(): Promise<void> {
+  const argv = process.argv.slice(2)
+  const [cmd, ...rest] = argv
+  if (!cmd || cmd === "-h" || cmd === "--help") return usage()
+  if (cmd === "batch") return cmdBatch(rest)
+  if (cmd === "wait") return cmdWait(rest)
+  if (cmd === "resume") return cmdResume(rest)
+  if (cmd === "close") return cmdClose(rest)
+  if (cmd === "ps") return cmdPs(assertOnlyFlags("ps", rest, ["--json"]).has("--json"))
+  if (cmd === "--check") {
+    assertOnlyFlags("--check", rest, [])
+    return cmdCheck()
   }
-  await spawn(parsed);
+  if (cmd === "list") {
+    const flags = assertOnlyFlags("list", rest, ["-v", "--json"])
+    console.log(
+      listAgents(subCfg, {
+        verbose: flags.has("-v"),
+        json: flags.has("--json"),
+        isPaseo: Boolean(process.env.PASEO_AGENT_ID?.trim()),
+      }),
+    )
+    return
+  }
+  if (cmd === "_agy-hook") return runAgyHook(rest[0] ?? "")
+  if (cmd === "_inbox") {
+    if (!rest[0]) throw new CliError("usage", "_inbox 缺少 sessionId")
+    return runInboxDaemon(rest[0])
+  }
+  return cmdSpawn(argv)
+}
+
+try {
+  await main()
+} catch (e: any) {
+  if (e instanceof CliError) {
+    console.error(e.format())
+    process.exitCode = e.exitCode
+  } else {
+    console.error(`spawn-subagent: ${e?.message ?? e}`)
+    process.exitCode = 1
+  }
 }
