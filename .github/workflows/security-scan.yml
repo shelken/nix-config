@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - hosts/**
+      - modules/features/**/*.nix
       - "**/package.json"
       - "**/settings.json"
       - utils/script/security_scan.py
@@ -33,6 +34,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -54,26 +56,26 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Extract and scan
         run: |
+          scan_containers="true"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            if ! git diff --name-only "${{ github.event.pull_request.base.sha }}...HEAD" | grep -Eq '^(hosts/|utils/script/security_scan\.py$|\.grype\.yaml$|\.github/workflows/security-scan\.yml$)'; then
+              scan_containers="false"
+            fi
+          fi
           python3 utils/script/security_scan.py extract
-          npm --prefix .sec-scan/npm install --package-lock-only --ignore-scripts --no-audit --no-fund --legacy-peer-deps &
-          p1=$!
-          grype db update &
-          p2=$!
-          wait "$p1" "$p2"
-          python3 utils/script/security_scan.py scan
+          grype db update
+          SCAN_CONTAINERS="$scan_containers" python3 utils/script/security_scan.py scan
       - name: Upload container SARIF
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles('.sec-scan/grype-containers.sarif') != ''
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with: { sarif_file: .sec-scan/grype-containers.sarif, category: grype-containers }
       - name: Upload OpenWrt SARIF
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles('.sec-scan/grype-openwrt.sarif') != ''
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with: { sarif_file: .sec-scan/grype-openwrt.sarif, category: grype-openwrt }
-      - name: Upload tools SARIF
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
-        with: { sarif_file: .sec-scan/grype-tools.sarif, category: grype-tools }
       - name: Upload npm SARIF
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles('.sec-scan/osv-npm.sarif') != ''
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with: { sarif_file: .sec-scan/osv-npm.sarif, category: osv-npm }
+      - name: Fail if any scan category errored
+        run: python3 -c 'import json, sys; e = json.load(open(".sec-scan/errors.json")); print("\n".join(e)); sys.exit(1 if e else 0)'

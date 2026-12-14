@@ -6,12 +6,12 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 IMG_RE = re.compile(r"(?P<ref>(?:[a-z0-9.-]+/)*[a-z0-9._-]+:[^\"'\s@]+@sha256:[a-f0-9]{64})")
-RENOVATE_RE = re.compile(
-    r'# renovate:\s*datasource=(?P<ds>[a-z-]+)\s+depName=(?P<dep>\S+)[ \t]*\n[^\n=]+=[ \t]*"(?P<ver>\d+\.\d+(?:\.\d+)?)"'
+RENOVATE_NPM_RE = re.compile(
+    r'# renovate:\s*datasource=npm\s+depName=(?P<dep>\S+)[ \t]*\n[^\n=]+=[ \t]*"(?P<ver>\d+\.\d+(?:\.\d+)?)"'
 )
-GH_URL_RE = re.compile(r'https://github\.com/(?P<dep>[^/\s"${]+/[^/\s"${]+)/releases/download/v?(?P<ver>[^/\s"${]+)/')
 NPM_RE = re.compile(r"^npm:(?P<name>@?[^@\s]+)@(?P<ver>[^@\s]+)$")
 VARIANT_RE = re.compile(r"-(?:full|json|tiny|openssl|nodbus-daemon)$")
+OPENWRT_RENAME = {"libc": "cpe:2.3:a:musl-libc:musl:{v}:*:*:*:*:*:*:*", "libopenssl": "cpe:2.3:a:openssl:openssl:{v}:*:*:*:*:*:*:*", "kernel": "cpe:2.3:o:linux:linux_kernel:{v}:*:*:*:*:*:*:*"}
 SKIP_DIRS = {".git", ".sec-scan", "node_modules", "result"}
 
 
@@ -20,11 +20,11 @@ def _wjson(path: Path, data: object) -> None:
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def _cdx(name: str, kind: str, comps: list[dict]) -> dict:
-    return {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1, "metadata": {"component": {"type": kind, "name": name}}, "components": comps}
+def _strict_json(path: Path) -> object:
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
-def _load_json(path: Path) -> object | None:
+def _maybe_json(path: Path) -> object | None:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, OSError):
@@ -32,7 +32,12 @@ def _load_json(path: Path) -> object | None:
 
 
 def extract(repo: Path, out: Path) -> None:
-    containers, npm_deps, skipped, openwrt, tools = {}, {}, [], [], {}
+    containers: dict[str, dict] = {}
+    npm_buckets: dict[str, dict[str, str]] = {}
+    skipped: list[dict[str, str]] = []
+    openwrt: list[dict] = []
+    openwrt_source = ""
+
     for cur, dirs, files in os.walk(repo):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         for fname in sorted(files):
@@ -43,53 +48,70 @@ def extract(repo: Path, out: Path) -> None:
                 host = parts[2] if len(parts) >= 3 and parts[1] == "vps" else (parts[1] if len(parts) >= 2 else "unknown")
                 for m in IMG_RE.finditer(path.read_text(encoding="utf-8", errors="ignore")):
                     ref = m.group("ref")
-                    containers.setdefault(ref.split("@", 1)[1], {"reference": ref, "hosts": set()})["hosts"].add(host)
-            if fname.endswith("firmware.lock.json") and isinstance(data := _load_json(path), dict):
-                for pkg, raw in sorted(data.get("manifest", {}).items()):
+                    item = containers.setdefault(ref.split("@", 1)[1], {"reference": ref, "hosts": set(), "sources": set()})
+                    item["hosts"].add(host)
+                    item["sources"].add(rel)
+            if fname.endswith("firmware.lock.json"):
+                openwrt_source = rel
+                manifest = _strict_json(path).get("manifest", {})
+                for pkg, raw in sorted(manifest.items()):
+                    if pkg.startswith(("kmod-", "luci-i18n-", "default-settings")):
+                        continue
                     ver = re.sub(r"-r\d+$", "", str(raw).split("~", 1)[0])
-                    if not pkg.startswith(("kmod-", "luci-i18n-", "default-settings")) and not re.match(r"^(?:\d{4}\.\d{2}\.\d{2}|\d+$)", ver):
-                        openwrt.append({"type": "library", "name": VARIANT_RE.sub("", pkg), "version": ver})
-            elif fname == "package.json" and isinstance(data := _load_json(path), dict):
-                for name, spec in sorted(data.get("dependencies", {}).items()):
+                    if re.match(r"^(?:\d{4}\.\d{2}\.\d{2}|\d+$)", ver):
+                        skipped.append({"source": rel, "name": f"{pkg}@{raw}", "reason": "date/integer snapshot version"})
+                        continue
+                    comp: dict[str, object] = {"type": "library", "name": VARIANT_RE.sub("", pkg), "version": ver}
+                    if pkg in OPENWRT_RENAME:
+                        comp["cpe"] = OPENWRT_RENAME[pkg].format(v=ver)
+                    openwrt.append(comp)
+            elif fname == "package.json":
+                deps = _strict_json(path).get("dependencies", {})
+                bucket = npm_buckets.setdefault(rel, {})
+                for name, spec in sorted(deps.items()):
                     s = str(spec)
                     if s.startswith("git+ssh://"):
                         skipped.append({"source": rel, "name": name, "reason": "git+ssh"})
                     else:
                         m = NPM_RE.match(s)
-                        npm_deps[m.group("name") if m else name] = m.group("ver") if m else s
-            elif path.suffix == ".json" and path.stat().st_size < 200_000 and isinstance(data := _load_json(path), dict) and isinstance(data.get("packages"), list):
-                for entry in data["packages"]:
-                    raw = entry.get("source", "") if isinstance(entry, dict) else str(entry)
-                    if raw and not raw.startswith("-"):
-                        if m := NPM_RE.match(raw):
-                            npm_deps[m.group("name")] = m.group("ver")
-                        else:
-                            skipped.append({"source": rel, "name": raw, "reason": "non-npm"})
+                        bucket[m.group("name") if m else name] = m.group("ver") if m else s
+            elif path.suffix == ".json" and path.stat().st_size < 200_000:
+                data = _strict_json(path) if fname == "settings.json" else _maybe_json(path)
+                if isinstance(data, dict) and isinstance(data.get("packages"), list):
+                    bucket = npm_buckets.setdefault(rel, {})
+                    for entry in data["packages"]:
+                        raw = entry.get("source", "") if isinstance(entry, dict) else str(entry)
+                        if raw and not raw.startswith("-"):
+                            if m := NPM_RE.match(raw):
+                                bucket[m.group("name")] = m.group("ver")
+                            else:
+                                skipped.append({"source": rel, "name": raw, "reason": "non-npm"})
             elif path.suffix == ".nix":
                 text = path.read_text(encoding="utf-8", errors="ignore")
-                for m in RENOVATE_RE.finditer(text):
-                    ds, dep, ver = m.group("ds"), m.group("dep"), m.group("ver")
-                    if ds == "npm":
-                        npm_deps[dep] = f"~{ver}.0" if re.fullmatch(r"\d+\.\d+", ver) else ver
-                    elif ds == "github-releases" and "/" in dep:
-                        owner, name = dep.split("/", 1)
-                        tools[(dep, ver)] = {"type": "application", "group": owner, "name": name, "version": ver}
-                for m in GH_URL_RE.finditer(text):
-                    owner, name = m.group("dep").split("/", 1)
-                    tools.setdefault((m.group("dep"), m.group("ver")), {"type": "application", "group": owner, "name": name, "version": m.group("ver")})
+                for m in RENOVATE_NPM_RE.finditer(text):
+                    dep, ver = m.group("dep"), m.group("ver")
+                    npm_buckets.setdefault(rel, {})[dep] = f"~{ver}.0" if re.fullmatch(r"\d+\.\d+", ver) else ver
 
-    c_list = sorted(({"reference": v["reference"], "hosts": sorted(v["hosts"])} for v in containers.values()), key=lambda x: x["reference"])
-    if not (c_list or openwrt or npm_deps or tools):
-        raise SystemExit("no inventory items extracted")
+    c_list = sorted(({"reference": v["reference"], "hosts": sorted(v["hosts"]), "sources": sorted(v["sources"])} for v in containers.values()), key=lambda x: x["reference"])
+    if not c_list or not openwrt or not npm_buckets:
+        raise SystemExit(f"incomplete inventory: containers={len(c_list)} openwrt={len(openwrt)} npm_buckets={len(npm_buckets)}")
+
+    npm_map: dict[str, str] = {}
+    for idx, (src, deps) in enumerate(sorted(npm_buckets.items()), 1):
+        if not deps:
+            continue
+        key = f"b{idx:02d}"
+        npm_map[key] = src
+        _wjson(out / f"npm/{key}/package.json", {"name": f"sec-{key}", "version": "0.0.0", "private": True, "dependencies": dict(sorted(deps.items()))})
+
     _wjson(out / "containers.json", c_list)
-    _wjson(out / "openwrt.cdx.json", _cdx("openwrt", "firmware", openwrt))
-    _wjson(out / "tools.cdx.json", _cdx("tools", "application", list(tools.values())))
-    _wjson(out / "npm/package.json", {"name": "sec-scan-npm", "version": "0.0.0", "private": True, "dependencies": dict(sorted(npm_deps.items()))})
+    _wjson(out / "openwrt.cdx.json", {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1, "components": openwrt})
+    _wjson(out / "meta.json", {"openwrt_source": openwrt_source, "npm_map": npm_map})
     _wjson(out / "skipped.json", skipped)
-    print(json.dumps({"containers": len(c_list), "openwrt": len(openwrt), "npm": len(npm_deps), "tools": len(tools), "skipped": len(skipped)}))
+    print(json.dumps({"containers": len(c_list), "openwrt": len(openwrt), "npm_buckets": len(npm_map), "npm_pkgs": sum(len(d) for d in npm_buckets.values()), "skipped": len(skipped)}))
 
 
-def _rel_sarif(path: Path, prefix: str, default_uri: str) -> dict:
+def _rewrite_sarif(path: Path, prefix: str, default_uri: str, npm_map: dict[str, str] | None = None) -> dict:
     doc = json.loads(path.read_text(encoding="utf-8"))
     for run in doc.get("runs", []):
         for res in run.get("results", []):
@@ -103,7 +125,11 @@ def _rel_sarif(path: Path, prefix: str, default_uri: str) -> dict:
                 phys = loc.setdefault("physicalLocation", {})
                 art = phys.setdefault("artifactLocation", {})
                 uri = str(art.get("uri", "")).removeprefix("file://").removeprefix(prefix).lstrip("/")
-                art["uri"] = uri or default_uri
+                if npm_map and (m := re.search(r"npm/(b\d+)/", uri)):
+                    uri = npm_map.get(m.group(1), default_uri)
+                elif not uri or uri.startswith(".sec-scan/"):
+                    uri = default_uri
+                art["uri"] = uri
                 phys.setdefault("region", {"startLine": 1})
     _wjson(path, doc)
     return doc
@@ -111,44 +137,64 @@ def _rel_sarif(path: Path, prefix: str, default_uri: str) -> dict:
 
 def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
     prefix = repo.as_posix().rstrip("/") + "/"
+    meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
     c_list = json.loads((out / "containers.json").read_text(encoding="utf-8"))
-    (out / "c").mkdir(exist_ok=True)
+    npm_map: dict[str, str] = meta["npm_map"]
+    scan_containers = os.environ.get("SCAN_CONTAINERS", "true") == "true"
+    errors: list[str] = []
+    c_res: list[tuple[str, Path, Path]] = []
+    grype_targets: list[tuple[str, Path]] = []
+    osv_doc: dict = {}
 
-    def scan_img(idx_item: tuple[int, dict]) -> tuple[str, Path, Path]:
-        idx, item = idx_item
-        ref = item["reference"]
-        target = f"registry:{'docker.io/library/' if '/' not in ref.split('@', 1)[0] else ''}{ref}"
-        sarif, jpath = out / f"c/{idx:02d}.sarif", out / f"c/{idx:02d}.json"
-        subprocess.run(["grype", target, "-o", f"sarif={sarif}", "-o", f"json={jpath}"], check=True)
-        return f"{ref.split('@', 1)[0]} ({', '.join(item['hosts'])})", sarif, jpath
+    if scan_containers:
+        try:
+            (out / "c").mkdir(exist_ok=True)
+            def scan_img(idx_item: tuple[int, dict]) -> tuple[str, Path, Path]:
+                idx, item = idx_item
+                ref = item["reference"]
+                target = f"registry:{'docker.io/library/' if '/' not in ref.split('@', 1)[0] else ''}{ref}"
+                sarif, jpath = out / f"c/{idx:02d}.sarif", out / f"c/{idx:02d}.json"
+                subprocess.run(["grype", target, "-o", f"sarif={sarif}", "-o", f"json={jpath}"], check=True)
+                return f"{ref.split('@', 1)[0]} ({', '.join(item['hosts'])})", sarif, jpath
 
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        c_res = list(pool.map(scan_img, enumerate(c_list, 1)))
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                c_res = list(pool.map(scan_img, enumerate(c_list, 1)))
+            rules, results, driver = {}, [], {"name": "grype"}
+            for idx, (_, sarif, _) in enumerate(c_res):
+                src_uri = c_list[idx]["sources"][0]
+                for run in _rewrite_sarif(sarif, prefix, src_uri).get("runs", []):
+                    drv = run.get("tool", {}).get("driver", {})
+                    if drv.get("name"):
+                        driver = {k: v for k, v in drv.items() if k != "rules"}
+                    for r in drv.get("rules", []):
+                        rules.setdefault(r["id"], r)
+                    results.extend(run.get("results", []))
+            driver["rules"] = list(rules.values())
+            _wjson(out / "grype-containers.sarif", {"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [{"tool": {"driver": driver}, "results": results}]})
+            grype_targets.extend((lbl, jp) for lbl, _, jp in c_res)
+        except Exception as exc:
+            errors.append(f"containers: {exc}")
 
-    rules, results, driver = {}, [], {"name": "grype"}
-    for _, sarif, _ in c_res:
-        for run in _rel_sarif(sarif, prefix, ".sec-scan/containers.json").get("runs", []):
-            drv = run.get("tool", {}).get("driver", {})
-            if drv.get("name"):
-                driver = {k: v for k, v in drv.items() if k != "rules"}
-            for r in drv.get("rules", []):
-                rules.setdefault(r["id"], r)
-            results.extend(run.get("results", []))
-    driver["rules"] = list(rules.values())
-    _wjson(out / "grype-containers.sarif", {"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [{"tool": {"driver": driver}, "results": results}]})
+    try:
+        subprocess.run(["grype", f"sbom:{out / 'openwrt.cdx.json'}", "-o", f"sarif={out / 'grype-openwrt.sarif'}", "-o", f"json={out / 'grype-openwrt.json'}"], check=True)
+        _rewrite_sarif(out / "grype-openwrt.sarif", prefix, meta["openwrt_source"])
+        grype_targets.append(("openwrt", out / "grype-openwrt.json"))
+    except Exception as exc:
+        errors.append(f"openwrt: {exc}")
 
-    for name in ("openwrt", "tools"):
-        subprocess.run(["grype", f"sbom:{out / f'{name}.cdx.json'}", "-o", f"sarif={out / f'grype-{name}.sarif'}", "-o", f"json={out / f'grype-{name}.json'}"], check=True)
-        _rel_sarif(out / f"grype-{name}.sarif", prefix, f".sec-scan/{name}.cdx.json")
-
-    osv = subprocess.run(["osv-scanner", "scan", "source", "-r", str(out / "npm"), "--format", "sarif", "--output-file", str(out / "osv-npm.sarif")])
-    if osv.returncode not in (0, 1):
-        raise SystemExit(osv.returncode)
-    osv_doc = _rel_sarif(out / "osv-npm.sarif", prefix, ".sec-scan/npm/package-lock.json")
+    try:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(lambda k: subprocess.run(["npm", "--prefix", str(out / f"npm/{k}"), "install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund", "--legacy-peer-deps"], check=True), sorted(npm_map)))
+        osv = subprocess.run(["osv-scanner", "scan", "source", "-r", str(out / "npm"), "--format", "sarif", "--output-file", str(out / "osv-npm.sarif")])
+        if osv.returncode not in (0, 1):
+            raise RuntimeError(f"osv-scanner exited {osv.returncode}")
+        osv_doc = _rewrite_sarif(out / "osv-npm.sarif", prefix, next(iter(npm_map.values())), npm_map)
+    except Exception as exc:
+        errors.append(f"npm: {exc}")
 
     if summary_path:
         lines, kev, crit, counts = ["## Security Scan Summary", ""], [], [], Counter()
-        for label, jpath in [(lbl, jp) for lbl, _, jp in c_res] + [("openwrt", out / "grype-openwrt.json"), ("tools", out / "grype-tools.json")]:
+        for label, jpath in grype_targets:
             for m in json.loads(jpath.read_text(encoding="utf-8")).get("matches", []):
                 v, a = m.get("vulnerability", {}), m.get("artifact", {})
                 sev = str(v.get("severity") or "Unknown")
@@ -163,9 +209,13 @@ def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
                 lines += [f"### {heading}", "| Target | CVE | Severity | Package | Fix |", "| :--- | :--- | :--- | :--- | :--- |"]
                 lines += [f"| `{t}` | `{c}` | **{s}** | `{p}` | `{f}` |" for t, c, s, p, f in sorted(set(rows))] + [""]
         if skipped := json.loads((out / "skipped.json").read_text(encoding="utf-8")):
-            lines += ["### Skipped", "| Source | Dependency | Reason |", "| :--- | :--- | :--- |"]
-            lines += [f"| `{x['source']}` | `{x['name']}` | {x['reason']} |" for x in skipped] + [""]
+            by_reason = Counter(x["reason"] for x in skipped)
+            lines += [f"Skipped: {dict(by_reason)}", ""]
+        if errors:
+            lines += ["### Scan Errors"] + [f"- `{e}`" for e in errors] + [""]
         summary_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    _wjson(out / "errors.json", errors)
 
 
 if __name__ == "__main__":
