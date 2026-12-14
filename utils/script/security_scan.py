@@ -11,7 +11,7 @@ RENOVATE_NPM_RE = re.compile(
 )
 NPM_RE = re.compile(r"^npm:(?P<name>@?[^@\s]+)@(?P<ver>[^@\s]+)$")
 VARIANT_RE = re.compile(r"-(?:full|json|tiny|openssl|nodbus-daemon)$")
-OPENWRT_RENAME = {"libc": "cpe:2.3:a:musl-libc:musl:{v}:*:*:*:*:*:*:*", "libopenssl": "cpe:2.3:a:openssl:openssl:{v}:*:*:*:*:*:*:*", "kernel": "cpe:2.3:o:linux:linux_kernel:{v}:*:*:*:*:*:*:*"}
+OPENWRT_RENAME = {"libc": "cpe:2.3:a:musl-libc:musl:{v}:*:*:*:*:*:*:*", "libopenssl": "cpe:2.3:a:openssl:openssl:{v}:*:*:*:*:*:*:*"}
 SKIP_DIRS = {".git", ".sec-scan", "node_modules", "result"}
 
 
@@ -55,11 +55,10 @@ def extract(repo: Path, out: Path) -> None:
                 openwrt_source = rel
                 manifest = _strict_json(path).get("manifest", {})
                 for pkg, raw in sorted(manifest.items()):
-                    if pkg.startswith(("kmod-", "luci-i18n-", "default-settings")):
+                    if pkg == "kernel" or pkg.startswith(("kmod-", "luci-i18n-", "default-settings")):
                         continue
                     ver = re.sub(r"-r\d+$", "", str(raw).split("~", 1)[0])
                     if re.match(r"^(?:\d{4}\.\d{2}\.\d{2}|\d+$)", ver):
-                        skipped.append({"source": rel, "name": f"{pkg}@{raw}", "reason": "date/integer snapshot version"})
                         continue
                     comp: dict[str, object] = {"type": "library", "name": VARIANT_RE.sub("", pkg), "version": ver}
                     if pkg in OPENWRT_RENAME:
@@ -140,40 +139,38 @@ def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
     meta = json.loads((out / "meta.json").read_text(encoding="utf-8"))
     c_list = json.loads((out / "containers.json").read_text(encoding="utf-8"))
     npm_map: dict[str, str] = meta["npm_map"]
-    scan_containers = os.environ.get("SCAN_CONTAINERS", "true") == "true"
     errors: list[str] = []
     c_res: list[tuple[str, Path, Path]] = []
     grype_targets: list[tuple[str, Path]] = []
     osv_doc: dict = {}
 
-    if scan_containers:
-        try:
-            (out / "c").mkdir(exist_ok=True)
-            def scan_img(idx_item: tuple[int, dict]) -> tuple[str, Path, Path]:
-                idx, item = idx_item
-                ref = item["reference"]
-                target = f"registry:{'docker.io/library/' if '/' not in ref.split('@', 1)[0] else ''}{ref}"
-                sarif, jpath = out / f"c/{idx:02d}.sarif", out / f"c/{idx:02d}.json"
-                subprocess.run(["grype", target, "-o", f"sarif={sarif}", "-o", f"json={jpath}"], check=True)
-                return f"{ref.split('@', 1)[0]} ({', '.join(item['hosts'])})", sarif, jpath
+    try:
+        (out / "c").mkdir(exist_ok=True)
+        def scan_img(idx_item: tuple[int, dict]) -> tuple[str, Path, Path]:
+            idx, item = idx_item
+            ref = item["reference"]
+            target = f"registry:{'docker.io/library/' if '/' not in ref.split('@', 1)[0] else ''}{ref}"
+            sarif, jpath = out / f"c/{idx:02d}.sarif", out / f"c/{idx:02d}.json"
+            subprocess.run(["grype", target, "-o", f"sarif={sarif}", "-o", f"json={jpath}"], check=True)
+            return f"{ref.split('@', 1)[0]} ({', '.join(item['hosts'])})", sarif, jpath
 
-            with ThreadPoolExecutor(max_workers=6) as pool:
-                c_res = list(pool.map(scan_img, enumerate(c_list, 1)))
-            rules, results, driver = {}, [], {"name": "grype"}
-            for idx, (_, sarif, _) in enumerate(c_res):
-                src_uri = c_list[idx]["sources"][0]
-                for run in _rewrite_sarif(sarif, prefix, src_uri).get("runs", []):
-                    drv = run.get("tool", {}).get("driver", {})
-                    if drv.get("name"):
-                        driver = {k: v for k, v in drv.items() if k != "rules"}
-                    for r in drv.get("rules", []):
-                        rules.setdefault(r["id"], r)
-                    results.extend(run.get("results", []))
-            driver["rules"] = list(rules.values())
-            _wjson(out / "grype-containers.sarif", {"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [{"tool": {"driver": driver}, "results": results}]})
-            grype_targets.extend((lbl, jp) for lbl, _, jp in c_res)
-        except Exception as exc:
-            errors.append(f"containers: {exc}")
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            c_res = list(pool.map(scan_img, enumerate(c_list, 1)))
+        rules, results, driver = {}, [], {"name": "grype"}
+        for idx, (_, sarif, _) in enumerate(c_res):
+            src_uri = c_list[idx]["sources"][0]
+            for run in _rewrite_sarif(sarif, prefix, src_uri).get("runs", []):
+                drv = run.get("tool", {}).get("driver", {})
+                if drv.get("name"):
+                    driver = {k: v for k, v in drv.items() if k != "rules"}
+                for r in drv.get("rules", []):
+                    rules.setdefault(r["id"], r)
+                results.extend(run.get("results", []))
+        driver["rules"] = list(rules.values())
+        _wjson(out / "grype-containers.sarif", {"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [{"tool": {"driver": driver}, "results": results}]})
+        grype_targets.extend((lbl, jp) for lbl, _, jp in c_res)
+    except Exception as exc:
+        errors.append(f"containers: {exc}")
 
     try:
         subprocess.run(["grype", f"sbom:{out / 'openwrt.cdx.json'}", "-o", f"sarif={out / 'grype-openwrt.sarif'}", "-o", f"json={out / 'grype-openwrt.json'}"], check=True)
@@ -204,10 +201,10 @@ def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
                     (kev if v.get("knownExploited") else crit).append(row)
         osv_n = sum(len(r.get("results", [])) for r in osv_doc.get("runs", []))
         lines += [f"Grype: {dict(counts)} | OSV npm advisories: **{osv_n}**", ""]
-        for heading, rows in (("CISA KEV", kev), ("Critical", crit[:30])):
+        for heading, rows in (("CISA KEV", sorted(set(kev))), ("Critical", sorted(set(crit))[:30])):
             if rows:
                 lines += [f"### {heading}", "| Target | CVE | Severity | Package | Fix |", "| :--- | :--- | :--- | :--- | :--- |"]
-                lines += [f"| `{t}` | `{c}` | **{s}** | `{p}` | `{f}` |" for t, c, s, p, f in sorted(set(rows))] + [""]
+                lines += [f"| `{t}` | `{c}` | **{s}** | `{p}` | `{f}` |" for t, c, s, p, f in rows] + [""]
         if skipped := json.loads((out / "skipped.json").read_text(encoding="utf-8")):
             by_reason = Counter(x["reason"] for x in skipped)
             lines += [f"Skipped: {dict(by_reason)}", ""]
