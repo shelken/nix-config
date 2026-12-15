@@ -118,6 +118,15 @@ def _container_alert(result: dict, rules: dict[str, dict]) -> bool:
     return not rule.get("name", "").endswith("CpeMatch") and " critical vulnerability " in description
 
 
+def _container_high_matches(doc: dict) -> list[dict]:
+    return [
+        match
+        for match in doc.get("matches", [])
+        if match.get("vulnerability", {}).get("severity") == "High"
+        and any(detail.get("type") in {"exact-direct-match", "exact-indirect-match"} for detail in match.get("matchDetails", []))
+    ]
+
+
 def _rewrite_sarif(path: Path, prefix: str, default_uri: str, npm_map: dict[str, str] | None = None, default_line: int = 1, force_default_location: bool = False) -> dict:
     doc = json.loads(path.read_text(encoding="utf-8"))
     for run in doc.get("runs", []):
@@ -207,6 +216,7 @@ def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
 
     if summary_path:
         lines, kev, crit, counts = ["## Security Scan Summary", ""], [], [], Counter()
+        container_high = [(label, len(_container_high_matches(_strict_json(jpath)))) for label, _, jpath in c_res]
         for label, jpath in grype_targets:
             for m in json.loads(jpath.read_text(encoding="utf-8")).get("matches", []):
                 v, a = m.get("vulnerability", {}), m.get("artifact", {})
@@ -217,6 +227,9 @@ def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
                     (kev if v.get("knownExploited") else crit).append(row)
         osv_n = sum(len(r.get("results", [])) for r in osv_doc.get("runs", []))
         lines += [f"Grype: {dict(counts)} | OSV npm advisories: **{osv_n}**", ""]
+        if any(count for _, count in container_high):
+            lines += ["### Container High Exact Matches", "| Image | Matches |", "| :--- | ---: |"]
+            lines += [f"| `{label}` | {count} |" for label, count in container_high if count] + [""]
         for heading, rows in (("CISA KEV", sorted(set(kev))), ("Critical", sorted(set(crit))[:30])):
             if rows:
                 lines += [f"### {heading}", "| Target | CVE | Severity | Package | Fix |", "| :--- | :--- | :--- | :--- | :--- |"]
