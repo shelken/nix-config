@@ -13,6 +13,7 @@ NPM_RE = re.compile(r"^npm:(?P<name>@?[^@\s]+)@(?P<ver>[^@\s]+)$")
 VARIANT_RE = re.compile(r"-(?:full|json|tiny|openssl|nodbus-daemon)$")
 OPENWRT_RENAME = {"libc": "cpe:2.3:a:musl-libc:musl:{v}:*:*:*:*:*:*:*", "libopenssl": "cpe:2.3:a:openssl:openssl:{v}:*:*:*:*:*:*:*"}
 SKIP_DIRS = {".git", ".sec-scan", "node_modules", "result"}
+CONTAINER_GRYPE_ENV = {"GRYPE_ADD_CPES_IF_NONE": "false", "GRYPE_MATCH_STOCK_USING_CPES": "false"}
 
 
 def _wjson(path: Path, data: object) -> None:
@@ -151,7 +152,7 @@ def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
             ref = item["reference"]
             target = f"registry:{'docker.io/library/' if '/' not in ref.split('@', 1)[0] else ''}{ref}"
             sarif, jpath = out / f"c/{idx:02d}.sarif", out / f"c/{idx:02d}.json"
-            subprocess.run(["grype", target, "-o", f"sarif={sarif}", "-o", f"json={jpath}"], check=True)
+            subprocess.run(["grype", target, "-o", f"sarif={sarif}", "-o", f"json={jpath}"], check=True, env=os.environ | CONTAINER_GRYPE_ENV)
             return f"{ref.split('@', 1)[0]} ({', '.join(item['hosts'])})", sarif, jpath
 
         with ThreadPoolExecutor(max_workers=6) as pool:
