@@ -1,7 +1,11 @@
 {
   self,
+  myvars,
   ...
 }:
+let
+  inherit (myvars.networking.hostAddress.hk1box) interface;
+in
 {
   imports = [
     ./base.nix
@@ -22,7 +26,7 @@
       flushRuleset = false;
     };
     firewall = {
-      trustedInterfaces = [ "eth0" ];
+      trustedInterfaces = [ interface ];
       # 透明代理的回包从 tun 进来，严格反向路径过滤会丢掉
       checkReversePath = "loose";
     };
@@ -34,7 +38,7 @@
     # 叫它们以后直接找主路由，流量就绕过了这台（也就绕过了代理）
     "net.ipv4.conf.all.send_redirects" = 0;
     "net.ipv4.conf.default.send_redirects" = 0;
-    "net.ipv4.conf.eth0.send_redirects" = 0;
+    "net.ipv4.conf.${interface}.send_redirects" = 0;
     "net.core.default_qdisc" = "fq";
   };
 }

@@ -48,6 +48,7 @@
     {
       lib,
       inputs,
+      myvars,
       ...
     }:
     {
@@ -65,7 +66,7 @@
         connect-timeout = 2
         filetransfer-retry-attempts = 1
         builders-use-substitutes = true
-        trusted-users = shelken nixos
+        trusted-users = ${myvars.username} nixos
         # Linux 构建由 Determinate 的 Native Linux Builder 提供，这里不配 builders / extra-platforms：
         # external-builders 由 determinate-nixd 写入 /etc/nix/nix.conf，手写会绕过开通检查。
       '';
