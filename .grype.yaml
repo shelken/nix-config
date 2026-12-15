@@ -1,0 +1,6 @@
+check-for-app-update: false
+add-cpes-if-none: true
+match:
+  stock:
+    using-cpes: true
+ignore: []
