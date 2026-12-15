@@ -111,6 +111,12 @@ def extract(repo: Path, out: Path) -> None:
     print(json.dumps({"containers": len(c_list), "openwrt": len(openwrt), "npm_buckets": len(npm_map), "npm_pkgs": sum(len(d) for d in npm_buckets.values()), "skipped": len(skipped)}))
 
 
+def _container_alert(result: dict, rules: dict[str, dict]) -> bool:
+    rule = rules.get(result.get("ruleId"), {})
+    description = str(rule.get("shortDescription", {}).get("text", "")).lower()
+    return not rule.get("name", "").endswith("CpeMatch") and any(f" {severity} vulnerability " in description for severity in ("critical", "high"))
+
+
 def _rewrite_sarif(path: Path, prefix: str, default_uri: str, npm_map: dict[str, str] | None = None) -> dict:
     doc = json.loads(path.read_text(encoding="utf-8"))
     for run in doc.get("runs", []):
@@ -167,7 +173,9 @@ def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
                 for r in drv.get("rules", []):
                     rules.setdefault(r["id"], r)
                 results.extend(run.get("results", []))
-        driver["rules"] = list(rules.values())
+        results = [result for result in results if _container_alert(result, rules)]
+        result_rule_ids = {result.get("ruleId") for result in results}
+        driver["rules"] = [rule for rule_id, rule in rules.items() if rule_id in result_rule_ids]
         _wjson(out / "grype-containers.sarif", {"$schema": "https://json.schemastore.org/sarif-2.1.0.json", "version": "2.1.0", "runs": [{"tool": {"driver": driver}, "results": results}]})
         grype_targets.extend((lbl, jp) for lbl, _, jp in c_res)
     except Exception as exc:
