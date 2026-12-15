@@ -7,23 +7,45 @@ in
   flake.modules.darwin.gui.imports = [ config.flake.modules.darwin.mise ];
   flake.modules.nixos.gui.imports = [ config.flake.modules.nixos.mise ];
 
+  flake.modules.darwin.mise.homebrew.brews = [ "mise" ];
+
   flake.modules.homeManager.mise =
     {
       lib,
       config,
+      pkgs,
+      osConfig ? { },
       ...
     }:
     let
+      isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
+      brewMise = "${osConfig.homebrew.prefix or "/opt/homebrew"}/bin/mise";
       pathExtra = ''export PATH="$PATH:$HOME/.cargo/bin"'';
+      brewActivation = shell: ''
+        if [ -x "${brewMise}" ]; then
+          eval "$("${brewMise}" activate ${shell})"
+        fi
+      '';
     in
     {
-      programs.zsh.envExtra = lib.mkIf config.programs.zsh.enable pathExtra;
-      programs.bash.bashrcExtra = lib.mkIf config.programs.bash.enable pathExtra;
+      home.packages = lib.optional isDarwin pkgs.usage;
+
+      programs.zsh = {
+        envExtra = lib.mkIf config.programs.zsh.enable pathExtra;
+        initContent = lib.mkIf (config.programs.zsh.enable && isDarwin) (brewActivation "zsh");
+      };
+      programs.bash = {
+        bashrcExtra = lib.mkIf config.programs.bash.enable pathExtra;
+        initExtra = lib.mkIf (config.programs.bash.enable && isDarwin) (brewActivation "bash");
+      };
 
       programs.mise = {
         enable = true;
-        enableZshIntegration = config.programs.zsh.enable;
-        enableBashIntegration = config.programs.bash.enable;
+        package = lib.mkIf isDarwin null;
+        enableZshIntegration = config.programs.zsh.enable && !isDarwin;
+        enableBashIntegration = config.programs.bash.enable && !isDarwin;
+        enableFishIntegration = config.programs.fish.enable && !isDarwin;
+        enableNushellIntegration = config.programs.nushell.enable && !isDarwin;
 
         globalConfig = {
           settings.activate_aggressive = true;
