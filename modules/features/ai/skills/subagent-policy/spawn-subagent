@@ -1,10 +1,11 @@
 #!/usr/bin/env bun
-import { execFileSync, execSync, spawnSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { execFileSync, execSync, spawn as spawnProcess, spawnSync } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import {
   appendFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync,
   readlinkSync, renameSync, statSync, rmSync, symlinkSync, unlinkSync, writeFileSync,
 } from "node:fs";
+import { createConnection, createServer, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -876,6 +877,8 @@ function usage() {
       批量关闭/归档当前会话派发的子代理：仅已结束的 / 全部（Paseo 与 Herdr.app(hc)）
   spawn-subagent ps [--json]
       列出当前会话派发的子代理：ID|PROFILE|SLUG|STATE|AGE（Paseo 与 Herdr.app(hc)）
+  spawn-subagent wait [--count <n>] [--timeout <sec>] [--json]
+      普通终端 agy 主代理收件：从当前会话的 pi-intercom 收件箱等待并返回 <n> 条回传（默认 count=1, timeout=300）
   spawn-subagent -h | --help
       显示本帮助
 
@@ -933,13 +936,15 @@ manifest (batch，文件路径，不支持内联 JSON 或 stdin):
   2. Herdr.app（HC_TERMINAL_ID）: 后台启动，支持 ps / close --finished|--all，经 intercom 回传。
   3. 旧 Herdr（HERDR_PANE_ID）: 右列分屏，经 intercom 回传。
   4. Kitty（KITTY_WINDOW_ID）: 右列分屏，经 intercom 回传。
+  普通终端中，主代理为 pi 时读取 PI_INTERCOM_SESSION_ID；主代理为 agy（无 PI_INTERCOM_SESSION_ID、有 ANTIGRAVITY_CONVERSATION_ID）时自动使用会话 ID 维护后台收件箱，配合后台 \`spawn-subagent wait\` 唤醒主会话。
 
 示例:
   spawn-subagent task-gpt fix-auth --model cpa/gpt-5.6-terra --thinking high -- "修复鉴权边界"
   spawn-subagent task-agy check-api --model gemini-4-hydrogen --thinking medium --dry-run -- "核查接口"
   spawn-subagent batch /tmp/review.json --json
+  spawn-subagent wait
   spawn-subagent resume <id> -- "补充检查错误处理"
-env: PASEO_AGENT_ID (PASEO_HOME) | HC_TERMINAL_ID | HERDR_PANE_ID | KITTY_WINDOW_ID, PI_INTERCOM_SESSION_ID`);
+env: PASEO_AGENT_ID (PASEO_HOME) | HC_TERMINAL_ID | HERDR_PANE_ID | KITTY_WINDOW_ID, PI_INTERCOM_SESSION_ID | ANTIGRAVITY_CONVERSATION_ID`);
 }
 
 function listAgents(opts: { verbose?: boolean; json?: boolean } = {}) {
@@ -1392,7 +1397,21 @@ function getTerminalByKind(kind: Exclude<BackendKind, "paseo">): Term {
 
 type DispatchContext =
   | { kind: "paseo"; paseo: PaseoContext }
-  | { kind: Exclude<BackendKind, "paseo">; term: Term; intercom: string };
+  | { kind: Exclude<BackendKind, "paseo">; term: Term; intercom: string; isAgyHost: boolean };
+
+type TerminalHost = { intercom: string; isAgyHost: boolean };
+
+function resolveTerminalIntercom(): TerminalHost {
+  const piId = process.env.PI_INTERCOM_SESSION_ID?.trim();
+  if (piId) return { intercom: piId, isAgyHost: false };
+  const agyId = process.env[AGY_HOST_ENV]?.trim();
+  if (agyId) return { intercom: agyId, isAgyHost: true };
+  throw new Error(`需要 PI_INTERCOM_SESSION_ID（或在 agy 会话中提供 ${AGY_HOST_ENV}）`);
+}
+
+async function ensureHostMailbox(host: TerminalHost): Promise<void> {
+  if (host.isAgyHost) await ensureAgyInbox(host.intercom);
+}
 
 async function requireContext(): Promise<DispatchContext> {
   let backend: BackendKind;
@@ -1413,9 +1432,11 @@ async function requireContext(): Promise<DispatchContext> {
     }
   }
   const term = getTerminalByKind(backend);
-  const intercom = process.env.PI_INTERCOM_SESSION_ID;
-  if (!intercom) {
-    console.error("spawn-subagent: context-error: 需要 PI_INTERCOM_SESSION_ID");
+  let ic: TerminalHost;
+  try {
+    ic = resolveTerminalIntercom();
+  } catch (e: any) {
+    console.error(`spawn-subagent: context-error: ${e.message}`);
     process.exit(1);
   }
   try {
@@ -1424,7 +1445,7 @@ async function requireContext(): Promise<DispatchContext> {
     console.error(`spawn-subagent: context-error: ${e.message}`);
     process.exit(1);
   }
-  return { kind: backend, term, intercom };
+  return { kind: backend, term, intercom: ic.intercom, isAgyHost: ic.isAgyHost };
 }
 
 async function resume(targetId: string, task: string) {
@@ -1460,12 +1481,15 @@ async function resume(targetId: string, task: string) {
     }
   }
 
-  const intercom = process.env.PI_INTERCOM_SESSION_ID;
-  if (!intercom) {
-    console.error("spawn-subagent: resume 需要 PI_INTERCOM_SESSION_ID");
+  let ic: TerminalHost;
+  try {
+    ic = resolveTerminalIntercom();
+    await ensureHostMailbox(ic);
+  } catch (e: any) {
+    console.error(`spawn-subagent: context-error: ${e.message ?? e}`);
     process.exit(1);
   }
-  const prompt = `（会话延续）新任务，完成后按首条任务的回传协议向主代理（session ${intercom}）回报结论:\n---\n${task}`;
+  const prompt = `（会话延续）新任务，完成后按首条任务的回传协议向主代理（session ${ic.intercom}）回报结论:\n---\n${task}`;
   let sent: boolean;
   try { sent = getTerminalByKind(backend).send(targetId, prompt); } catch (e: any) {
     console.error(`spawn-subagent: resume 被拒绝（${cliError(e)}）: ${targetId}`);
@@ -1659,8 +1683,331 @@ async function healthGate(
 }
 
 const AGY_RUN_ENV = "SPAWN_SUBAGENT_AGY_RUN";
+const AGY_HOST_ENV = "ANTIGRAVITY_CONVERSATION_ID";
 const AGY_EDIT_TOOLS = ["write_file", "edit_file"];
-const intercomCli = join(homedir(), ".pi", "agent", "npm", "node_modules", "pi-intercom", "cli.ts");
+const intercomRoot = join(homedir(), ".pi", "agent", "npm", "node_modules", "pi-intercom");
+const intercomCli = join(intercomRoot, "cli.ts");
+const INBOX_IDLE_MS = 30 * 60_000;
+const INBOX_BOOT_TIMEOUT_MS = 10_000;
+const INBOX_PROBE_TIMEOUT_MS = 500;
+const INBOX_POLL_MS = 50;
+const DEFAULT_WAIT_TIMEOUT_SEC = 300;
+
+type InboxMessage = { from: string; fromId: string; text: string; at: string };
+type WaitArgs = { count: number; timeoutSec: number; json: boolean };
+
+function inboxSocketPath(sessionId: string): string {
+  // macOS sun_path 上限 104 字节，固定短哈希避免路径过长
+  const idHash = createHash("sha256").update(sessionId).digest("hex").slice(0, 16);
+  return join(subHome, "tmp", "inbox", `${idHash}.sock`);
+}
+
+function inboxErrorPath(sockPath: string): string {
+  return `${sockPath}.err`;
+}
+
+function readJsonLines(socket: Socket, onMessage: (msg: any) => void) {
+  let buf = "";
+  socket.on("data", (chunk) => {
+    buf += chunk.toString("utf8");
+    for (let nl = buf.indexOf("\n"); nl >= 0; nl = buf.indexOf("\n")) {
+      const line = buf.slice(0, nl).trim();
+      buf = buf.slice(nl + 1);
+      if (!line) continue;
+      try { onMessage(JSON.parse(line)); } catch {}
+    }
+  });
+}
+
+function probeSocket(sockPath: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const s = createConnection(sockPath);
+    const done = (ok: boolean) => { s.destroy(); resolve(ok); };
+    s.setTimeout(INBOX_PROBE_TIMEOUT_MS, () => done(false));
+    s.once("connect", () => done(true));
+    s.once("error", () => done(false));
+  });
+}
+
+function createInboxHub(sockPath: string, onIdle?: () => void, idleMs = INBOX_IDLE_MS) {
+  const queue: InboxMessage[] = [];
+  const sockets = new Set<Socket>();
+  let waiter: { socket: Socket; want: number; inFlight: InboxMessage[]; acked: boolean } | null = null;
+  let idleTimer: ReturnType<typeof setTimeout> | null = null;
+  let bound = false;
+
+  const armIdle = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    if (!onIdle) return;
+    idleTimer = setTimeout(() => { if (!waiter) onIdle(); else armIdle(); }, idleMs);
+    idleTimer.unref();
+  };
+
+  const flush = () => {
+    while (waiter && waiter.inFlight.length < waiter.want && queue.length > 0) {
+      if (!waiter.socket.writable || waiter.socket.destroyed) {
+        waiter.socket.destroy();
+        return;
+      }
+      const msg = queue.shift()!;
+      waiter.inFlight.push(msg);
+      waiter.socket.write(`${JSON.stringify(msg)}\n`);
+    }
+  };
+
+  const server = createServer((socket) => {
+    sockets.add(socket);
+    armIdle();
+    socket.on("error", () => socket.destroy());
+    readJsonLines(socket, (cmd) => {
+      if (typeof cmd?.want === "number" && cmd.want > 0) {
+        if (waiter) {
+          socket.end(`${JSON.stringify({ error: "已有等待端连接当前收件箱" })}\n`);
+          return;
+        }
+        waiter = { socket, want: cmd.want, inFlight: [], acked: false };
+        flush();
+      } else if (cmd?.ack === true && waiter?.socket === socket) {
+        waiter.acked = true;
+        waiter.inFlight = [];
+        waiter = null;
+        socket.end();
+        armIdle();
+      }
+    });
+    socket.on("close", () => {
+      sockets.delete(socket);
+      if (waiter?.socket !== socket) return;
+      if (!waiter.acked && waiter.inFlight.length > 0) queue.unshift(...waiter.inFlight);
+      waiter = null;
+      armIdle();
+    });
+  });
+
+  return {
+    listen: () => new Promise<void>((resolve, reject) => {
+      mkdirSync(dirname(sockPath), { recursive: true });
+      rmSync(sockPath, { force: true });
+      server.once("error", reject);
+      server.listen(sockPath, () => {
+        server.off("error", reject);
+        server.on("error", () => {});
+        bound = true;
+        armIdle();
+        resolve();
+      });
+    }),
+    push: (msg: InboxMessage) => { queue.push(msg); armIdle(); flush(); },
+    close: async () => {
+      if (idleTimer) clearTimeout(idleTimer);
+      for (const s of sockets) s.destroy();
+      if (!bound) return;
+      bound = false;
+      await new Promise<void>((r) => server.close(() => r()));
+      rmSync(sockPath, { force: true });
+    },
+  };
+}
+
+function intercomModule(rel: string): string {
+  const full = join(intercomRoot, rel);
+  if (!existsSync(full)) throw new Error(`缺少 pi-intercom 模块（${full}）`);
+  return full;
+}
+
+async function connectIntercomMailbox(sessionId: string, onMessage: (msg: InboxMessage) => void) {
+  const [{ IntercomClient }, { spawnBrokerIfNeeded }, { loadConfig }] = await Promise.all([
+    import(intercomModule(join("broker", "client.ts"))),
+    import(intercomModule(join("broker", "spawn.ts"))),
+    import(intercomModule("config.ts")),
+  ]);
+  const icfg = loadConfig();
+  await spawnBrokerIfNeeded(icfg.brokerCommand, icfg.brokerArgs);
+  const client = new IntercomClient();
+  client.on("message", (from: any, message: any) => {
+    onMessage({
+      from: String(from?.name ?? "unknown"),
+      fromId: String(from?.id ?? ""),
+      text: String(message?.content?.text ?? message?.text ?? ""),
+      at: new Date().toISOString(),
+    });
+  });
+  const now = Date.now();
+  await client.connect(
+    { name: "agy-host", cwd: process.cwd(), model: "agy-host", pid: process.pid, startedAt: now, lastActivity: now, status: "idle" },
+    sessionId,
+  );
+  return client;
+}
+
+async function ensureAgyInbox(sessionId: string): Promise<void> {
+  const sockPath = inboxSocketPath(sessionId);
+  if (await probeSocket(sockPath)) return;
+
+  mkdirSync(dirname(sockPath), { recursive: true });
+  const errPath = inboxErrorPath(sockPath);
+  const startedAt = Date.now();
+
+  const child = spawnProcess(process.execPath, [fileURLToPath(import.meta.url), "_inbox", sessionId], {
+    detached: true,
+    stdio: "ignore",
+  });
+  child.unref();
+
+  const deadline = startedAt + INBOX_BOOT_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    if (await probeSocket(sockPath)) return;
+    if (existsSync(errPath)) {
+      try {
+        if (statSync(errPath).mtimeMs >= startedAt - INBOX_POLL_MS) {
+          throw new Error(readFileSync(errPath, "utf8").trim() || "收件箱启动失败");
+        }
+      } catch (e: any) {
+        if (e.code !== "ENOENT") throw e;
+      }
+    }
+    await sleep(INBOX_POLL_MS);
+  }
+  throw new Error(`收件箱启动超时（${INBOX_BOOT_TIMEOUT_MS / 1000}s）`);
+}
+
+async function runInboxDaemon(sessionId: string) {
+  const sockPath = inboxSocketPath(sessionId);
+  const errPath = inboxErrorPath(sockPath);
+  if (await probeSocket(sockPath)) return;
+
+  let client: Awaited<ReturnType<typeof connectIntercomMailbox>> | null = null;
+  let hub: ReturnType<typeof createInboxHub> | null = null;
+  try {
+    let stopResolve!: () => void;
+    const stopPromise = new Promise<void>((r) => { stopResolve = r; });
+    hub = createInboxHub(sockPath, stopResolve);
+    // 先在 pi-intercom 注册独占 sessionId，确认胜出后再绑定本地 socket，防止并发竞态删掉活 socket
+    client = await connectIntercomMailbox(sessionId, (m) => hub!.push(m));
+    client.on("disconnected", stopResolve);
+    process.once("SIGINT", stopResolve);
+    process.once("SIGTERM", stopResolve);
+    await hub.listen();
+    rmSync(errPath, { force: true });
+    await stopPromise;
+  } catch (e: any) {
+    if (e?.name === "IntercomSessionHeldError") {
+      for (let i = 0; i < 10; i++) {
+        if (await probeSocket(sockPath)) return;
+        await sleep(INBOX_POLL_MS);
+      }
+    } else if (await probeSocket(sockPath)) {
+      return;
+    }
+    try { writeFileSync(errPath, String(e?.message ?? e)); } catch {}
+    process.exitCode = 1;
+  } finally {
+    await hub?.close().catch(() => {});
+    await client?.disconnect().catch(() => {});
+  }
+}
+
+function waitOverSocket(sockPath: string, count: number, timeoutMs: number): Promise<InboxMessage[]> {
+  return new Promise((resolve, reject) => {
+    const s = createConnection(sockPath);
+    const items: InboxMessage[] = [];
+    let ackSent = false;
+    let settled = false;
+    const finish = (err?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      process.off("SIGINT", onSig);
+      process.off("SIGTERM", onSig);
+      if (err) { s.destroy(); reject(err); }
+      else resolve(items);
+    };
+    const onSig = (sig: NodeJS.Signals) => finish(new Error(`wait 中断（收到 ${sig}）`));
+    const timer = setTimeout(() => finish(new Error(`wait 超时（${Math.round(timeoutMs / 1000)}s 内收到 ${items.length}/${count} 条回传）`)), timeoutMs);
+    process.once("SIGINT", onSig);
+    process.once("SIGTERM", onSig);
+
+    s.once("error", (e) => finish(new Error(`连接收件箱失败（${e.message}）`)));
+    s.once("connect", () => s.write(`${JSON.stringify({ want: count })}\n`));
+    readJsonLines(s, (msg) => {
+      if (settled || ackSent) return;
+      if (typeof msg?.error === "string") { finish(new Error(msg.error)); return; }
+      items.push(msg as InboxMessage);
+      if (items.length >= count) {
+        ackSent = true;
+        // 等服务端读完 ack 并主动关闭连接，确保返回后立即发起的下一次 wait 不会撞上旧 waiter
+        s.write(`${JSON.stringify({ ack: true })}\n`);
+      }
+    });
+    s.once("close", () => {
+      if (ackSent) finish();
+      else finish(new Error(`收件箱连接中断（已收到 ${items.length}/${count} 条）`));
+    });
+  });
+}
+
+function parseWaitArgs(argv: string[]): WaitArgs | { error: string } {
+  let count = 1;
+  let timeoutSec = DEFAULT_WAIT_TIMEOUT_SEC;
+  let json = false;
+  const parsePosInt = (raw: string | undefined, flag: string) => {
+    if (raw === undefined) return `${flag} 缺少参数值`;
+    if (!/^[1-9][0-9]*$/.test(raw)) return `${flag} 必须是正整数，收到 '${raw}'`;
+    return Number(raw);
+  };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--json") { json = true; continue; }
+    if (a === "--count" || a.startsWith("--count=")) {
+      const r = parsePosInt(a === "--count" ? argv[++i] : a.slice("--count=".length), "--count");
+      if (typeof r === "string") return { error: r };
+      count = r;
+    } else if (a === "--timeout" || a.startsWith("--timeout=")) {
+      const r = parsePosInt(a === "--timeout" ? argv[++i] : a.slice("--timeout=".length), "--timeout");
+      if (typeof r === "string") return { error: r };
+      timeoutSec = r;
+    } else {
+      return { error: `wait 不支持参数 '${a}'` };
+    }
+  }
+  return { count, timeoutSec, json };
+}
+
+async function waitCommand(argv: string[]) {
+  if (process.env.PASEO_AGENT_ID?.trim()) {
+    console.error("spawn-subagent: context-error: Paseo 环境由 notifyOnFinish 自动唤醒，无需 wait");
+    process.exit(1);
+  }
+  let host: TerminalHost;
+  try { host = resolveTerminalIntercom(); } catch (e: any) {
+    console.error(`spawn-subagent: context-error: ${e.message}`);
+    process.exit(1);
+  }
+  if (!host.isAgyHost) {
+    console.error("spawn-subagent: context-error: Pi 会话由 intercom 自动唤醒，无需 wait");
+    process.exit(1);
+  }
+  const parsed = parseWaitArgs(argv);
+  if ("error" in parsed) {
+    console.error(`spawn-subagent: ${parsed.error}`);
+    process.exit(1);
+  }
+  try {
+    await ensureAgyInbox(host.intercom);
+  } catch (e: any) {
+    console.error(`spawn-subagent: context-error: ${e.message ?? e}`);
+    process.exit(1);
+  }
+  try {
+    const msgs = await waitOverSocket(inboxSocketPath(host.intercom), parsed.count, parsed.timeoutSec * 1000);
+    console.log(parsed.json
+      ? JSON.stringify(msgs, null, 2)
+      : msgs.map((m) => `from: ${m.from}\n${m.text}`).join("\n\n"));
+  } catch (e: any) {
+    console.error(`spawn-subagent: transient: ${e.message ?? e}`);
+    process.exit(1);
+  }
+}
 
 type AgyMeta = { agentName: string; profile: string; intercom: string; readOnly: boolean; promptFile?: string };
 type AgyRoot = { conversationId: string; transcriptPath: string };
@@ -1966,6 +2313,7 @@ async function spawn(args: SingleArgs) {
   }
 
   try {
+    await ensureHostMailbox(ctx);
     const r = await gateAgent(launchInTerminal(ctx, g, args.slug, args.task), 45_000);
     if (!r.healthy) {
       console.error(`spawn-subagent: 模型失效（${r.reason}）`);
@@ -2131,6 +2479,10 @@ async function batch(manifestPath: string, opts: { json: boolean; dryRun: boolea
   if (ctx.kind === "paseo") {
     results = await Promise.all(entries.map((entry) => spawnViaPaseo(ctx.paseo, entry.agent, entry.slug, entry.task)));
   } else {
+    try { await ensureHostMailbox(ctx); } catch (e: any) {
+      console.error(`spawn-subagent: context-error: ${e.message ?? e}`);
+      process.exit(1);
+    }
     const launched: { entry: { agent: Agent; slug: string; task: string }; result: Launched | null; error?: string }[] = [];
     for (const entry of entries) {
       try {
@@ -2230,10 +2582,68 @@ function checkOverrideParsing() {
   }
 }
 
+async function checkInboxSocket() {
+  const okArgs = parseWaitArgs(["--count", "2", "--timeout=45", "--json"]);
+  if ("error" in okArgs || okArgs.count !== 2 || okArgs.timeoutSec !== 45 || !okArgs.json) {
+    throw new Error("wait 参数解析自检失败");
+  }
+  if (!("error" in parseWaitArgs(["--count", "0"])) || !("error" in parseWaitArgs(["--bogus"]))) {
+    throw new Error("wait 非法参数拒绝自检失败");
+  }
+
+  const sock = join(subHome, "tmp", "inbox", `check-${process.pid}.sock`);
+  const hub = createInboxHub(sock);
+  await hub.listen();
+  try {
+    const unbound = createInboxHub(sock);
+    await unbound.close();
+    if (!(await probeSocket(sock))) throw new Error("未绑定 hub.close 不应删掉活 socket");
+
+    const m1: InboxMessage = { from: "a", fromId: "1", text: "first", at: "t1" };
+    const m2: InboxMessage = { from: "b", fromId: "2", text: "second", at: "t2" };
+    hub.push(m1);
+    hub.push(m2);
+    const r1 = await waitOverSocket(sock, 1, 1_000);
+    if (r1.length !== 1 || r1[0].text !== "first") throw new Error("inbox 队列顺序自检失败");
+
+    let timedOut = false;
+    try { await waitOverSocket(sock, 2, 100); } catch { timedOut = true; }
+    if (!timedOut) throw new Error("inbox 超时自检未触发");
+
+    await new Promise<void>((resolve, reject) => {
+      const killer = createConnection(sock);
+      killer.once("error", reject);
+      killer.once("connect", () => killer.write(`${JSON.stringify({ want: 1 })}\n`));
+      killer.once("data", () => { killer.destroy(); resolve(); });
+    });
+    await sleep(30);
+
+    const w1 = waitOverSocket(sock, 2, 1_000);
+    await sleep(20);
+    let secondRejected = false;
+    try { await waitOverSocket(sock, 1, 500); } catch { secondRejected = true; }
+    if (!secondRejected) throw new Error("并发第二 waiter 拒绝自检失败");
+    hub.push({ from: "c", fromId: "3", text: "third", at: "t3" });
+    const r2 = await w1;
+    if (r2.length !== 2 || r2[0].text !== "second" || r2[1].text !== "third") {
+      throw new Error("inbox 异常断开回滚与续收自检失败");
+    }
+
+    for (let i = 0; i < 10; i++) hub.push({ from: "seq", fromId: String(i), text: `m${i}`, at: "t" });
+    for (let i = 0; i < 10; i++) {
+      const got = await waitOverSocket(sock, 1, 1_000);
+      if (got.length !== 1 || got[0].text !== `m${i}`) throw new Error(`连续无延迟 wait 自检失败（#${i}）`);
+    }
+  } finally {
+    await hub.close();
+  }
+}
+
 async function runCheck() {
   checkHealthParser();
   checkTaskComposition();
   checkOverrideParsing();
+  await checkInboxSocket();
   prepareEnv(config.exclude ?? []);
   console.log("内置解析与健康门自检通过");
   console.log(`派生 settings.json 就绪: ${join(homedir(), ".pi", "agent-subagent", "settings.json")}`);
@@ -2245,6 +2655,10 @@ async function runCheck() {
     paseoCtx = resolvePaseoContext();
     await validatePaseoContext(paseoCtx);
     console.log(`Paseo 守护进程连接正常（caller=${paseoCtx.callerAgentId}）`);
+  } else {
+    try {
+      if (resolveTerminalIntercom().isAgyHost) console.log("agy 主代理收件模式就绪（使用 spawn-subagent wait 接收 pi-intercom 回传）");
+    } catch {}
   }
 
   for (const name of Object.keys(agyProfiles)) {
@@ -2292,6 +2706,11 @@ if (!c0 || c0 === "-h" || c0 === "--help") {
   await runCheck();
 } else if (c0 === "_agy-hook") {
   await agyHook(c1);
+} else if (c0 === "_inbox") {
+  if (!c1) process.exit(1);
+  await runInboxDaemon(c1);
+} else if (c0 === "wait") {
+  await waitCommand(argv.slice(1));
 } else if (c0 === "ps") {
   await psAgents(argv.slice(1).includes("--json"));
 } else if (c0 === "close") {
