@@ -173,7 +173,13 @@
         };
 
         home.file.".local/bin/spawn-subagent" =
-          mylib.mkConfigFile config ../skills/subagent-policy/spawn-subagent;
+          if config.shelken.dotfiles.liveEdit or false then
+            mylib.mkConfigFile config ../skills/subagent-policy/spawn-subagent
+          else
+            {
+              source = "${../skills/subagent-policy}/spawn-subagent";
+              force = true;
+            };
 
         home.file.".gemini/config/plugins/spawn-subagent" = mylib.mkConfigFile config ./agy-plugin;
 
