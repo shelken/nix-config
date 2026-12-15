@@ -8,10 +8,13 @@
   flake.modules.homeManager.singbox-config =
     {
       pkgs,
+      myvars,
       secretVars,
       ...
     }:
     let
+      inherit (myvars.networking.hostAddress) hk1box router-mine;
+
       commonSubs = [
         "{{ op://Projects/proxy/subs-miaona }}"
       ];
@@ -27,6 +30,15 @@
       ];
 
       routerOverlay = {
+        inbounds = [
+          {
+            type = "mixed";
+            tag = "lan-mixed-in";
+            listen = hk1box.address;
+            listen_port = 2081;
+            bind_interface = hk1box.interface;
+          }
+        ];
         services = [
           {
             type = "api";
@@ -47,7 +59,7 @@
             {
               type = "udp";
               tag = "dns-lan";
-              server = "192.168.6.1";
+              server = router-mine.address;
             }
           ];
         };
@@ -56,7 +68,7 @@
             {
               inbound = [ "tun-in" ];
               source_ip_cidr = [
-                "192.168.6.3/32"
+                "${hk1box.address}/32"
                 "198.51.100.1/30"
                 "fdfe:dcba:9876::1/126"
               ];

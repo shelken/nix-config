@@ -24,7 +24,10 @@ let
     infra = {
       user = "root";
       hosts = {
-        hk1box = "192.168.6.3";
+        hk1box = {
+          address = "192.168.6.3";
+          interface = "eth0";
+        };
         pve = "192.168.6.213";
         router-home = "192.168.0.1";
         router-mine = "192.168.6.1";
