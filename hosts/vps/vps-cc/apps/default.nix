@@ -16,7 +16,6 @@
     ./dhp
     ./homepage-labels.nix
     ./fluent-bit
-    ./mosdns.nix
     ./derp.nix
     ./anytls
   ];

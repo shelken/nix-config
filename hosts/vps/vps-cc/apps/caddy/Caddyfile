@@ -147,7 +147,6 @@ http://:2019 {
 
     import service2       derp      to_host       8666  empty
     import service_docker dhp       dhp           5000 robots_ban
-    import service_docker vdns      mosdns        9053 robots_ban
 
     handle {
       import to_external
