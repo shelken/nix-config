@@ -21,11 +21,6 @@
       groupName: "container images",
     },
     {
-      matchDatasources: ["docker"],
-      matchPackageNames: ["ghcr.io/shelken/mosdns"],
-      enabled: false,
-    },
-    {
       description: "sakamoto 的 pull-through mirror 锁定在 3.1.3（3.1.4 硬编码拒连 198.18.0.0/15，会拦截 hk1box FakeIP 重定向）",
       matchFileNames: ["hosts/sakamoto/apps/compose.yaml"],
       matchDatasources: ["docker"],
