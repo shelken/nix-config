@@ -47,11 +47,12 @@ def extract(repo: Path, out: Path) -> None:
             if path.suffix in (".nix", ".yaml", ".yml") and rel.startswith("hosts/"):
                 parts = path.parts[len(repo.parts) :]
                 host = parts[2] if len(parts) >= 3 and parts[1] == "vps" else (parts[1] if len(parts) >= 2 else "unknown")
-                for m in IMG_RE.finditer(path.read_text(encoding="utf-8", errors="ignore")):
+                text = path.read_text(encoding="utf-8", errors="ignore")
+                for m in IMG_RE.finditer(text):
                     ref = m.group("ref")
-                    item = containers.setdefault(ref.split("@", 1)[1], {"reference": ref, "hosts": set(), "sources": set()})
+                    item = containers.setdefault(ref.split("@", 1)[1], {"reference": ref, "hosts": set(), "source_lines": {}})
                     item["hosts"].add(host)
-                    item["sources"].add(rel)
+                    item["source_lines"].setdefault(rel, text.count("\n", 0, m.start()) + 1)
             if fname.endswith("firmware.lock.json"):
                 openwrt_source = rel
                 manifest = _strict_json(path).get("manifest", {})
@@ -92,7 +93,7 @@ def extract(repo: Path, out: Path) -> None:
                     dep, ver = m.group("dep"), m.group("ver")
                     npm_buckets.setdefault(rel, {})[dep] = f"~{ver}.0" if re.fullmatch(r"\d+\.\d+", ver) else ver
 
-    c_list = sorted(({"reference": v["reference"], "hosts": sorted(v["hosts"]), "sources": sorted(v["sources"])} for v in containers.values()), key=lambda x: x["reference"])
+    c_list = sorted(({"reference": v["reference"], "hosts": sorted(v["hosts"]), "sources": sorted(v["source_lines"]), "source_lines": v["source_lines"]} for v in containers.values()), key=lambda x: x["reference"])
     if not c_list or not openwrt or not npm_buckets:
         raise SystemExit(f"incomplete inventory: containers={len(c_list)} openwrt={len(openwrt)} npm_buckets={len(npm_buckets)}")
 
@@ -117,7 +118,7 @@ def _container_alert(result: dict, rules: dict[str, dict]) -> bool:
     return not rule.get("name", "").endswith("CpeMatch") and any(f" {severity} vulnerability " in description for severity in ("critical", "high"))
 
 
-def _rewrite_sarif(path: Path, prefix: str, default_uri: str, npm_map: dict[str, str] | None = None) -> dict:
+def _rewrite_sarif(path: Path, prefix: str, default_uri: str, npm_map: dict[str, str] | None = None, default_line: int = 1, force_default_location: bool = False) -> dict:
     doc = json.loads(path.read_text(encoding="utf-8"))
     for run in doc.get("runs", []):
         for res in run.get("results", []):
@@ -125,18 +126,23 @@ def _rewrite_sarif(path: Path, prefix: str, default_uri: str, npm_map: dict[str,
                 fp.pop("primaryLocationLineHash", None)
             locs = res.get("locations") or []
             if not locs:
-                res["locations"] = [{"physicalLocation": {"artifactLocation": {"uri": default_uri}, "region": {"startLine": 1}}}]
+                res["locations"] = [{"physicalLocation": {"artifactLocation": {"uri": default_uri}, "region": {"startLine": default_line}}}]
                 continue
             for loc in locs:
                 phys = loc.setdefault("physicalLocation", {})
                 art = phys.setdefault("artifactLocation", {})
                 uri = str(art.get("uri", "")).removeprefix("file://").removeprefix(prefix).lstrip("/")
-                if npm_map and (m := re.search(r"npm/(b\d+)/", uri)):
+                if force_default_location:
+                    uri = default_uri
+                elif npm_map and (m := re.search(r"npm/(b\d+)/", uri)):
                     uri = npm_map.get(m.group(1), default_uri)
                 elif not uri or uri.startswith(".sec-scan/"):
                     uri = default_uri
                 art["uri"] = uri
-                phys.setdefault("region", {"startLine": 1})
+                if force_default_location or uri == default_uri:
+                    phys["region"] = {"startLine": default_line}
+                else:
+                    phys.setdefault("region", {"startLine": 1})
     _wjson(path, doc)
     return doc
 
@@ -166,7 +172,8 @@ def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
         rules, results, driver = {}, [], {"name": "grype"}
         for idx, (_, sarif, _) in enumerate(c_res):
             src_uri = c_list[idx]["sources"][0]
-            for run in _rewrite_sarif(sarif, prefix, src_uri).get("runs", []):
+            src_line = c_list[idx]["source_lines"][src_uri]
+            for run in _rewrite_sarif(sarif, prefix, src_uri, default_line=src_line, force_default_location=True).get("runs", []):
                 drv = run.get("tool", {}).get("driver", {})
                 if drv.get("name"):
                     driver = {k: v for k, v in drv.items() if k != "rules"}
