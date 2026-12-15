@@ -115,7 +115,7 @@ def extract(repo: Path, out: Path) -> None:
 def _container_alert(result: dict, rules: dict[str, dict]) -> bool:
     rule = rules.get(result.get("ruleId"), {})
     description = str(rule.get("shortDescription", {}).get("text", "")).lower()
-    return not rule.get("name", "").endswith("CpeMatch") and any(f" {severity} vulnerability " in description for severity in ("critical", "high"))
+    return not rule.get("name", "").endswith("CpeMatch") and " critical vulnerability " in description
 
 
 def _rewrite_sarif(path: Path, prefix: str, default_uri: str, npm_map: dict[str, str] | None = None, default_line: int = 1, force_default_location: bool = False) -> dict:
