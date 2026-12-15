@@ -2,6 +2,7 @@
   "version": 1,
   "daemon": {
     "listen": "0.0.0.0:6767",
+    "autoArchiveAfterMerge": false,
     "agentProfiles": [
       {
         "id": "agent_profile_mxhtf80d_4ndb8tplq2n",
@@ -9,6 +10,28 @@
         "provider": "pi",
         "model": "cpa/gpt-5.6-terra",
         "thinkingOptionId": "high"
+      },
+      {
+        "id": "agent_profile_mxkh6ca8_ctbbptwd51u",
+        "name": "GPT-6.3 Astra (AUTO)",
+        "provider": "pi",
+        "model": "mp/codex/gpt-6.3-astra",
+        "thinkingOptionId": "medium"
+      },
+      {
+        "id": "agent_profile_mxm44evz_outix89pvug",
+        "name": "Gemini 4 Neon",
+        "provider": "antigravity",
+        "model": "gemini-4-neon",
+        "modeId": "full-access",
+        "thinkingOptionId": "high"
+      },
+      {
+        "id": "agent_profile_mxngqjfa_10t7t6kw226",
+        "name": "GPT-6.3 Astra",
+        "provider": "pi",
+        "model": "openai/gpt-6.3-astra",
+        "thinkingOptionId": "medium"
       }
     ],
     "cors": {
@@ -63,6 +86,14 @@
           "pi"
         ]
       }
+    },
+    "metadataGeneration": {
+      "providers": [
+        {
+          "provider": "pi",
+          "model": "cpa/gpt-5.6-terra"
+        }
+      ]
     },
     "skills": {
       "selection": {

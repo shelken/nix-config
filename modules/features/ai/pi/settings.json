@@ -5,6 +5,9 @@
   "compaction": {
     "reserveTokens": 22000,
     "modelOverrides": {
+      "openai/gpt-6.3-astra": {
+        "reserveTokens": 22000
+      },
       "mp/codex/gpt-6-astra": {
         "reserveTokens": 22000
       },
@@ -39,6 +42,7 @@
     "+codemode"
   ],
   "enabledModels": [
+    "openai/gpt-6.3-astra:medium",
     "mp/codex/gpt-6-astra:high",
     "mp/workbuddy-ai/deepseek-v4.1-flash-sg:high",
     "mp/qwenwork/deepseek-flash:high",
@@ -53,7 +57,7 @@
   "extensions": [],
   "fullscreenScrollbar": "auto",
   "hideThinkingBlock": false,
-  "lastChangelogVersion": "1.9.1",
+  "lastChangelogVersion": "1.10.0",
   "npmCommand": [
     "bun"
   ],
