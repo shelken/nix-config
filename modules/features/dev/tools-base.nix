@@ -10,7 +10,6 @@
     python3 = { };
     uv = { };
 
-    # renovate: datasource=github-releases depName=j178/prek
-    prek.mise = "0.6.1";
+    prek = { };
   };
 }
