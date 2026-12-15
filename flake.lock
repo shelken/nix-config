@@ -379,17 +379,17 @@
     "rime-main": {
       "flake": false,
       "locked": {
-        "lastModified": 1796737494,
-        "narHash": "sha256-55kA+UuFhgJZHZGk5ht9XjGyo48kTZ3qCaVsixOcLlg=",
+        "lastModified": 1797226079,
+        "narHash": "sha256-OMnjYyg2Mi2wlTnSDJWrk4FnrtRiKGAxwzB0bWJepGo=",
         "ref": "main",
-        "rev": "31ab2d1b4d0b12e94ec7346d9994998c4b02ff25",
+        "rev": "a324536f15d62f0f46315c4ee93f58d01d294342",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/iDvel/rime-ice"
       },
       "original": {
         "ref": "main",
-        "rev": "31ab2d1b4d0b12e94ec7346d9994998c4b02ff25",
+        "rev": "a324536f15d62f0f46315c4ee93f58d01d294342",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/iDvel/rime-ice"
