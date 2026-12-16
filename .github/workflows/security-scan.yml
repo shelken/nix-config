@@ -56,15 +56,15 @@ jobs:
           python3 utils/script/security_scan.py scan
       - name: Upload container SARIF
         if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles('.sec-scan/grype-containers.sarif') != ''
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with: { sarif_file: .sec-scan/grype-containers.sarif, category: grype-containers }
       - name: Upload OpenWrt SARIF
         if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles('.sec-scan/grype-openwrt.sarif') != ''
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with: { sarif_file: .sec-scan/grype-openwrt.sarif, category: grype-openwrt }
       - name: Upload npm SARIF
         if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles('.sec-scan/osv-npm.sarif') != ''
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with: { sarif_file: .sec-scan/osv-npm.sarif, category: osv-npm }
       - name: Fail if any scan category errored
         run: python3 -c 'import json, sys; e = json.load(open(".sec-scan/errors.json")); print("\n".join(e)); sys.exit(1 if e else 0)'
