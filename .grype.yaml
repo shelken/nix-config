@@ -3,4 +3,9 @@ add-cpes-if-none: true
 match:
   stock:
     using-cpes: true
-ignore: []
+ignore:
+  - vulnerability: CVE-2026-4738
+    package:
+      name: "^zlib(-dev)?$"
+      type: apk
+    reason: "缺陷代码在 GDAL vendored 的 zlib contrib infback9；Alpine zlib/zlib-dev 包(libz.so、头文件)不含该编译单元，仅 secdb 宽泛记录触发（#517）"
