@@ -214,9 +214,15 @@ def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
     except Exception as exc:
         errors.append(f"npm: {exc}")
 
+    container_high = [(label, _container_high_matches(_strict_json(jpath))) for label, _, jpath in c_res]
+    for label, matches in container_high:
+        for m in matches:
+            v, a = m.get("vulnerability", {}), m.get("artifact", {})
+            fix = ", ".join(v.get("fix", {}).get("versions", [])) or "-"
+            print(f"HIGH\t{label}\t{v.get('id', '')}\t{a.get('name', '')}@{a.get('version', '')}\t{fix}")
+
     if summary_path:
         lines, kev, crit, counts = ["## Security Scan Summary", ""], [], [], Counter()
-        container_high = [(label, len(_container_high_matches(_strict_json(jpath)))) for label, _, jpath in c_res]
         for label, jpath in grype_targets:
             for m in json.loads(jpath.read_text(encoding="utf-8")).get("matches", []):
                 v, a = m.get("vulnerability", {}), m.get("artifact", {})
@@ -227,9 +233,9 @@ def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
                     (kev if v.get("knownExploited") else crit).append(row)
         osv_n = sum(len(r.get("results", [])) for r in osv_doc.get("runs", []))
         lines += [f"Grype: {dict(counts)} | OSV npm advisories: **{osv_n}**", ""]
-        if any(count for _, count in container_high):
+        if any(matches for _, matches in container_high):
             lines += ["### Container High Exact Matches", "| Image | Matches |", "| :--- | ---: |"]
-            lines += [f"| `{label}` | {count} |" for label, count in container_high if count] + [""]
+            lines += [f"| `{label}` | {len(matches)} |" for label, matches in container_high if matches] + [""]
         for heading, rows in (("CISA KEV", sorted(set(kev))), ("Critical", sorted(set(crit))[:30])):
             if rows:
                 lines += [f"### {heading}", "| Target | CVE | Severity | Package | Fix |", "| :--- | :--- | :--- | :--- | :--- |"]
