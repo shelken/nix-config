@@ -83,6 +83,7 @@
           programs.mise.globalConfig.tools.microsandbox = "0.8.5";
 
           home.sessionVariables = host.sessionVariables;
+          xdg.configFile."sb/config.yaml".source = host.standalonePolicy;
 
           home.activation.sandboxSharedMiseDir = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
             mkdir -p "${manifest.miseLayer.hostDir}/${manifest.miseLayer.dataSub}" "${manifest.miseLayer.hostDir}/${manifest.miseLayer.cacheSub}"

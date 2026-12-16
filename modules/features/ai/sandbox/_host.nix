@@ -19,7 +19,24 @@ let
     sandbox_defaults.disable_metrics_sample = true;
   };
 
+  credentials = {
+    host_credentials = true;
+    host_secret_files = hostSecretFiles;
+  };
+
+  standalonePolicy =
+    pkgs.runCommandLocal "sb-config.yaml"
+      {
+        nativeBuildInputs = [ pkgs.yq-go ];
+        credentialsJSON = builtins.toJSON credentials;
+      }
+      ''
+        yq 'pick(["cpus", "memory", "idle_timeout", "volume", "mount_roots", "network", "secrets"])
+          | del(.volume.name) | . * env(credentialsJSON)' ${policyFile} > "$out"
+      '';
+
   sbConfig = (pkgs.formats.json { }).generate "sb-config.json" {
+    inherit (credentials) host_credentials host_secret_files;
     msb_config = "${msbConfig}";
     msb_home = msbHome;
     policy_yaml = "${policyFile}";
@@ -28,8 +45,6 @@ let
     guest_status = "${guest.guestStatus}";
     guest_sync = "${guest.syncGuestScript}";
     sync_lock = "${manifest.miseLayer.hostDir}/.sync.lock";
-    host_credentials = true;
-    host_secret_files = hostSecretFiles;
     # APFS 本地快照，普通用户即可执行；系统会在磁盘紧张时清除，只用于撤销近期误删
     snapshot_cmd = lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
       "/usr/bin/tmutil"
@@ -69,6 +84,7 @@ let
   ) (builtins.attrValues manifest.tools);
 in
 {
+  inherit standalonePolicy;
   packages = [ sb ] ++ harnessSbs;
   sessionVariables = {
     MSB_HOME = msbHome;
