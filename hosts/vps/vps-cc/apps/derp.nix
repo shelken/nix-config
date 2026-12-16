@@ -1,7 +1,7 @@
 { secretVars, ... }:
 {
   virtualisation.oci-containers.containers.derp = {
-    image = "fredliang/derper:v1.106.4@sha256:6126024833c1c9dfa11b063120c6487e2ca9766fe759bd301af635f87a9337b6";
+    image = "ghcr.io/shelken/derper:1.106.6@sha256:7752de6aefcf9b60c47c73955a261ec273fd6d09091b0a8f5fcc0a28820d5afa";
     autoStart = true;
     environment = {
       TZ = "Asia/Shanghai";

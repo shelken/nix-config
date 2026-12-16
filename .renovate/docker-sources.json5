@@ -21,12 +21,6 @@
       sourceUrl: "https://github.com/HyNetworks/hysteria",
     },
     {
-      description: "fredliang/derper：上游仓库无 release/tag → 只有 source 链接",
-      matchDatasources: ["docker"],
-      matchPackageNames: ["fredliang/derper"],
-      sourceUrl: "https://github.com/fredliang44/derper-docker",
-    },
-    {
       description: "collinwebdesigns/fastapi-dls：自建 GitLab（git.collinwebdesigns.de），未被 changelog 平台识别 → 只有 source 链接",
       matchDatasources: ["docker"],
       matchPackageNames: ["collinwebdesigns/fastapi-dls"],
