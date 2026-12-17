@@ -6,6 +6,9 @@ import os
 import re
 import subprocess
 import sys
+from concurrent.futures import Future, ThreadPoolExecutor
+
+import deploy_diff as dd
 
 TOOLCHAIN_OUT_RE = re.compile(
     r"^(rustc|cargo|llvm|clang|gcc|go|ghc|swift|swiftc|swiftpm|swift-build|zig|cmake|meson|ninja|openjdk|jdk|nodejs)(-wrapper|-auditable)?-[0-9]"
@@ -58,7 +61,81 @@ def usage() -> None:
     )
 
 
-def resolve_installable(argv: list[str]) -> str:
+CONTROL_DIR = "/tmp/nix-plan-ssh"
+
+
+def ssh(host: str, script: str) -> str:
+    res = subprocess.run(
+        [
+            "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "Compression=yes",
+            "-o", "ControlMaster=auto", "-o", "ControlPersist=600",
+            "-o", f"ControlPath={CONTROL_DIR}/%C", host, script,
+        ],
+        capture_output=True, text=True,
+    )
+    if res.returncode:
+        raise RuntimeError(res.stderr.strip() or f"ssh 退出码 {res.returncode}")
+    return res.stdout
+
+
+def read_cache(path: str, key: list) -> dict:
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if data.get("key") == key else {}
+
+
+def write_cache(path: str, key: list, value: dict) -> dict:
+    with open(path, "w") as f:
+        json.dump({"key": key, **value}, f)
+    return value
+
+
+def has_deploy(host: str) -> bool:
+    res = subprocess.run(
+        ["nix", "eval", "--json", ".#deploy.nodes", "--apply", f'n: n ? "{host}"'],
+        capture_output=True, text=True,
+    )
+    return res.returncode == 0 and res.stdout.strip() == "true"
+
+
+def eval_drv(installable: str) -> str:
+    res = subprocess.run(["nix", "eval", "--raw", f"{installable}.drvPath"], capture_output=True, text=True)
+    if res.returncode:
+        sys.stderr.write(res.stderr)
+        sys.exit(res.returncode)
+    return res.stdout.strip()
+
+
+def deploy_plan(host: str, installable: str) -> tuple[list[str], list[str]]:
+    cur, prof = ssh(
+        host, "readlink -f /run/current-system; readlink -f /nix/var/nix/profiles/system"
+    ).split()
+    drv = eval_drv(installable)
+    result_path = f"/tmp/nix-plan-{host}-result.json"
+    key = [drv, cur, prof]
+    if cached := read_cache(result_path, key):
+        return cached["diff"], cached["built"]
+    old_path = f"/tmp/nix-plan-{host}-old.json"
+    old = read_cache(old_path, [cur, prof])
+    probe: Future = Future()
+    with ThreadPoolExecutor(2) as pool:
+        old_f = None if old else pool.submit(ssh, host, f"nix-store -qR $(nix-store -q --deriver {prof})")
+        check_f = pool.submit(dd.check, host, "nixos", probe, CONTROL_DIR)
+        probe.set_result(dd.probe(host, CONTROL_DIR))
+        if old_f:
+            old = write_cache(old_path, [cur, prof], {"paths": old_f.result().split()})
+        status, details, _ = check_f.result()
+    diff = details if status == "需部署" else ["改动：无"]
+    new = set(subprocess.run(["nix-store", "-qR", drv], capture_output=True, text=True).stdout.split())
+    built = sorted(p for p in new - set(old["paths"]) if p.endswith(".drv"))
+    write_cache(result_path, key, {"diff": diff, "built": built})
+    return diff, built
+
+
+def resolve_installable(argv: list[str]) -> tuple[str, str | None, bool]:
     if not argv:
         usage()
         sys.exit(1)
@@ -66,10 +143,14 @@ def resolve_installable(argv: list[str]) -> str:
         if len(argv) < 2 or not argv[1]:
             usage()
             sys.exit(1)
-        return argv[1]
+        return argv[1], None, False
 
     host = argv[0]
     kind = argv[1] if len(argv) > 1 else "system"
+    if kind == "deploy" or (kind == "system" and has_deploy(host)):
+        return f".#deploy.nodes.{host}.profiles.system.path", host, True
+    if kind == "home":
+        return f".#homeConfigurations.{host}.activationPackage", host, False
     if kind == "system":
         res = subprocess.run(
             ["nix", "eval", "--json", ".#darwinConfigurations", "--apply", f'c: c ? "{host}"'],
@@ -77,12 +158,8 @@ def resolve_installable(argv: list[str]) -> str:
             text=True,
         )
         if res.returncode == 0 and res.stdout.strip() == "true":
-            return f".#darwinConfigurations.{host}.system"
-        return f".#nixosConfigurations.{host}.config.system.build.toplevel"
-    if kind == "home":
-        return f".#homeConfigurations.{host}.activationPackage"
-    if kind == "deploy":
-        return f".#deploy.nodes.{host}.profiles.system.path"
+            return f".#darwinConfigurations.{host}.system", host, False
+        return f".#nixosConfigurations.{host}.config.system.build.toplevel", host, False
 
     usage()
     sys.exit(1)
@@ -266,8 +343,15 @@ def format_causes(roots: list[str]) -> str:
 
 
 def main() -> None:
-    installable = resolve_installable(sys.argv[1:])
-    built_paths, fetched_paths, fetch_summary = run_dry_run(installable)
+    installable, host, deploy = resolve_installable(sys.argv[1:])
+    if deploy:
+        os.makedirs(CONTROL_DIR, exist_ok=True)
+        diff, built_paths = deploy_plan(host, installable)
+        fetched_paths, fetch_summary = [], ""
+        for line in diff:
+            print(line)
+    else:
+        built_paths, fetched_paths, fetch_summary = run_dry_run(installable)
 
     if not built_paths and not fetched_paths:
         print("无需编译，无需下载")
