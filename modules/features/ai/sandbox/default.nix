@@ -13,7 +13,6 @@
 
       guest = import ./_guest.nix {
         inherit (inputs) nixpkgs;
-        agentSandbox = inputs.agent-sandbox;
         inherit
           pkgs
           lib
@@ -36,7 +35,6 @@
           pkgs
           lib
           manifest
-          guest
           ;
         policyFile = ./sb.yaml;
         delegate = config.shelken.dev.sandbox.delegate;

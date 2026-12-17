@@ -3,7 +3,6 @@
   lib,
   agentSandbox,
   manifest,
-  guest,
   policyFile,
   delegate,
   hostSecretFiles,
@@ -29,18 +28,6 @@ let
     "/usr/bin/tmutil"
     "localsnapshot"
   ];
-
-  guestPaths = {
-    config_mount = manifest.guestPaths.configMount;
-    contexts_dir = manifest.guestPaths.contextsDir;
-    data_dir = manifest.guestPaths.dataDir;
-  };
-
-  miseCfg = {
-    host_dir = manifest.miseLayer.hostDir;
-    guest_mount = manifest.miseLayer.guestMount;
-    url_replacements_file = manifest.miseUrlReplacementsFile;
-  };
 
   delegateCfg = {
     default_node = delegate.defaultNode;
@@ -74,26 +61,7 @@ let
         yq '. * env(unifiedJSON)' ${policyFile} > "$out"
       '';
 
-  sbConfig = (pkgs.formats.json { }).generate "sb-config.json" {
-    inherit (credentials) host_credentials host_secret_files;
-    msb_config = "${msbConfig}";
-    msb_home = msbHome;
-    policy_yaml = "${policyFile}";
-    publish_dir = manifest.statePaths.publishDir;
-    launcher = "${guest.launcher}";
-    guest_status = "${guest.guestStatus}";
-    guest_sync = "${guest.syncGuestScript}";
-    sync_lock = "${manifest.miseLayer.hostDir}/.sync.lock";
-    snapshot_cmd = snapshotCmd;
-    guest = guestPaths;
-    mise = miseCfg;
-    npm_rc_file = manifest.npmConfigFile;
-    delegate = delegateCfg;
-  };
-
-  sb = agentSandbox.lib.mkSb {
-    inherit pkgs sbConfig;
-  };
+  sb = agentSandbox.lib.mkSb { inherit pkgs; };
 
   harnessSbs = lib.concatMap (
     tool:

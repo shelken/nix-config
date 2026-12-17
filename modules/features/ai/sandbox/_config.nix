@@ -30,10 +30,6 @@ let
     }) configEntries
     ++ [
       {
-        name = "bin/mise";
-        path = guest.miseBin;
-      }
-      {
         name = "mise.toml";
         path = miseToml;
       }
