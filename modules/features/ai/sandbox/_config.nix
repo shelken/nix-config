@@ -30,10 +30,6 @@ let
     }) configEntries
     ++ [
       {
-        name = "bin/mise";
-        path = guest.miseBin;
-      }
-      {
         name = "mise.toml";
         path = miseToml;
       }
@@ -48,6 +44,10 @@ let
       {
         name = "writable-roots";
         path = writableRootsFile;
+      }
+      {
+        name = "post-install.sh";
+        path = guest.postInstallHook;
       }
     ];
 

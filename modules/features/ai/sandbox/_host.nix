@@ -3,7 +3,6 @@
   lib,
   agentSandbox,
   manifest,
-  guest,
   policyFile,
   delegate,
   hostSecretFiles,
@@ -19,43 +18,50 @@ let
     sandbox_defaults.disable_metrics_sample = true;
   };
 
-  sbConfig = (pkgs.formats.json { }).generate "sb-config.json" {
-    msb_config = "${msbConfig}";
-    msb_home = msbHome;
-    policy_yaml = "${policyFile}";
-    publish_dir = manifest.statePaths.publishDir;
-    launcher = "${guest.launcher}";
-    guest_status = "${guest.guestStatus}";
-    guest_sync = "${guest.syncGuestScript}";
-    sync_lock = "${manifest.miseLayer.hostDir}/.sync.lock";
+  credentials = {
     host_credentials = true;
     host_secret_files = hostSecretFiles;
+  };
+
+  snapshotCmd = lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
     # APFS 本地快照，普通用户即可执行；系统会在磁盘紧张时清除，只用于撤销近期误删
-    snapshot_cmd = lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
-      "/usr/bin/tmutil"
-      "localsnapshot"
-    ];
-    guest = {
-      config_mount = manifest.guestPaths.configMount;
-      contexts_dir = manifest.guestPaths.contextsDir;
-      data_dir = manifest.guestPaths.dataDir;
-    };
+    "/usr/bin/tmutil"
+    "localsnapshot"
+  ];
+
+  delegateCfg = {
+    default_node = delegate.defaultNode;
+    nodes = delegate.nodes;
+    root_dir = delegate.rootDir;
+  };
+
+  unifiedExtras = {
+    mount_nix_store = true;
+    msb_home = msbHome;
+    msb_config = "${msbConfig}";
+    publish_dir = manifest.statePaths.publishDir;
+    host_credentials = credentials.host_credentials;
+    host_secret_files = credentials.host_secret_files;
+    snapshot_cmd = snapshotCmd;
     mise = {
       host_dir = manifest.miseLayer.hostDir;
-      guest_mount = manifest.miseLayer.guestMount;
       url_replacements_file = manifest.miseUrlReplacementsFile;
     };
     npm_rc_file = manifest.npmConfigFile;
-    delegate = {
-      default_node = delegate.defaultNode;
-      nodes = delegate.nodes;
-      root_dir = delegate.rootDir;
-    };
+    delegate = delegateCfg;
   };
 
-  sb = agentSandbox.lib.mkSb {
-    inherit pkgs sbConfig;
-  };
+  unifiedConfig =
+    pkgs.runCommandLocal "sb-config.yaml"
+      {
+        nativeBuildInputs = [ pkgs.yq-go ];
+        unifiedJSON = builtins.toJSON unifiedExtras;
+      }
+      ''
+        yq '. * env(unifiedJSON)' ${policyFile} > "$out"
+      '';
+
+  sb = agentSandbox.lib.mkSb { inherit pkgs; };
 
   harnessSbs = lib.concatMap (
     tool:
@@ -69,6 +75,7 @@ let
   ) (builtins.attrValues manifest.tools);
 in
 {
+  inherit unifiedConfig;
   packages = [ sb ] ++ harnessSbs;
   sessionVariables = {
     MSB_HOME = msbHome;

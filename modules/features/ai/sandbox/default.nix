@@ -13,7 +13,6 @@
 
       guest = import ./_guest.nix {
         inherit (inputs) nixpkgs;
-        agentSandbox = inputs.agent-sandbox;
         inherit
           pkgs
           lib
@@ -36,7 +35,6 @@
           pkgs
           lib
           manifest
-          guest
           ;
         policyFile = ./sb.yaml;
         delegate = config.shelken.dev.sandbox.delegate;
@@ -83,6 +81,7 @@
           programs.mise.globalConfig.tools.microsandbox = "0.8.5";
 
           home.sessionVariables = host.sessionVariables;
+          xdg.configFile."sb/config.yaml".source = host.unifiedConfig;
 
           home.activation.sandboxSharedMiseDir = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
             mkdir -p "${manifest.miseLayer.hostDir}/${manifest.miseLayer.dataSub}" "${manifest.miseLayer.hostDir}/${manifest.miseLayer.cacheSub}"

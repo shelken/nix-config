@@ -2,7 +2,6 @@
   pkgs,
   lib,
   nixpkgs,
-  agentSandbox,
   manifest,
 }:
 let
@@ -11,7 +10,6 @@ let
   toolsCfg = manifest.tools;
   hostCommandsCfg = manifest.hostCommands;
   inherit (manifest) miseLayer guestPaths;
-  stripShebang = file: lib.removePrefix "#!/usr/bin/env bash\n" (builtins.readFile file);
 
   gitConfig = (pkgs.formats.gitIni { }).generate "sandbox-git-config" {
     user = manifest.gitUser;
@@ -19,22 +17,7 @@ let
     url."https://github.com/".insteadOf = "git@github.com:";
   };
 
-  baseTools = with linuxPkgs; [
-    bashInteractive
-    coreutils
-    curl
-    git
-    mise
-    bubblewrap
-    iproute2
-    iptables
-    gnused
-    findutils
-    gawk
-    (lib.lowPrio jq)
-    openssh
-    dig
-  ];
+  baseTools = [ linuxPkgs.dig ];
 
   sharedTools = lib.concatMap (
     tool:
@@ -65,7 +48,6 @@ let
   };
 
   guestBinPath = "${guestEnv}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
-  miseBin = "${linuxPkgs.mise}/bin/mise";
 
   postInstallHook = linuxPkgs.writeShellScript "sandbox-guest-postinstall-hook" (
     ''
@@ -125,70 +107,7 @@ let
     ${toolEnvExports}export PATH="$MISE_SHIMS_DIR:$SB_CONFIG_DIR/bin:${guestBinPath}"
     mkdir -p ${guestDirs}
   '';
-
-  guestEnvPrelude = ''
-    # shellcheck source=/dev/null
-    source ${guestEnvSh}
-  '';
-
-  syncGuestScript = "${
-    linuxPkgs.writeShellApplication {
-      name = "sync-guest";
-      runtimeInputs = with linuxPkgs; [
-        bashInteractive
-        coreutils
-        git
-        mise
-      ];
-      text = ''
-        ${guestEnvPrelude}
-        export SB_POSTINSTALL_HOOK="${postInstallHook}"
-        ${stripShebang agentSandbox.lib.guest.syncGuest}
-      '';
-    }
-  }/bin/sync-guest";
-
-  guestStatus = "${
-    linuxPkgs.writeShellApplication {
-      name = "guest-status";
-      runtimeInputs = with linuxPkgs; [
-        bashInteractive
-        coreutils
-        jq
-        mise
-      ];
-      text = ''
-        ${guestEnvPrelude}
-        ${stripShebang agentSandbox.lib.guest.guestStatus}
-      '';
-    }
-  }/bin/guest-status";
-
-  launcher = "${
-    linuxPkgs.writeShellApplication {
-      name = "sb-launcher";
-      text = ''
-        ${guestEnvPrelude}
-        ${lib.concatStringsSep "\n        " (
-          lib.mapAttrsToList (name: value: "export ${name}=${lib.escapeShellArg value}") miseLayer.contextEnv
-        )}
-
-        ${builtins.readFile agentSandbox.lib.guest.plan}
-        ${builtins.readFile agentSandbox.lib.guest.netns}
-        ${builtins.readFile agentSandbox.lib.guest.registry}
-        ${builtins.readFile agentSandbox.lib.guest.layout}
-
-        ${stripShebang agentSandbox.lib.guest.launcher}
-      '';
-    }
-  }/bin/sb-launcher";
 in
 {
-  inherit
-    guestEnvSh
-    miseBin
-    syncGuestScript
-    guestStatus
-    launcher
-    ;
+  inherit guestEnvSh postInstallHook;
 }
