@@ -14,9 +14,6 @@
       "mp/workbuddy-ai/deepseek-v4.1-flash-sg": {
         "reserveTokens": 750000
       },
-      "mp/qwenwork/deepseek-flash": {
-        "reserveTokens": 750000
-      },
       "cpa/workbuddy/glm-5.3": {
         "reserveTokens": 750000
       },
@@ -26,13 +23,10 @@
       "mp/loomy/GLM-5.3-Flash": {
         "reserveTokens": 798576
       },
-      "mp/loomy/DeepSeek-V4.1-Flash": {
-        "reserveTokens": 798576
-      },
       "mp/codex/gpt-6-sol": {
         "reserveTokens": 22000
       },
-      "mp/loomy/deepseek-v4.1-flash-1017": {
+      "mp/loomy/deepseek-v4.1-flash-1214": {
         "reserveTokens": 798576
       }
     }
@@ -45,14 +39,12 @@
     "openai/gpt-6.3-astra:medium",
     "mp/codex/gpt-6-astra:high",
     "mp/workbuddy-ai/deepseek-v4.1-flash-sg:high",
-    "mp/qwenwork/deepseek-flash:high",
     "mp/opencode-zen/deepseek-v4.1-flash-free:high",
     "cpa/workbuddy/glm-5.3:high",
     "cpa/workbuddy/glm-5.2:high",
     "mp/loomy/GLM-5.3-Flash:high",
-    "mp/loomy/DeepSeek-V4.1-Flash:high",
     "mp/codex/gpt-6-sol:high",
-    "mp/loomy/deepseek-v4.1-flash-1017:high"
+    "mp/loomy/deepseek-v4.1-flash-1214:high"
   ],
   "extensions": [],
   "fullscreenScrollbar": "auto",

@@ -135,7 +135,7 @@ swipt repl api                                            # 全部全局变量�
 - 坐标是 `[x, y]` 数组，单位是**点**，与 Pinky 的截图像素不同，两边的坐标不能混用
 - 找元素并等它出现：原生 App 用 `accessibility.find(selector, { timeoutMs })`；Safari 网页里它找不到，改用 `(await accessibility.snapshot({ full: true })).find(selector)` 并自己轮询
 - 系统弹出的面板（如加入 Wi-Fi）不在前台 App 的树里，用 `snapshot({ scope: "fullScreen", full: true })`
-- 点元素用 `accessibility.tap(element)`，它先检查遮挡。报「would reach the element …」时：被键盘挡住就先收起键盘；会点到包住它的单元格就改用 `input.tap(element.point)`
+- 点击用 `input.tap(point)` 点坐标，point 取自当次 snapshot 的元素，原生与 webView 通用。需要遮挡检查时用 `accessibility.tap(element)`，报「would reach the element …」时：被键盘挡住就先收起键盘；会点到包住它的单元格就改用 `input.tap(element.point)`
 - `device.launchApplication` 只收 bundle id；显示名先用 `device.installedApplications()` 换成 bundle id
 - 问用户：`appIntents.requestConfirmation("<问题>")` 在手机上弹确认框，用户拒绝时抛 `AbortError`
 - 手机锁屏时，`device.unlock()` 用 Swipt 里保存的锁屏密码解锁；没保存时请用户解锁
