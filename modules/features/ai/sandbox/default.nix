@@ -22,7 +22,6 @@
       };
 
       sandboxConfig = import ./_config.nix {
-        agentSandbox = inputs.agent-sandbox;
         inherit
           pkgs
           lib

@@ -1,7 +1,6 @@
 {
   pkgs,
   lib,
-  agentSandbox,
   manifest,
   guest,
 }:
@@ -49,34 +48,6 @@ let
       {
         name = "writable-roots";
         path = writableRootsFile;
-      }
-      {
-        name = "runtime/launcher.sh";
-        path = agentSandbox.lib.guest.launcher;
-      }
-      {
-        name = "runtime/plan.sh";
-        path = agentSandbox.lib.guest.plan;
-      }
-      {
-        name = "runtime/netns.sh";
-        path = agentSandbox.lib.guest.netns;
-      }
-      {
-        name = "runtime/registry.sh";
-        path = agentSandbox.lib.guest.registry;
-      }
-      {
-        name = "runtime/layout.sh";
-        path = agentSandbox.lib.guest.layout;
-      }
-      {
-        name = "runtime/guest-status.sh";
-        path = agentSandbox.lib.guest.guestStatus;
-      }
-      {
-        name = "runtime/sync-guest.sh";
-        path = agentSandbox.lib.guest.syncGuest;
       }
       {
         name = "post-install.sh";

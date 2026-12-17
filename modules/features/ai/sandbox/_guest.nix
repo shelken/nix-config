@@ -120,9 +120,6 @@ let
     export MISE_SHIMS_DIR="$XDG_DATA_HOME/mise/shims"
     export MISE_SYSTEM_CONFIG_FILE="$SB_CONFIG_DIR/mise.toml"
     export MISE_GLOBAL_CONFIG_FILE="$SB_DATA_DIR/mise/config.toml"
-    ${lib.concatMapStrings (
-      name: "export ${name}=${lib.escapeShellArg miseLayer.contextEnv.${name}}\n"
-    ) (builtins.attrNames miseLayer.contextEnv)}
     export GIT_CONFIG_GLOBAL=${gitConfig}
     export GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt
     ${toolEnvExports}export PATH="$MISE_SHIMS_DIR:$SB_CONFIG_DIR/bin:${guestBinPath}"

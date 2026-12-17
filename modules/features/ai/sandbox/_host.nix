@@ -53,12 +53,13 @@ let
     msb_home = msbHome;
     msb_config = "${msbConfig}";
     publish_dir = manifest.statePaths.publishDir;
-    sync_lock = "${manifest.miseLayer.hostDir}/.sync.lock";
     host_credentials = credentials.host_credentials;
     host_secret_files = credentials.host_secret_files;
     snapshot_cmd = snapshotCmd;
-    guest = guestPaths;
-    mise = miseCfg;
+    mise = {
+      host_dir = manifest.miseLayer.hostDir;
+      url_replacements_file = manifest.miseUrlReplacementsFile;
+    };
     npm_rc_file = manifest.npmConfigFile;
     delegate = delegateCfg;
   };
