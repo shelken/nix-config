@@ -41,6 +41,18 @@ services:
     image: tecnativa/docker-socket-proxy:3.4@sha256:0467aabfeed03217eda01a041ac7b207d764370658c6f3e1d48a08cbe2d8204d
     container_name: dockerproxy
     restart: "no"
+    user: "haproxy:0"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs: ["/tmp:mode=1777,noexec,nosuid,nodev"]
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        sed -i -e '/^[[:space:]]*pidfile /d' \
+          -e 's/timeout server 0$/timeout server 24h/' /tmp/haproxy.cfg
+        exec haproxy -W -db -f /tmp/haproxy.cfg
     labels:
       - homepage.group=sakamoto
       - homepage.name=docker-proxy
