@@ -40,3 +40,13 @@ ignore:
       version: v1.1.0
       location: /usr/local/bin/sing-box
     reason: "Brotli 解压耗尽内存（#521）"
+  - vulnerability: GO-2026-4337
+    package: &crowdsec-firewall-bouncer-stdlib
+      name: stdlib
+      type: go-module
+      version: go1.25.2
+      location: /usr/local/bin/crowdsec-firewall-bouncer
+    reason: "Bouncer 的 LAPI 客户端未启用 TLS 会话缓存，不会恢复会话（#515）"
+  - vulnerability: GO-2026-6612
+    package: *crowdsec-firewall-bouncer-stdlib
+    reason: "HTTP/2 流控问题仅增加缓冲区占用，Bouncer 已关闭 Prometheus 监听（#515）"
