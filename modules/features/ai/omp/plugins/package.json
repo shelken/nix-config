@@ -5,7 +5,7 @@
   "dependencies": {
     "@dietrichgebert/ponytail": "npm:@dietrichgebert/ponytail@5.3.3",
     "@shelken/pi-co-authored-by": "npm:@shelken/pi-co-authored-by@0.2.19",
-    "@shelken/simple-plannotator": "npm:@shelken/simple-plannotator@0.1.12",
+    "@shelken/simple-plannotator": "npm:@shelken/simple-plannotator@0.1.13",
     "@shelken/pi-auto-model-prompts": "npm:@shelken/pi-auto-model-prompts@0.4.0",
     "@shelken/pi-sounds": "npm:@shelken/pi-sounds@0.1.2"
   }
