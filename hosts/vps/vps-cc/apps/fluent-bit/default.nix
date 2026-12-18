@@ -17,7 +17,7 @@ in
   };
 
   virtualisation.oci-containers.containers.fluent-bit = {
-    image = "ghcr.io/fluent/fluent-bit:5.2.1@sha256:8db4e4fc1009fd6dabac7e6a3366ad006ca0c3a140ea938db79044d52964943d";
+    image = "ghcr.io/fluent/fluent-bit:5.2.2@sha256:eea52a2acac36efb36a1c19b14adce3b739ac2fe75aaa1a2cb6947a314db4caa";
     autoStart = true;
     cmd = [
       "-c"
