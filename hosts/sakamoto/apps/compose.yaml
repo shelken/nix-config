@@ -117,7 +117,7 @@ services:
       DATABASE: sqlite:////app/database/db.sqlite
       DEBUG: false
     ports:
-      - "5100:443"
+      - "127.0.0.1:5100:443"
     volumes:
       - ${DOCKER_DATA_DIR}/nvidia-dls/cert:/app/cert
       - ${DOCKER_DATA_DIR}/nvidia-dls/db:/app/database
