@@ -78,7 +78,7 @@ in
   };
 
   virtualisation.oci-containers.containers.anytls = {
-    image = "ghcr.io/sagernet/sing-box:v1.14.9@sha256:50b11435f399d25940b5e78abd313a0b6b5a53a7e2ad0394180c8bdef1fa742f";
+    image = "ghcr.io/sagernet/sing-box:v1.14.10@sha256:b9ae4fd0fc4fee5ee15d660ee6f7d9d1fa9865a18ce6012377e62e39482ce3fa";
     autoStart = true;
     entrypoint = "/entrypoint.sh";
     environmentFiles = [ config.sops.templates."anytls.env".path ];
