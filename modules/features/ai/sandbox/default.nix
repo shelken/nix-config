@@ -9,6 +9,7 @@
       ...
     }:
     let
+      sbVersion = (lib.importTOML "${inputs.agent-sandbox}/Cargo.toml").package.version;
       manifest = import ./_manifest.nix { inherit config lib mylib; };
 
       guest = import ./_guest.nix {
@@ -30,7 +31,6 @@
       };
 
       host = import ./_host.nix {
-        agentSandbox = inputs.agent-sandbox;
         inherit
           pkgs
           lib
@@ -77,8 +77,14 @@
             just = "just hm / just sw 是宿主系统切换命令，沙箱内无法修改宿主系统配置";
           };
           shelken.dev.ai.sandboxInstructions = builtins.readFile ./AGENTS.sandbox.md;
-          # renovate: datasource=github-releases depName=superradcompany/microsandbox
-          programs.mise.globalConfig.tools.microsandbox = "0.8.5";
+          programs.mise.globalConfig.tools = {
+            # renovate: datasource=github-releases depName=superradcompany/microsandbox
+            microsandbox = "0.8.5";
+            "github:shelken/agent-sandbox" = {
+              version = sbVersion;
+              minimum_release_age = "0h";
+            };
+          };
 
           home.sessionVariables = host.sessionVariables;
           xdg.configFile."sb/config.yaml".source = host.unifiedConfig;

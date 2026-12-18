@@ -26,7 +26,7 @@ flowchart LR
   H -- /opt/sandbox-mise --> M
 ```
 
-入口 [default.nix](./default.nix) 装配 `_manifest.nix`、`_guest.nix`、`_config.nix`、`_host.nix` 四个模块，随 `ai` 能力默认启用。`sb` CLI（含 `sb delegate`、`sb nodes`、`sb gc`）与 guest 隔离脚本本体维护在独立仓库 [shelken/agent-sandbox](https://github.com/shelken/agent-sandbox)，此处通过 `inputs.agent-sandbox` 引入并绑定本仓库的 `sb.yaml`、共享工具清单与 `shelken.dev.sandbox.delegate` 选项
+入口 [default.nix](./default.nix) 装配 `_manifest.nix`、`_guest.nix`、`_config.nix`、`_host.nix` 四个模块，随 `ai` 能力默认启用。`sb` CLI（含 `sb delegate`、`sb nodes`、`sb gc`）与 guest 隔离脚本本体维护在独立仓库 [shelken/agent-sandbox](https://github.com/shelken/agent-sandbox)：`flake.nix` 钉 release tag（`flake = false`）提供 `skills/sb-delegate` 与 `e2e/smoke.sh`，`sb` 预编译二进制由 `mise` 按同一 `Cargo.toml` 版本声明式安装，本仓库通过 `~/.config/sb/config.yaml` 绑定 `sb.yaml`、共享工具清单与 `shelken.dev.sandbox.delegate` 选项
 
 ## 术语与不变量
 
@@ -35,7 +35,7 @@ flowchart LR
 - **能力上限 (Capability Ceiling)**：主 VM 创建时固定的挂载根、VM 级网络策略、secret 与空闲超时，只能通过重建 VM 改变
 - **能力授权 (Capability Grant)**：单次执行上下文实际获得的额外路径、导入文件和私网目标
 - **批准 (Approval)**：宿主上对项目 `.sandbox.yaml` 规范化内容哈希的记录
-- **执行计划 (Plan)**：host 到 guest 的唯一契约，由上游 [agent-sandbox](https://github.com/shelken/agent-sandbox) 的 `py/sb/plan.py` 与 `guest/plan.sh` 共同维护并做契约测试
+- **执行计划 (Plan)**：host 到 guest 的唯一契约，由上游 [agent-sandbox](https://github.com/shelken/agent-sandbox) 的 Rust 策略层（`src/policy/`）与 `guest/plan.sh` 共同维护并做契约测试
 - **发布目录 (Published Config)**：宿主 `~/.config/sandbox/current` 指向的版本化符号链接（目标为只读 `/nix/store` 静态配置目录），只读挂进 VM `/run/sandbox-config`，旧版本软链保留 7 天
 - **共用安装层 (Shared Install Layer)**：宿主 `~/Data/sandboxes/mise/aarch64-linux` 挂到所有 VM `/opt/sandbox-mise` 的 mise 安装产物与下载缓存
 - **声明配置 (Declared Config)**：共享工具登记表 `files` 发布的配置，上下文内由挂载强制只读；同目录里的**运行状态 (Runtime State)**（如数据库、登录态）照常可写、跨上下文共用、不写回宿主
@@ -59,7 +59,7 @@ flowchart LR
 
 ## 隔离边界与生命周期
 
-执行上下文的隔离与主 VM 生命周期状态机由上游 [agent-sandbox](https://github.com/shelken/agent-sandbox) 提供（`guest/launcher.sh` 与 `py/sb/vm.py`）。有两个非显式约束需要注意：
+执行上下文的隔离与主 VM 生命周期状态机由上游 [agent-sandbox](https://github.com/shelken/agent-sandbox) 提供（`guest/launcher.sh` 与 `src/runtime/`）。有两个非显式约束需要注意：
 
 - `/.msb/tls` 必须只读挂进上下文，它是 msb 的 CA，缺失时 OMP 的模型发现会全部失败
 - 每个上下文独占 PID 命名空间，主命令退出后立即清场（TERM 后最多等 0.3 秒再 KILL），避免 detach 守护（如 `pi-intercom` broker）拖住 bubblewrap 退出，且不影响其他上下文
@@ -83,11 +83,11 @@ flowchart LR
 
 ## 设计决策
 
-### 宿主 CLI 用 Python，guest 脚本留在 shell
+### 宿主 CLI 用 Rust 单二进制，guest 脚本留在 shell
 
-宿主 `sb` 处理合并 YAML、路径校验、指纹计算、批准记录和状态机，Python 让 `Plan` 成为带类型契约、`msb` 成为可替换 seam，生命周期可用假 `msb` 离线测试。guest 侧主要是调 `ip`、`iptables`、`bwrap`、`flock`，留在 shell 可避免 guest 闭包带入 Python
+宿主 `sb` 负责配置加载、路径校验、指纹计算、批准记录、主 VM 状态机与远端委派，编译为无运行时依赖的 Rust 单二进制（由 `mise` 按 release tag 声明式安装，内嵌 `guest/*.sh` 并在 VM 就绪时同步到 `/opt/sb/runtime`），不再依赖宿主侧 Python、`yq` 或 `jq`。guest 侧主要是调 `ip`、`iptables`、`bwrap`、`flock`，留在 shell 可避免 guest 闭包膨胀
 
-只用标准库，YAML 经 `yq` 转 JSON 而不用 PyYAML：批准哈希依赖 `yq`，换解析器会因 YAML 1.1 与 1.2 差异（如 `yes`/`no`、八进制）悄悄改变授权或令旧批准失效；指纹沿用 `jq -S -c` 规范化，避免存量主 VM 误判变更。`sb` 每次调 `msb` 都显式传解析后的 `MSB_HOME` 与 `MSB_CONFIG_PATH`，不依赖用户 shell 导出，确保锁与批准目录始终唯一
+批准哈希与上限指纹在 Rust 侧直接规范化序列化，确保不同宿主环境结果稳定。`sb` 每次调 `msb` 都显式传解析后的 `MSB_HOME` 与 `MSB_CONFIG_PATH`，不依赖用户 shell 导出，确保锁与批准目录始终唯一
 
 ### 一台主 VM 承载所有执行上下文
 
@@ -159,4 +159,4 @@ pi 启动时按 `settings.json` 的 `packages` 现场补装，包落在可写根
 
 ## 测试
 
-完整行为验证流程见项目技能 [verify-sandbox](../../../../.agents/skills/verify-sandbox/SKILL.md)；`sb` 宿主 CLI 单元测试与端到端冒烟脚本随软件本体在 [shelken/agent-sandbox](https://github.com/shelken/agent-sandbox) 维护与运行（CI 自动执行 `unittest`）。
+完整行为验证流程见项目技能 [verify-sandbox](../../../../.agents/skills/verify-sandbox/SKILL.md)；`sb` 宿主 CLI 集成/契约测试与端到端冒烟脚本随软件本体在 [shelken/agent-sandbox](https://github.com/shelken/agent-sandbox) 维护与运行（CI 自动执行 `cargo test`）。

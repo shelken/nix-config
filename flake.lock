@@ -1,21 +1,18 @@
 {
   "nodes": {
     "agent-sandbox": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
+      "flake": false,
       "locked": {
-        "lastModified": 1797502029,
-        "narHash": "sha256-iV1PvIuKeTzxeEyctBFiH87nmPE2RTVZ5MvRergnhDo=",
+        "lastModified": 1797580275,
+        "narHash": "sha256-6F0P8+8icQ9V8cDnHznAP3LaUhAcbNC0g+fiBMJm1zk=",
         "owner": "shelken",
         "repo": "agent-sandbox",
-        "rev": "897c8665d9550fd6112c9789914b6fbad9483171",
+        "rev": "78063b6f62b5cba6954df240ad32fb0ec00993c6",
         "type": "github"
       },
       "original": {
         "owner": "shelken",
+        "ref": "v0.1.0",
         "repo": "agent-sandbox",
         "type": "github"
       }

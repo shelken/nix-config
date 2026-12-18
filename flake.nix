@@ -111,17 +111,16 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    agent-sandbox = {
-      url = "github:shelken/agent-sandbox";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     secrets = {
       url = "git+https://github.com/shelken/secrets.nix.git?shallow=1";
       flake = false;
     };
 
     # 钉 release tag：main 上的提交可能领先已发布的二进制
+    agent-sandbox = {
+      url = "github:shelken/agent-sandbox/v0.1.0";
+      flake = false;
+    };
     openwrt-nix = {
       url = "github:lonerOrz/openwrt-nix/v0.2.0";
       flake = false;

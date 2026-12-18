@@ -1,7 +1,6 @@
 {
   pkgs,
   lib,
-  agentSandbox,
   manifest,
   policyFile,
   delegate,
@@ -61,22 +60,20 @@ let
         yq '. * env(unifiedJSON)' ${policyFile} > "$out"
       '';
 
-  sb = agentSandbox.lib.mkSb { inherit pkgs; };
-
   harnessSbs = lib.concatMap (
     tool:
     lib.optional (tool.sandboxCommand != null) (
       pkgs.writeShellScriptBin "${tool.sandboxCommand}-sb" ''
         set -euo pipefail
         ${lib.optionalString (tool.sandboxCommand == "pi") "export HERDR_AGENT=pi"}
-        exec ${sb}/bin/sb run ${tool.sandboxCommand} "$@"
+        exec mise exec -- sb run ${tool.sandboxCommand} "$@"
       ''
     )
   ) (builtins.attrValues manifest.tools);
 in
 {
   inherit unifiedConfig;
-  packages = [ sb ] ++ harnessSbs;
+  packages = harnessSbs;
   sessionVariables = {
     MSB_HOME = msbHome;
     MSB_CONFIG_PATH = "${msbConfig}";

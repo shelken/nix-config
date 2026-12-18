@@ -11,17 +11,18 @@ WORK="$BASE/work"
 EVIDENCE="$BASE/evidence"
 PROJ="$HOME/Code/sb-verify-$RUN_ID"
 MSB_BIN="$(mise which msb 2>/dev/null || command -v msb)"
+SB_BIN="${SB_BIN:-$(mise which sb 2>/dev/null || command -v sb || true)}"
 
 die() { echo "[-] $*" >&2; exit 1; }
 
 sb_bin() {
-  [[ -x "$WORK/gen/home-path/bin/sb" ]] || die "未 setup：先运行 verify.sh setup"
-  readlink -f "$WORK/gen/home-path/bin/sb"
+  [[ -n "$SB_BIN" && -x "$SB_BIN" ]] || die "找不到 sb：请先运行 mise install 或设置 SB_BIN"
+  readlink -f "$SB_BIN"
 }
 
 # 会话里继承的 MSB_CONFIG_PATH 指向日常配置，其中的 home 字段会覆盖 MSB_HOME，必须同时替换。
 iso_env() {
-  env SB_TEST_CONFIG="$WORK/sb-config.json" \
+  env SB_CONFIG="$WORK/sb-config.yaml" \
     MSB_HOME="$WORK/msb" MSB_CONFIG_PATH="$WORK/msb.json" "$@"
 }
 
@@ -38,8 +39,6 @@ cmd_setup() {
     in
     sys.config.home-manager.users.\${user}.home.activationPackage"
 
-  sed "s/^memory: .*/memory: \"${SB_VERIFY_MEMORY:-4G}\"/" "$REPO/modules/features/ai/sandbox/sb.yaml" > "$WORK/sb.yaml"
-
   local cache
   cache="$(realpath "$HOME/.cache/microsandbox")"
   cat > "$WORK/msb.json" <<EOF
@@ -51,11 +50,11 @@ EOF
   [[ -n "$publish" ]] || die "激活脚本里找不到 publish-sandbox-config，沙箱是否已为 $HOST 启用"
   "$publish" "$WORK/sbcfg"
 
-  local real_config
-  real_config="$(grep -o '/nix/store/[a-z0-9]*-sb-config.json' "$(sb_bin)" | head -n 1)"
-  [[ -n "$real_config" ]] || die "在 sb 包装脚本里找不到 sb-config.json"
-  jq --arg policy "$WORK/sb.yaml" --arg publish "$WORK/sbcfg" \
-    '.policy_yaml = $policy | .publish_dir = $publish' "$real_config" > "$WORK/sb-config.json"
+  local real_config="$WORK/gen/home-files/.config/sb/config.yaml"
+  [[ -f "$real_config" ]] || die "HM 产物里找不到 .config/sb/config.yaml，沙箱是否已为 $HOST 启用"
+  MEMORY="${SB_VERIFY_MEMORY:-4G}" PUBLISH="$WORK/sbcfg" MSB_H="$WORK/msb" MSB_C="$WORK/msb.json" \
+    yq_repo '.memory = strenv(MEMORY) | .publish_dir = strenv(PUBLISH) | .msb_home = strenv(MSB_H) | .msb_config = strenv(MSB_C)' \
+      "$real_config" > "$WORK/sb-config.yaml"
 
   if [[ ! -d "$PROJ/.git" ]]; then
     mkdir -p "$PROJ"
@@ -71,9 +70,10 @@ cmd_doctor() {
   local ok=1
   check() { if eval "$2" >/dev/null 2>&1; then echo "[+] $1"; else echo "[-] $1"; ok=0; fi; }
   check "msb 可用" "'$MSB_BIN' --version"
+  check "sb 可用" "'$(sb_bin 2>/dev/null || true)' --version"
   check "sec-run 可用（真实凭据注入）" "command -v sec-run"
   check "共用 mise 目录存在" "test -d '$HOME/Data/sandboxes/mise/aarch64-linux'"
-  check "已 setup：sb 可执行且受 GC root 保护" "test -x '$WORK/gen/home-path/bin/sb'"
+  check "已 setup：隔离配置已生成且受 GC root 保护" "test -L '$WORK/gen' && test -f '$WORK/sb-config.yaml'"
   check "隔离配置已发布" "test -f '$WORK/sbcfg/current/guest-env.sh'"
   check "测试项目在挂载根内" "test -d '$PROJ/.git'"
   check "msb 配置的 home 指向隔离目录" "jq -e --arg h '$WORK/msb' '.home == \$h' '$WORK/msb.json'"
@@ -99,7 +99,7 @@ cmd_run() {
 cmd_smoke() {
   local smoke
   smoke="$(nix eval --impure --raw --expr "(builtins.getFlake \"path:$REPO\").inputs.agent-sandbox.outPath")/e2e/smoke.sh"
-  cmd_run smoke -- env SB_BIN="$(sb_bin)" SB_TEST_CONFIG="$WORK/sb-config.json" bash "$smoke"
+  cmd_run smoke -- env SB_BIN="$(sb_bin)" bash "$smoke"
   tail -n 3 "$EVIDENCE/smoke.out"
 }
 
