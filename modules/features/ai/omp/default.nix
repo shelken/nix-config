@@ -54,8 +54,6 @@
           ".omp/agent/keybindings.yml" = linkOmp "keybindings.yml";
           ".omp/agent/permissions.yaml" = linkOmp "permissions.yaml";
           ".omp/agent/models.yml" = linkOmp "models.yml";
-          ".omp/agent/context-prune/settings.json" =
-            mylib.mkConfigFile config ../pi/configs/context-prune.json;
         }
         // extensionLinks;
 

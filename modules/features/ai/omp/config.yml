@@ -11,9 +11,9 @@ mnemopi:
   embeddingModel: gemini-embedding-2
   embeddingApiUrl: https://generativelanguage.googleapis.com/v1beta
 modelRoles:
-  glm-flash: mp/zcode/GLM-5.3-Flash:high
+  glm-flash: mp/workbuddy/glm-5.3-flash:max
   glm-max: cpa/workbuddy/glm-5.3:high
-  dsf: mp/loomy/deepseek-v4.1-flash-1214:high
+  dsf: mp/workbuddy-ai/deepseek-v4.1-flash:high
   gpt: mp/codex/gpt-6.3-astra:medium
   gpt-lite: mp/codex/gpt-5.6-luna:max
   claude-lite: anthropic/claude-haiku-5-5:max
@@ -24,7 +24,7 @@ modelRoles:
   gemini: antigravity-acp/gemini-4-neon:high
   gemini-max: antigravity-acp/gemini-4-carbon:high
   reviewer-gemini: "@gemini-max"
-  reviewer-ds: "mp/opencode-zen/deepseek-v4.1-flash-free:high"
+  reviewer-ds: "@dsf:high"
   reviewer-glm: "@glm-max:high"
   reviewer-gpt: "@gpt:high"
   reviewer-cc: "@claude"
@@ -155,10 +155,6 @@ compaction:
   methodOrder:
     - shake
     - soft
-grep:
-  enabled: false
-glob:
-  enabled: false
 todo:
   reminders: false
 recap:

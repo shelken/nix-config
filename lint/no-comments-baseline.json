@@ -41,7 +41,7 @@
   "modules/features/ai/pi/default.nix": 2,
   "modules/features/ai/pi/extensions/line-cap.test.ts": 1,
   "modules/features/ai/pi/extensions/line-cap.ts": 3,
-  "modules/features/ai/plugins.nix": 5,
+  "modules/features/ai/plugins.nix": 4,
   "modules/features/ai/sandbox/_host.nix": 1,
   "modules/features/ai/sandbox/_mise-layer.nix": 2,
   "modules/features/ai/scrub-words/scrub_words.py": 5,
