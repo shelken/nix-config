@@ -195,7 +195,7 @@ in
     };
     odhcpd = {
       _type = "odhcpd";
-      leasefile = "/tmp/hosts/odhcpd";
+      leasefile = "/tmp/odhcpd.leases";
       leasetrigger = "/usr/sbin/odhcpd-update";
       loglevel = "4";
     };
