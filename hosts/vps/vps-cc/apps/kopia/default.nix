@@ -14,6 +14,7 @@ in
 
   sops.secrets = {
     "kopia/password" = { };
+    "kopia/server-password" = { };
     "kopia/webhook-url" = { };
     "openlist/webdav-username" = { };
     "openlist/webdav-password" = { };
@@ -22,6 +23,7 @@ in
   sops.templates."kopia.env" = {
     content = ''
       KOPIA_PASSWORD=${config.sops.placeholder."kopia/password"}
+      KOPIA_SERVER_PASSWORD=${config.sops.placeholder."kopia/server-password"}
       KOPIA_WEBHOOK_URL=${config.sops.placeholder."kopia/webhook-url"}
       KOPIA_WEBDAV_USERNAME=${config.sops.placeholder."openlist/webdav-username"}
       KOPIA_WEBDAV_PASSWORD=${config.sops.placeholder."openlist/webdav-password"}

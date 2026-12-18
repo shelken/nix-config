@@ -235,6 +235,7 @@ services:
       KOPIA_CACHE_DIRECTORY: /config/cache
       KOPIA_LOG_DIR: /config/logs
       KOPIA_PASSWORD: ${KOPIA_PASSWORD}
+      KOPIA_SERVER_PASSWORD: ${KOPIA_SERVER_PASSWORD}
       KOPIA_WEBDAV_URL: https://drive.${MAIN_DOMAIN}/dav/main
       KOPIA_WEBDAV_USERNAME: ${OPENLIST_WEBDAV_USERNAME}
       KOPIA_WEBDAV_PASSWORD: ${OPENLIST_WEBDAV_PASSWORD}
@@ -266,19 +267,14 @@ services:
       - homepage.href=http://sakamoto.lan:51516/tasks
       - homepage.description=本地备份
     entrypoint: ["/app/scripts/entrypoint.sh"]
-    command:
-      [
-        "--address=0.0.0.0:51516",
-        "--without-password",
-        "--insecure",
-        "--allow-extremely-dangerous-unauthenticated-server-on-the-network",
-      ]
+    command: ["--address=0.0.0.0:51516"]
     environment:
       TZ: Asia/Shanghai
       KOPIA_CONFIG_PATH: /config/repository.config
       KOPIA_CACHE_DIRECTORY: /config/cache
       KOPIA_LOG_DIR: /config/logs
       KOPIA_PASSWORD: ${KOPIA_PASSWORD}
+      KOPIA_SERVER_PASSWORD: ${KOPIA_SERVER_PASSWORD}
       KOPIA_WEBHOOK_URL: ${KOPIA_WEBHOOK_URL}
       KOPIA_MIN_SEVERITY: warning
     volumes:

@@ -2,6 +2,7 @@
 
 set -e
 
+: "${KOPIA_SERVER_PASSWORD:?未设置 Kopia 管理界面密码}"
 CURRENT_HOST=$(hostname)
 
 # 不挂 sops 渲染的文件：macOS 上它在符号链接下面，密钥轮换换代后，运行中的容器会读到 Operation not permitted
@@ -118,7 +119,6 @@ fi
 
 echo "正在启动 Kopia Server..."
 if [ $# -eq 0 ]; then
-    exec kopia server start --address=0.0.0.0:51515 --without-password --insecure --allow-extremely-dangerous-unauthenticated-server-on-the-network
-else
-    exec kopia server start "$@"
+    set -- --address=0.0.0.0:51515
 fi
+exec kopia server start --insecure "$@"

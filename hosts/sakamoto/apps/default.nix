@@ -39,6 +39,7 @@ let
 
   secretNames = [
     "kopia/password"
+    "kopia/server-password"
     "kopia/webhook-url"
     "compose-sakamoto/cloudflare-api-token"
     "compose-sakamoto/data-dir"
@@ -209,6 +210,7 @@ in
           MINIO_ROOT_PASSWORD=${placeholder "compose-sakamoto/rustfs-password"}
           CADDY_CLOUDFLARE_API_TOKEN=${placeholder "compose-sakamoto/cloudflare-api-token"}
           KOPIA_PASSWORD=${placeholder "kopia/password"}
+          KOPIA_SERVER_PASSWORD=${placeholder "kopia/server-password"}
           KOPIA_WEBHOOK_URL=${placeholder "kopia/webhook-url"}
           OPENLIST_WEBDAV_USERNAME=${placeholder "compose-sakamoto/openlist-webdav-username"}
           OPENLIST_WEBDAV_PASSWORD=${placeholder "compose-sakamoto/openlist-webdav-password"}
