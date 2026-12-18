@@ -3,6 +3,7 @@ from __future__ import annotations
 import json, os, re, subprocess, sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPException
 from pathlib import Path
 from urllib.request import urlopen
 
@@ -50,22 +51,30 @@ def _github_pages(route: str) -> list:
     return json.loads(subprocess.check_output(["gh", "api", "--paginate", "--slurp", route], timeout=60))
 
 
-def _previous_manifest(path: Path) -> tuple[str, dict]:
-    if not os.environ.get("GITHUB_ACTIONS"):
-        return "HEAD", json.loads(subprocess.check_output(["git", "show", f"HEAD:{path}"]))["manifest"]
-    repo = os.environ["GITHUB_REPOSITORY"]
-    ref = os.environ.get("BASE_SHA")
+def _firmware_changes(path: Path, manifest: dict) -> None:
+    ref = os.environ.get("BASE_SHA") if os.environ.get("GITHUB_ACTIONS") else "HEAD"
     if not ref:
-        changes = json.loads(subprocess.check_output([
-            "gh", "api", f"repos/{repo}/commits?path={path}&sha={os.environ['GITHUB_SHA']}&per_page=2",
-        ]))
-        if len(changes) < 2:
-            return "首次记录", {}
-        ref = changes[1]["sha"]
-    previous = subprocess.check_output([
-        "gh", "api", f"repos/{repo}/contents/{path}?ref={ref}", "-H", "Accept: application/vnd.github.raw+json",
-    ])
-    return ref[:12], json.loads(previous)["manifest"]
+        return
+    if not subprocess.check_output(["git", "ls-tree", "--name-only", ref, "--", str(path)]):
+        print("\n首次记录该固件锁文件，暂无对比基线。")
+        return
+    previous = json.loads(subprocess.check_output(["git", "show", f"{ref}:{path}"]))["manifest"]
+    changed = sorted(k for k in previous.keys() | manifest.keys() if previous.get(k) != manifest.get(k))
+    print(f"\n### 相对 `{ref[:12]}` 的固件包变化（{len(changed)}）\n")
+    if changed:
+        print("| 软件包 | 原版本 | 当前版本 | 扫描分类 |\n|---|---|---|---|")
+        for k in changed:
+            category = _firmware_version(k, manifest[k])[1] if k in manifest else "移除"
+            print(f"| `{k}` | `{previous.get(k, '-')}` | `{manifest.get(k, '-')}` | {category} |")
+
+
+def _read_source(label, fetch, *args):
+    try:
+        return fetch(*args)
+    except (OSError, HTTPException, subprocess.SubprocessError, json.JSONDecodeError) as exc:
+        print(f"{label}: {exc}", file=sys.stderr)
+        print(f"\n**报告不完整**，读取 `{label}` 失败（{type(exc).__name__}）。\n")
+        return None
 
 
 def _published_versions(version: str, target: str) -> dict[str, str]:
@@ -75,11 +84,15 @@ def _published_versions(version: str, target: str) -> dict[str, str]:
         with urlopen(f"{root}/{path}", timeout=20) as response:
             return json.load(response)
 
-    arch = fetch(f"targets/{target}/profiles.json")["arch_packages"]
+    profile = f"targets/{target}/profiles.json"
+    info = _read_source(profile, fetch, profile)
     indexes = [f"targets/{target}/packages/index.json"]
-    indexes.extend(f"packages/{arch}/{feed}/index.json" for feed in ("base", "luci", "packages", "routing", "telephony"))
+    if info is not None:
+        arch = info["arch_packages"]
+        indexes.extend(f"packages/{arch}/{feed}/index.json" for feed in ("base", "luci", "packages", "routing", "telephony"))
     with ThreadPoolExecutor(max_workers=4) as pool:
-        return {k: v for index in pool.map(fetch, indexes) for k, v in index["packages"].items()}
+        results = pool.map(lambda path: _read_source(path, fetch, path), indexes)
+        return {k: v for index in results if index is not None for k, v in index["packages"].items()}
 
 
 def _firmware_sources(manifest: dict) -> dict[str, str]:
@@ -96,60 +109,111 @@ def _openwrt_advisories(feed: str) -> list[dict]:
     return [advisory for page in pages for advisory in page]
 
 
-def _patch_version(sha: str) -> str:
-    patch = subprocess.check_output([
-        "gh", "api", f"repos/immortalwrt/immortalwrt/commits/{sha}",
-        "--jq", '.files[] | select(.filename | endswith("/Makefile")) | .patch',
+def _patch_version(source: str, sha: str) -> str:
+    repo = "repos/immortalwrt/immortalwrt"
+    files = subprocess.check_output([
+        "gh", "api", f"{repo}/commits/{sha}", "--jq",
+        '.files[] | select(.status != "removed") | .filename',
+    ], text=True, timeout=20).splitlines()
+    recipes = [f for f in files if f.startswith("package/") and f.endswith(f"/{source}/Makefile")]
+    if len(recipes) != 1:
+        return "见提交"
+    recipe = subprocess.check_output([
+        "gh", "api", f"{repo}/contents/{recipes[0]}?ref={sha}", "-H", "Accept: application/vnd.github.raw+json",
     ], text=True, timeout=20)
-    fields = dict(re.findall(r"^[+ ]PKG_(UPSTREAM_VERSION|VERSION|RELEASE|SOURCE_DATE|SOURCE_VERSION):=([\w.-]+)$", patch, re.M))
-    version = fields.get("UPSTREAM_VERSION") or fields.get("VERSION", "")
+    fields = dict(re.findall(r"^PKG_(NAME|UPSTREAM_VERSION|VERSION|RELEASE|SOURCE_DATE|SOURCE_VERSION):?=([\w.-]+)$", recipe, re.M))
+    if fields.get("NAME") != source:
+        return "见提交"
+    version = fields.get("UPSTREAM_VERSION") or fields.get("VERSION")
     if "SOURCE_DATE" in fields and "SOURCE_VERSION" in fields:
         version = fields["SOURCE_DATE"].replace("-", ".") + "~" + fields["SOURCE_VERSION"][:8]
-    if "RELEASE" in fields:
-        version += ("-" if version else "") + "r" + fields["RELEASE"]
-    return version or "见提交"
+    if not version:
+        return "见提交"
+    return f"{version}-r{fields['RELEASE']}" if "RELEASE" in fields else version
+
+
+def _advisory_status(locked: str, affected: dict) -> str:
+    bound = re.fullmatch(r"<\s*([^\s,]+)", (affected["vulnerable_version_range"] or "").strip())
+    fixes = (affected["patched_versions"] or "").split(",")
+    if not bound or bound[1] not in (v.strip() for v in fixes):
+        return "待核实"
+    pattern = r"(\d+(?:\.\d+)*)(?:~([0-9a-f]{7,40}))?(?:-r(\d+))?"
+    current = re.fullmatch(pattern, locked)
+    fixed = re.fullmatch(pattern, bound[1])
+    if not current or not fixed or bool(current[2]) != bool(fixed[2]):
+        return "待核实"
+    left = tuple(map(int, current[1].split(".")))
+    right = tuple(map(int, fixed[1].split(".")))
+    if len(left) != len(right):
+        return "待核实"
+    if left == right:
+        if current[2] != fixed[2] or (fixed[3] and not current[3]):
+            return "待核实"
+        if int(current[3] or 0) < int(fixed[3] or 0):
+            return "低于修复版本"
+    return "低于修复版本" if left < right else "已达到公告修复版本"
+
+
+def _report_advisories(version: str, manifest: dict, sources: dict) -> bool:
+    feeds = ("openwrt", "packages", "luci", "routing", "telephony")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda feed: _read_source(f"openwrt/{feed} 公告", _openwrt_advisories, feed), feeds))
+    pending, reached = [], []
+    for advisories in results:
+        for advisory in advisories or []:
+            for affected in advisory["vulnerabilities"]:
+                source = affected["package"]["name"].strip()
+                if source == "openwrt":
+                    name, locked, status = "固件", version, "待核实"
+                elif source in sources:
+                    name = sources[source]
+                    locked = manifest[name]
+                    status = _advisory_status(locked, affected)
+                else:
+                    continue
+                fixed = (affected["patched_versions"] or "未列出").strip()
+                link = f"[{advisory['cve_id'] or advisory['ghsa_id']}]({advisory['html_url']})"
+                rows = reached if status == "已达到公告修复版本" else pending
+                rows.append(f"| `{name}` | `{locked}` | `{fixed}` | {status} | {link} |")
+    print("\n### OpenWrt 公告（按包名关联，需核对 ImmortalWrt 回移补丁）\n")
+    header = "| 软件包 | 锁定版本 | 公告修复版本 | 版本判断 | 公告 |\n|---|---|---|---|---|"
+    if pending:
+        print(header, *pending, sep="\n")
+    if reached:
+        print(f"\n<details><summary>已达到公告修复版本（{len(reached)}）</summary>\n")
+        print(header, *reached, sep="\n")
+        print("\n</details>")
+    return any(result is not None for result in results)
 
 
 def _firmware_security(version: str, revision: str, manifest: dict, published: dict) -> None:
     sources = _firmware_sources(manifest)
-    print("\n### OpenWrt 公告（按包名关联，需核对 ImmortalWrt 回移补丁）\n")
-    print("| 软件包 | 锁定版本 | 公告列出的修复版本 | 公告 |\n|---|---|---|---|")
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for advisories in pool.map(_openwrt_advisories, ("openwrt", "packages", "luci", "routing", "telephony")):
-            for advisory in advisories:
-                for affected in advisory["vulnerabilities"]:
-                    source = affected["package"]["name"].strip()
-                    if source == "openwrt":
-                        name, locked = "固件", version
-                    elif source in sources:
-                        name = sources[source]
-                        locked = manifest[name]
-                    else:
-                        continue
-                    fixed = (affected["patched_versions"] or "未列出").strip()
-                    link = f"[{advisory['cve_id'] or advisory['ghsa_id']}]({advisory['html_url']})"
-                    print(f"| `{name}` | `{locked}` | `{fixed}` | {link} |")
-
+    have_advisories = _report_advisories(version, manifest, sources)
     branch = "openwrt-" + version.rsplit(".", 1)[0]
     comparison = f"{revision}...{branch}"
     upstream = "immortalwrt/immortalwrt"
-    pages = _github_pages(f"repos/{upstream}/compare/{comparison}?per_page=100")
+    pages = _read_source(branch, _github_pages, f"repos/{upstream}/compare/{comparison}?per_page=100")
+    if pages is None:
+        if not published and not have_advisories:
+            raise RuntimeError("固件软件源、公告和发行分支均不可用")
+        return
     print(f"\n### [ImmortalWrt {branch}](https://github.com/{upstream}/compare/{comparison}) 安全相关提交\n")
     print("按提交说明和包名筛选。分支合入时间与软件源发布时间可能不同。\n")
-    print("| 软件包 | 锁定版本 | 软件源版本 | 最近相关提交中的版本 | 相关提交（新到旧） |\n|---|---|---|---|---|")
     fixes: dict[str, list[str]] = {}
     for page in pages:
         for commit in page["commits"]:
             message = commit["commit"]["message"]
             subject = message.splitlines()[0].removeprefix("toolchain: ")
-            name = sources.get(subject.partition(":")[0])
-            if name and re.search(r"CVE|GHSA|security|vulnerab|overflow|out.of.bounds|use.after.free|NULL pointer", message, re.I):
-                fixes.setdefault(name, []).append(commit["sha"])
+            source = subject.partition(":")[0]
+            if source in sources and re.search(r"CVE|GHSA|security|vulnerab|overflow|out.of.bounds|use.after.free|NULL pointer", message, re.I):
+                fixes.setdefault(source, []).append(commit["sha"])
     with ThreadPoolExecutor(max_workers=4) as pool:
-        versions = pool.map(_patch_version, (commits[-1] for commits in fixes.values()))
-        for (name, commits), patched in zip(fixes.items(), versions):
-            links = " ".join(f"[{sha[:7]}](https://github.com/{upstream}/commit/{sha})" for sha in reversed(commits))
-            print(f"| `{name}` | `{manifest[name]}` | `{published.get(name, '未收录')}` | `{patched}` | {links} |")
+        versions = list(pool.map(lambda s: _read_source(f"{s} 提交详情", _patch_version, s, fixes[s][-1]), fixes))
+    print("\n| 软件包 | 锁定版本 | 软件源版本 | 最近相关提交中的版本 | 相关提交（新到旧） |\n|---|---|---|---|---|")
+    for (source, commits), patched in zip(fixes.items(), versions):
+        name = sources[source]
+        links = " ".join(f"[{sha[:7]}](https://github.com/{upstream}/commit/{sha})" for sha in reversed(commits))
+        print(f"| `{name}` | `{manifest[name]}` | `{published.get(name, '未查到')}` | `{patched or '待核实'}` | {links} |")
 
 
 def _firmware_report(path: Path) -> None:
@@ -159,22 +223,17 @@ def _firmware_report(path: Path) -> None:
     if not (re.fullmatch(r"\d+\.\d+\.\d+", version) and re.fullmatch(r"[\w-]+/[\w-]+", target) and re.fullmatch(r"[0-9a-f]{7,40}", revision)):
         raise ValueError("无法识别 ImmortalWrt 发布版本、目标或源码修订号")
     manifest = lock["manifest"]
+    if not manifest:
+        raise ValueError(f"{path} 的固件软件包清单为空")
     counts = Counter(_firmware_version(k, v)[1] for k, v in manifest.items())
     total = len(manifest)
     print(f"\n## OpenWrt {version} · `{revision}`\n")
     print(f"Grype 扫描输入 **{counts['Grype']}/{total}**（{counts['Grype']/total:.1%}）。")
     print("跳过 " + "、".join(f"{k} {n}" for k, n in counts.items() if k != "Grype"))
-    base, previous = _previous_manifest(path)
-    changed = sorted(k for k in previous.keys() | manifest.keys() if previous.get(k) != manifest.get(k))
-    print(f"\n### 相对 `{base}` 的固件包变化（{len(changed)}）\n")
-    if changed:
-        print("| 软件包 | 原版本 | 当前版本 | 扫描分类 |\n|---|---|---|---|")
-        for k in changed:
-            category = _firmware_version(k, manifest[k])[1] if k in manifest else "移除"
-            print(f"| `{k}` | `{previous.get(k, '-')}` | `{manifest.get(k, '-')}` | {category} |")
+    _firmware_changes(path, manifest)
     published = _published_versions(version, target)
     indexed = manifest.keys() & published.keys()
-    print(f"\nImmortalWrt 软件源索引收录 **{len(indexed)}/{total}** 个锁定包。\n")
+    print(f"\n已读取的 ImmortalWrt 软件源索引收录 **{len(indexed)}/{total}** 个锁定包。\n")
     for k in sorted(indexed):
         if published[k] != manifest[k]:
             print(f"- `{k}` 锁定 `{manifest[k]}`，软件源 `{published[k]}`")
