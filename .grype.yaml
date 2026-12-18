@@ -191,3 +191,23 @@ ignore:
       version: v1.2.2
       location: /opt/openlist/openlist
     reason: "OpenList 归档模块解压恶意 Brotli 数据时可能耗尽内存，属于拒绝服务（#516）"
+  - vulnerability: CVE-2026-63073
+    package: &dnsmasq-libssl
+      name: libssl3
+      type: apk
+      version: 3.5.7-r0
+      location: /lib/apk/db/installed
+    reason: &dnsmasq-openssl "DNSMasq 使用 Nettle，运行进程未加载 OpenSSL 的 libssl 或 libcrypto（#514）"
+  - vulnerability: CVE-2026-63073
+    package: &dnsmasq-libcrypto
+      name: libcrypto3
+      type: apk
+      version: 3.5.7-r0
+      location: /lib/apk/db/installed
+    reason: *dnsmasq-openssl
+  - vulnerability: CVE-2026-75803
+    package: *dnsmasq-libssl
+    reason: *dnsmasq-openssl
+  - vulnerability: CVE-2026-75803
+    package: *dnsmasq-libcrypto
+    reason: *dnsmasq-openssl
