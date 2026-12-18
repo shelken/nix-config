@@ -114,8 +114,8 @@ cmd_cleanup() {
     [[ -n "$name" ]] || continue
     cmd_msb volume rm "$name" >/dev/null 2>&1 || true
   done < <(cmd_msb volume ls --format json 2>/dev/null | jq -r '.[].name // empty')
-  [[ -d "$WORK" ]] && rm -r "$WORK"
-  [[ -d "$PROJ" ]] && rm -r "$PROJ"
+  [[ -d "$WORK" ]] && rm -rf "$WORK"
+  [[ -d "$PROJ" ]] && rm -rf "$PROJ"
   echo "[+] 已清理 VM、卷、工作目录与测试项目；证据保留在 $EVIDENCE"
 }
 
