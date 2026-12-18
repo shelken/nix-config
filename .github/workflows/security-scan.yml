@@ -34,9 +34,13 @@ jobs:
           persist-credentials: false
       - name: Review firmware updates and security advisories
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ github.token }}
-        run: python3 utils/script/security_scan.py firmware hosts/router-mine/firmware.lock.json >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            BASE_SHA=$(git rev-parse --verify HEAD^1)
+            export BASE_SHA
+          fi
+          python3 utils/script/security_scan.py firmware hosts/router-mine/firmware.lock.json >> "$GITHUB_STEP_SUMMARY"
 
   scan:
     runs-on: ubuntu-latest
