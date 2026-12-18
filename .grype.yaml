@@ -66,3 +66,86 @@ ignore:
       version: v0.59.0
       location: /bin/registry
     reason: "HTTP/2 流控问题仅增加缓冲区占用，Registry 未启用 TLS 或 h2c（#491）"
+  - vulnerability: GHSA-89gr-r52h-f8rx
+    package: &rclone-crypto
+      name: golang.org/x/crypto
+      type: go-module
+      version: v0.25.0
+      location: /usr/bin/rclone
+    reason: &kopia-rclone "Kopia 使用原生 WebDAV 和本地文件系统，未启动 rclone（#510）"
+  - vulnerability: GHSA-rm3j-f69w-wqmq
+    package: *rclone-crypto
+    reason: *kopia-rclone
+  - vulnerability: GHSA-x527-x647-q7gg
+    package: *rclone-crypto
+    reason: *kopia-rclone
+  - vulnerability: GHSA-vgwf-h737-ff37
+    package: *rclone-crypto
+    reason: *kopia-rclone
+  - vulnerability: GHSA-f5wc-c3c7-36mc
+    package: *rclone-crypto
+    reason: *kopia-rclone
+  - vulnerability: GHSA-v778-237x-gjrc
+    package: *rclone-crypto
+    reason: *kopia-rclone
+  - vulnerability: GHSA-5cgq-3rg8-m6cv
+    package: *rclone-crypto
+    reason: *kopia-rclone
+  - vulnerability: GHSA-p77j-4mvh-x3m3
+    package:
+      name: google.golang.org/grpc
+      type: go-module
+      version: v1.64.1
+      location: /usr/bin/rclone
+    reason: *kopia-rclone
+  - vulnerability: GO-2025-3563
+    package: &rclone-stdlib
+      name: stdlib
+      type: go-module
+      version: go1.23.3
+      location: /usr/bin/rclone
+    reason: *kopia-rclone
+  - vulnerability: GO-2026-4337
+    package: *rclone-stdlib
+    reason: *kopia-rclone
+  - vulnerability: GO-2026-6612
+    package: *rclone-stdlib
+    reason: *kopia-rclone
+  - vulnerability: GO-2026-6612
+    package:
+      name: golang.org/x/net
+      type: go-module
+      version: v0.27.0
+      location: /usr/bin/rclone
+    reason: *kopia-rclone
+  - vulnerability: GO-2026-6612
+    package:
+      name: stdlib
+      type: go-module
+      version: go1.25.11
+      location: /usr/bin/kopia
+    reason: &kopia-http2 "HTTP/2 流控问题仅增加缓冲区占用（#510）"
+  - vulnerability: GO-2026-6612
+    package:
+      name: golang.org/x/net
+      type: go-module
+      version: v0.55.0
+      location: /usr/bin/kopia
+    reason: *kopia-http2
+  - vulnerability: CVE-2026-8924
+    package: &kopia-curl
+      name: curl
+      type: deb
+      version: 7.81.0-1ubuntu1.24
+      location: /var/lib/dpkg/status
+    reason: &kopia-curl-reason "Kopia 的 WebDAV 和 Webhook 使用 Go 客户端，未调用 curl（#510）"
+  - vulnerability: CVE-2026-8927
+    package: *kopia-curl
+    reason: *kopia-curl-reason
+  - vulnerability: CVE-2026-75803
+    package:
+      name: libssl3
+      type: deb
+      version: 3.0.2-0ubuntu1.25
+      location: /var/lib/dpkg/status
+    reason: "Kopia 的 Go 客户端未使用 OpenSSL EVP_Cipher 解密空密文（#510）"
