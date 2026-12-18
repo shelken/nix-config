@@ -177,3 +177,17 @@ ignore:
   - vulnerability: CVE-2026-19931
     package: *fluent-bit-libcurl
     reason: *fluent-bit-http
+  - vulnerability: GO-2026-6612
+    package:
+      name: golang.org/x/net
+      type: go-module
+      version: v0.58.0
+      location: /opt/openlist/openlist
+    reason: "HTTP/2 流控问题仅增加缓冲区占用，OpenList 未启用 HTTPS 或 h2c（#516）"
+  - vulnerability: GO-2026-6888
+    package:
+      name: github.com/andybalholm/brotli
+      type: go-module
+      version: v1.2.2
+      location: /opt/openlist/openlist
+    reason: "OpenList 归档模块解压恶意 Brotli 数据时可能耗尽内存，属于拒绝服务（#516）"
