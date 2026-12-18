@@ -407,6 +407,30 @@ layout = "tile"
 
 [[appRules]]
 assignToWorkspace = "3"
+bundleId = "sh.paseo.desktop"
+id = "08066850-1501-4F56-B421-CF9F16839F67"
+layout = "tile"
+
+[[appRules]]
+assignToWorkspace = "2"
+bundleId = "dev.kdrag0n.MacVirt"
+id = "D0D315E1-2592-4087-9BF8-3566E6B27C8C"
+layout = "tile"
+
+[[appRules]]
+assignToWorkspace = "2"
+bundleId = "io.github.detachhead.rebased"
+id = "19C842D7-A7DD-4DBC-B4D8-8FA617B86830"
+layout = "tile"
+
+[[appRules]]
+assignToWorkspace = "2"
+bundleId = "com.google.antigravity"
+id = "46D8B512-1671-4EAF-8734-2D9087B1316B"
+layout = "tile"
+
+[[appRules]]
+assignToWorkspace = "3"
 bundleId = "net.kovidgoyal.kitty"
 id = "F46232B2-05F5-542D-A5D5-903E878436B3"
 layout = "tile"
@@ -415,6 +439,18 @@ layout = "tile"
 assignToWorkspace = "3"
 bundleId = "com.cmuxterm.app"
 id = "FD18AF09-ACA0-57FA-8246-18EE4133E53F"
+layout = "tile"
+
+[[appRules]]
+assignToWorkspace = "3"
+bundleId = "so.stencil.tern"
+id = "96E66389-FB92-4458-89AC-7A968686E311"
+layout = "tile"
+
+[[appRules]]
+assignToWorkspace = "3"
+bundleId = "dev.herdr.app"
+id = "FEBEF6EE-3F78-4662-AA16-8768D89A0C87"
 layout = "tile"
 
 [[appRules]]
@@ -433,6 +469,12 @@ layout = "tile"
 assignToWorkspace = "5"
 bundleId = "ru.keepcoder.Telegram"
 id = "90EFE589-86F7-52F2-A09C-818A56AF8B2B"
+layout = "tile"
+
+[[appRules]]
+assignToWorkspace = "6"
+bundleId = "com.colliderli.iina"
+id = "2C34F8D7-5E0C-4999-919A-543E6B77D50E"
 layout = "tile"
 
 [[appRules]]
@@ -476,6 +518,18 @@ layout = "float"
 assignToWorkspace = "8"
 bundleId = "com.apple.Preview"
 id = "406FB169-8FA0-545C-9683-A623F59E0EBA"
+layout = "float"
+
+[[appRules]]
+assignToWorkspace = "8"
+bundleId = "net.freemacsoft.AppCleaner"
+id = "8AE353AB-71E8-4357-BAA6-ADD1896F3675"
+layout = "float"
+
+[[appRules]]
+assignToWorkspace = "8"
+bundleId = "dev.egoist.downbit"
+id = "C5E9E74B-CE2A-4281-8EF2-DD8D43282EAC"
 layout = "float"
 
 [[appRules]]
