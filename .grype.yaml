@@ -211,3 +211,83 @@ ignore:
   - vulnerability: CVE-2026-75803
     package: *dnsmasq-libcrypto
     reason: *dnsmasq-openssl
+  - vulnerability: CVE-2026-75803
+    package: &dls-openssl
+      name: "^(openssl-dev|libssl3|libcrypto3)$"
+      type: apk
+      version: 3.5.1-r0
+      location: /lib/apk/db/installed
+    reason: "DLS 不调用受影响的空密文 AEAD EVP_Cipher 路径（#509）"
+  - vulnerability: CVE-2026-31789
+    package: *dls-openssl
+    reason: "OpenSSL OCTET STRING 整数溢出仅影响 32 位平台，DLS 运行在 arm64（#509）"
+  - vulnerability: CVE-2026-34182
+    package: *dls-openssl
+    reason: "DLS 不处理 CMS AuthEnvelopedData（#509）"
+  - vulnerability: CVE-2026-63073
+    package: *dls-openssl
+    reason: "DLS 不是 CMP client，不验证 CMP 响应 sender（#509）"
+  - vulnerability: CVE-2025-9230
+    package: *dls-openssl
+    reason: "DLS 不解密 PWRI CMS 消息（#509）"
+  - vulnerability: CVE-2025-15467
+    package: *dls-openssl
+    reason: "DLS 不解析 CMS AuthEnvelopedData 或 EnvelopedData（#509）"
+  - vulnerability: GHSA-3qf3-8w2g-rqmx
+    package:
+      name: python-jose
+      type: python
+      version: 3.5.0
+      location: /usr/local/lib/python3.12/site-packages/python_jose-3.5.0.dist-info/METADATA
+    reason: "全部 JWT 解码显式限制为 RS256，不接受算法混淆所需的 HS256（#509）"
+  - vulnerability: GHSA-82r6-8w77-94w6
+    package:
+      name: anyio
+      type: python
+      version: 4.10.0
+      location: /usr/local/lib/python3.12/site-packages/anyio-4.10.0.dist-info/METADATA
+    reason: "DLS 没有 AnyIO TLS 客户端或国际化域名出站连接（#509）"
+  - vulnerability: CVE-2026-8924
+    package: &dls-curl
+      name: "^(curl|libcurl)$"
+      type: apk
+      version: 8.14.1-r1
+      location: /lib/apk/db/installed
+    reason: "curl 仅用于 localhost 健康检查，没有 Cookie 或代理凭据（#509）"
+  - vulnerability: CVE-2026-8927
+    package: *dls-curl
+    reason: "curl 仅用于 localhost 健康检查，未设置代理环境变量（#509）"
+  - vulnerability: CVE-2026-44172
+    package: &dls-mariadb
+      name: "^mariadb-(embedded|dev|common)$"
+      type: apk
+      version: 11.4.5-r2
+      location: /lib/apk/db/installed
+    reason: "DLS 使用 SQLite，未加载 MariaDB，也未使用 Big5 文本协议（#509）"
+  - vulnerability: CVE-2026-44170
+    package: *dls-mariadb
+    reason: "DLS 未运行 Windows MariaDB CONNECT 引擎或 REST 支持（#509）"
+  - vulnerability: CVE-2026-39892
+    package:
+      name: cryptography
+      type: python
+      version: 45.0.6
+      location: /usr/local/lib/python3.12/site-packages/cryptography-45.0.6.dist-info/METADATA
+    reason: "应用只处理本地 PEM 密钥和证书，不向 cryptography API 传入非连续 buffer（#509）"
+  - vulnerability: CVE-2025-49794
+    package: &dls-libxml2
+      name: libxml2
+      type: apk
+      version: 2.13.8-r0
+      location: /lib/apk/db/installed
+    reason: &dls-xml "DLS 未加载 libxml2，也不解析 XML Schematron（#509）"
+  - vulnerability: CVE-2025-49796
+    package: *dls-libxml2
+    reason: *dls-xml
+  - vulnerability: CVE-2025-58050
+    package:
+      name: pcre2
+      type: apk
+      version: 10.43-r1
+      location: /lib/apk/db/installed
+    reason: "DLS 未加载 PCRE2，也不处理受影响的正则语法（#509）"
