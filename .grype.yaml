@@ -149,3 +149,31 @@ ignore:
       version: 3.0.2-0ubuntu1.25
       location: /var/lib/dpkg/status
     reason: "Kopia 的 Go 客户端未使用 OpenSSL EVP_Cipher 解密空密文（#510）"
+  - vulnerability: CVE-2026-8926
+    package: &fluent-bit-libcurl
+      name: libcurl4t64
+      type: deb
+      version: 8.14.1-2+deb13u7
+      location: /var/lib/dpkg/status.d/libcurl4t64
+    reason: &fluent-bit-http "Fluent Bit 的 HTTP 输出通过内置客户端发送 Caddy 日志，未调用 libcurl（#511）"
+  - vulnerability: CVE-2026-18924
+    package: *fluent-bit-libcurl
+    reason: *fluent-bit-http
+  - vulnerability: CVE-2026-9079
+    package: *fluent-bit-libcurl
+    reason: *fluent-bit-http
+  - vulnerability: CVE-2026-10536
+    package: *fluent-bit-libcurl
+    reason: *fluent-bit-http
+  - vulnerability: CVE-2026-86414
+    package: *fluent-bit-libcurl
+    reason: *fluent-bit-http
+  - vulnerability: CVE-2026-92388
+    package: *fluent-bit-libcurl
+    reason: *fluent-bit-http
+  - vulnerability: CVE-2026-11856
+    package: *fluent-bit-libcurl
+    reason: *fluent-bit-http
+  - vulnerability: CVE-2026-19931
+    package: *fluent-bit-libcurl
+    reason: *fluent-bit-http
