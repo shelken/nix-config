@@ -7,6 +7,7 @@ on:
   pull_request:
     paths:
       - utils/script/security_scan.py
+      - hosts/router-mine/firmware.lock.json
       - .grype.yaml
       - .github/workflows/security-scan.yml
 
@@ -22,6 +23,25 @@ env:
   OSV_SCANNER_SHA256: "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8"
 
 jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Review firmware updates and security advisories
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            BASE_SHA=$(git rev-parse --verify HEAD^1)
+            export BASE_SHA
+          fi
+          python3 utils/script/security_scan.py firmware hosts/router-mine/firmware.lock.json >> "$GITHUB_STEP_SUMMARY"
+
   scan:
     runs-on: ubuntu-latest
     permissions:
