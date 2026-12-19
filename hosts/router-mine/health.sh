@@ -4,7 +4,7 @@ set -u
 previous_bird_pid=${1:-0}
 
 check() {
-    /etc/init.d/firewall running || { echo "firewall 未运行"; return 1; }
+    nft list table inet fw4 >/dev/null 2>&1 || { echo "firewall 规则未加载"; return 1; }
     /etc/init.d/dnsmasq running || { echo "dnsmasq 未运行"; return 1; }
     /etc/init.d/avahi-daemon running || { echo "Avahi 未运行"; return 1; }
     [ "$(ubus call network.interface.wan status | jsonfilter -e '@.up')" = true ] || { echo "WAN 未就绪"; return 1; }
