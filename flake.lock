@@ -78,17 +78,17 @@
     "cursor-plugins": {
       "flake": false,
       "locked": {
-        "lastModified": 1796509554,
-        "narHash": "sha256-tYYR3ui64hmYiXH7XYnkg/TkqXgs2Az7UxGl39gjRyw=",
+        "lastModified": 1797638625,
+        "narHash": "sha256-q23iUMsQow7mvtnvasLre9sVcGSWfmkYRGp0W15bEe0=",
         "ref": "main",
-        "rev": "ab87fbc2134ca71833bfb23e44ac4cb398960053",
+        "rev": "37a77f767cd0a409a746e00bff005f6a9166d218",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cursor/plugins"
       },
       "original": {
         "ref": "main",
-        "rev": "ab87fbc2134ca71833bfb23e44ac4cb398960053",
+        "rev": "37a77f767cd0a409a746e00bff005f6a9166d218",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cursor/plugins"
@@ -288,17 +288,17 @@
     "mattpocock-skills": {
       "flake": false,
       "locked": {
-        "lastModified": 1796563800,
-        "narHash": "sha256-nfoE6Ln3GUQe/+L4xl2GcPo+1ARXD05MtlVMKDvfRm8=",
+        "lastModified": 1797670499,
+        "narHash": "sha256-4hKYMz0//J5qbnQK8kNRJ5Vf/4oVByDMbnRZwazRuGM=",
         "ref": "main",
-        "rev": "c31e1691f9d22911b0819d8bf8e4624fdf190a9f",
+        "rev": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/mattpocock/skills"
       },
       "original": {
         "ref": "main",
-        "rev": "c31e1691f9d22911b0819d8bf8e4624fdf190a9f",
+        "rev": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/mattpocock/skills"
@@ -442,17 +442,17 @@
     "security-audit-skill": {
       "flake": false,
       "locked": {
-        "lastModified": 1789414134,
-        "narHash": "sha256-oVVACjotkHvllQGxEP8yWaEt4c3GxT0d909TUM5P3NM=",
+        "lastModified": 1797511839,
+        "narHash": "sha256-Q1M/AmIcco/0g8SUjOsh2ySOx/I0bWPSLvU85pMOVTY=",
         "ref": "main",
-        "rev": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
+        "rev": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cloudflare/security-audit-skill"
       },
       "original": {
         "ref": "main",
-        "rev": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
+        "rev": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cloudflare/security-audit-skill"
