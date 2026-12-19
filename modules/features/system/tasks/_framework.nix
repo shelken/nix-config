@@ -12,6 +12,7 @@ let
 
   tasksLib = mylib.mkTasksLib {
     inherit lib pkgs;
+    isUser = false;
     homeDir = userHome;
     secretsEnabled = config.shelken.secrets.enable;
     opTokenFile =
@@ -29,19 +30,14 @@ in
   options.shelken.tasks = lib.mkOption {
     type = lib.types.attrsOf (lib.types.submodule taskType);
     default = { };
-    description = "声明式定时任务，任务文件在 hosts/<host>/tasks/ 下自动加载";
+    description = "由 Darwin 模块声明的 root 任务";
   };
 
   config =
     let
-      rootTasks = tasksLib.rootTasks taskCfg;
+      rootTasks = tasksLib.enabled taskCfg;
     in
     {
-      shelken.tasks = mylib.loadTasks (mylib.relativeToRoot "hosts/${config.networking.hostName}/tasks") {
-        inherit pkgs lib;
-        secretPath = tasksLib.mkSecretPath (secret: userSops.secrets.${secret}.path);
-      };
-
       assertions = tasksLib.mkAssertions taskCfg;
 
       launchd.daemons = lib.mapAttrs (name: t: {

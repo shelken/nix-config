@@ -5,6 +5,7 @@ in
 {
   imports = [
     self.modules.darwin.workstation
+    self.modules.darwin.github-profile
     self.modules.darwin.time-machine
     self.modules.darwin.dnscontrol
     self.modules.darwin.openwrt

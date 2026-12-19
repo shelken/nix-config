@@ -2,6 +2,7 @@
   lib,
   pkgs,
   homeDir,
+  isUser,
   secretsEnabled,
   opTokenFile,
 }:
@@ -12,7 +13,6 @@ in
 rec {
   taskDefaults = {
     enable = true;
-    user = true;
     when = [ ];
     weekday = [ ];
     every = null;
@@ -30,8 +30,8 @@ rec {
   labelPrefix = "space.ooooo.task-";
 
   logPath =
-    name: t:
-    if t.user then "${homeDir}/Library/Logs/task-${name}.log" else "/Library/Logs/task-${name}.log";
+    name:
+    if isUser then "${homeDir}/Library/Logs/task-${name}.log" else "/Library/Logs/task-${name}.log";
 
   mkLaunchdConfig =
     name: t:
@@ -42,13 +42,10 @@ rec {
       EnvironmentVariables = {
         ${launchdEnv} = "1";
       };
-      StandardOutPath = logPath name t;
-      StandardErrorPath = logPath name t;
+      StandardOutPath = logPath name;
+      StandardErrorPath = logPath name;
     }
     // mkTrigger t;
-
-  mkSecretPath =
-    getPath: secret: if secretsEnabled then getPath secret else "<secrets-disabled:${secret}>";
 
   mkAssertions =
     tasks:
@@ -174,12 +171,12 @@ rec {
             -message "${message}" \
             -sound ${sound} \
             -group "task-${name}" \
-            -open "file://${logPath name t}" \
+            -open "file://${logPath name}" \
             2>/dev/null || true
         '';
 
       notifyOnExit =
-        if !t.user || !(t.notify.failure || t.notify.success) then
+        if !isUser || !(t.notify.failure || t.notify.success) then
           ""
         else
           ''
@@ -205,7 +202,7 @@ rec {
             fi
           '';
 
-      defaultHome = if t.user then homeDir else "/var/root";
+      defaultHome = if isUser then homeDir else "/var/root";
       taskPath = lib.concatStringsSep ":" (
         lib.optional (t.packages != [ ]) (lib.makeBinPath t.packages) ++ [ "/usr/bin:/bin:/usr/sbin:/sbin" ]
       );
@@ -270,11 +267,6 @@ rec {
           description = "间隔秒数（launchd StartInterval），与 when 互斥";
           example = 7200;
         };
-        user = lib.mkOption {
-          type = lib.types.bool;
-          default = taskDefaults.user;
-          description = "true: 用户态 home-manager agent；false: root launchd daemon";
-        };
         packages = lib.mkOption {
           type = lib.types.listOf lib.types.package;
           default = taskDefaults.packages;
@@ -286,7 +278,7 @@ rec {
           description = "任务需要的环境变量到凭据来源的映射：sops 解密文件路径，或 op:// 引用（经 service account 从 1Password 读取）";
           example = lib.literalExpression ''
             {
-              GH_TOKEN = secretPath "github/cli-token";
+              GH_TOKEN = config.sops.secrets."github/cli-token".path;
               MAGPIE_API_KEY = "op://Agent/MAGPIE_API_KEY/credential";
             }
           '';
@@ -344,8 +336,4 @@ rec {
     };
 
   enabled = tasks: lib.filterAttrs (_: t: t.enable) tasks;
-
-  userTasks = tasks: lib.filterAttrs (_: t: t.user) (enabled tasks);
-
-  rootTasks = tasks: lib.filterAttrs (_: t: !t.user) (enabled tasks);
 }

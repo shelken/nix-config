@@ -3,12 +3,12 @@
   lib,
   pkgs,
   mylib,
-  hostname,
   ...
 }:
 let
   tasksLib = mylib.mkTasksLib {
     inherit lib pkgs;
+    isUser = true;
     homeDir = config.home.homeDirectory;
     secretsEnabled = config.shelken.secrets.enable;
     opTokenFile =
@@ -19,7 +19,7 @@ let
   };
 
   taskCfg = config.shelken.tasks;
-  userTasks = tasksLib.userTasks taskCfg;
+  userTasks = tasksLib.enabled taskCfg;
 
   taskCli = pkgs.writers.writePython3Bin "ntask" { flakeIgnore = [ "E501" ]; } (
     builtins.replaceStrings [ "@labelPrefix@" ] [ tasksLib.labelPrefix ] (
@@ -34,23 +34,11 @@ in
   options.shelken.tasks = lib.mkOption {
     type = lib.types.attrsOf (lib.types.submodule tasksLib.mkTaskType);
     default = { };
-    description = "声明式定时任务；hosts/<hostname>/tasks/ 自动加载，feature 模块可直接声明";
+    description = "由 Home Manager 模块声明的用户任务";
   };
 
   config = {
-    shelken.tasks = lib.filterAttrs (_: t: t.user or true) (
-      mylib.loadTasks (mylib.relativeToRoot "hosts/${hostname}/tasks") {
-        inherit pkgs lib;
-        secretPath = tasksLib.mkSecretPath (secret: config.sops.secrets.${secret}.path);
-      }
-    );
-
-    assertions = tasksLib.mkAssertions taskCfg ++ [
-      {
-        assertion = lib.all (t: t.user) (lib.attrValues taskCfg);
-        message = "shelken.tasks: Home Manager 层的任务必须 user = true；root 任务写到 hosts/<机器>/tasks/ 或功能的 darwin 模块";
-      }
-    ];
+    assertions = tasksLib.mkAssertions taskCfg;
 
     launchd.agents = lib.mapAttrs (
       name: t:

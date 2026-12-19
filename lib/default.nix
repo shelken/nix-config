@@ -50,31 +50,6 @@ rec {
       // config;
     };
 
-  loadTasks =
-    path: args:
-    if !builtins.pathExists path then
-      { }
-    else
-      builtins.listToAttrs (
-        map
-          (
-            f:
-            let
-              raw = import (path + "/${f}");
-              val = if builtins.isFunction raw then raw args else raw;
-            in
-            {
-              name = lib.strings.removeSuffix ".nix" f;
-              value = val;
-            }
-          )
-          (
-            lib.filter (f: f != "default.nix" && lib.strings.hasSuffix ".nix" f) (
-              builtins.attrNames (builtins.readDir path)
-            )
-          )
-      );
-
   calcUniformSchedule =
     {
       hostname,

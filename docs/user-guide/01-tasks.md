@@ -2,40 +2,31 @@
 
 所有字段定义与默认值见 [lib/tasks.nix](../../lib/tasks.nix)，设计约束与 `mise.toml` 项目写法见 [tasks README](../../modules/features/system/tasks/README.md)
 
-## 加一个机器专属任务
+## 启用功能自带的任务
 
-1. 新建 `hosts/<机器>/tasks/<名>.nix`，文件名去掉 `.nix` 即为任务名：
-
-   ```nix
-   { pkgs, ... }:
-   {
-     when = "3:15";
-     packages = with pkgs; [
-       curl
-     ];
-     script = ''
-       curl --fail --silent https://example.com/health >/dev/null
-     '';
-   }
-   ```
-
-2. 执行 `git add hosts/<机器>/tasks/<名>.nix`，再运行 `just sw`
-3. 运行 `ntask ls` 确认任务已注册
-
-## 在模块里声明任务
-
-在任意模块的 `shelken.tasks.<名>` 中声明：
+例如，在主机的 `default.nix` 启用 OrbStack 镜像回收：
 
 ```nix
-shelken.tasks.kopia-backup = {
-  when = [ "6:39" "18:39" ];
-  jitter = 600;
-  packages = [ pkgs.kopia ];
-  script = "kopia snapshot create $HOME/Code";
+shelken.docker.imageGc.enable = true;
+```
+
+默认关闭。启用后，每周日 04:30 删除创建超过 14 天且没有容器引用的镜像。设为 `false` 可停止后续清理
+
+## 添加任务
+
+在所属功能模块中声明用户任务。只有一台主机需要时，在[主机配置](../../hosts/mio/default.nix)中导入[对应功能](../../modules/features/dev/github-profile.nix)：
+
+```nix
+shelken.tasks.health-check = {
+  when = "3:15";
+  packages = [ pkgs.curl ];
+  script = "curl --fail --silent https://example.com/health >/dev/null";
 };
 ```
 
-临时停用任务时加 `enable = false` 再重新应用；root 任务（`user = false`）须写在机器 `tasks/` 目录或功能的 darwin 模块中，不得写在 Home Manager 模块里
+1. 在 Home Manager 模块参数中引入 `pkgs`。需要 root 权限时，将任务声明写在 Darwin 模块中
+2. 用 `git add` 跟踪新增文件。用户任务运行 `just hm`，root 任务运行 `just sw`
+3. 运行 `ntask ls` 查看结果。临时停用时将任务的 `enable` 设为 `false` 并重新应用
 
 ## 命令
 
