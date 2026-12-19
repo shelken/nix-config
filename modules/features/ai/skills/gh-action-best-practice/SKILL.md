@@ -3,6 +3,10 @@ name: gh-action-best-practice
 description: GitHub Actions workflow 的编写与排错规范：观察运行状态、工作流权限、依赖与 Annotations。编写或调试 workflow、观察 Action 运行时使用。
 ---
 
+## 原则
+
+- 非必要禁用官方 macOS runner(基本排不到资源)
+
 ## 运行状态与失败定位
 
 - 观察 Action 进度时，先预估执行时间并设置合理的短超时；超时后立即检查日志，保持 fail-fast

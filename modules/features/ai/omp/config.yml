@@ -38,7 +38,7 @@ modelRoles:
   plan: "@gemini-max"
   smol: "@gpt-lite"
   scout: "@gemini-lite"
-  default: "@gemini"
+  default: "cpa/gpt-5.6-terra"
   task: "@gemini"
   slow: "@gpt:high"
 cycleOrder:
@@ -52,8 +52,18 @@ cycleOrder:
   - dsf
 symbolPreset: nerd
 display:
-  showTokenUsage: true
-  showTurnTime: true
+  usage:
+    items:
+      - turn.time
+      - turn.tokens
+      - turn.cost
+      - request.stamp
+      - request.input
+      - request.output
+      - request.cache
+      - request.ttft
+      - request.rate
+      - request.delta
 composer:
   shape: band
 theme:
@@ -109,7 +119,8 @@ dev:
   autoqaConsent: granted
   autoqa: false
 codexResets:
-  autoRedeem: "no"
+  autoRedeem5h: no
+  autoRedeemWeekly: no
 retry:
   fallbackChains:
     scout:

@@ -32,6 +32,13 @@
         "provider": "pi",
         "model": "openai/gpt-6.3-astra",
         "thinkingOptionId": "medium"
+      },
+      {
+        "id": "agent_profile_mxrhqxyw_42n5h7dzo1q",
+        "name": "DeepSeek V4.1 Flash 1214 (AUTO)",
+        "provider": "pi",
+        "model": "mp/loomy/deepseek-v4.1-flash-1214",
+        "thinkingOptionId": "high"
       }
     ],
     "cors": {

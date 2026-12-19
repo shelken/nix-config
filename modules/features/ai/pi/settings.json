@@ -5,6 +5,12 @@
   "compaction": {
     "reserveTokens": 22000,
     "modelOverrides": {
+      "mp/workbuddy/glm-5.3": {
+        "reserveTokens": 750000
+      },
+      "mp/workbuddy-ai/deepseek-v4.1-flash": {
+        "reserveTokens": 750000
+      },
       "openai/gpt-6.3-astra": {
         "reserveTokens": 22000
       },
@@ -27,7 +33,7 @@
         "reserveTokens": 22000
       },
       "mp/loomy/deepseek-v4.1-flash-1214": {
-        "reserveTokens": 798576
+        "reserveTokens": 750000
       }
     }
   },
@@ -36,6 +42,8 @@
     "+codemode"
   ],
   "enabledModels": [
+    "mp/workbuddy/glm-5.3:high",
+    "mp/workbuddy-ai/deepseek-v4.1-flash:high",
     "openai/gpt-6.3-astra:medium",
     "mp/codex/gpt-6-astra:high",
     "mp/workbuddy-ai/deepseek-v4.1-flash-sg:high",
