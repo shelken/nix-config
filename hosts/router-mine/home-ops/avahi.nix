@@ -1,6 +1,7 @@
 {
   # avahi-utils 依赖 dbus 版 avahi，与 nodbus 版互斥，固件构建会失败
   uci.packages = [ "avahi-nodbus-daemon" ];
+  uci.restartServices = [ "avahi-daemon" ];
 
   uci.files = [
     {

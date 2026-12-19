@@ -1,11 +1,17 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   inherit (lib) types;
   inherit (import ../hardware.nix) wanDevice;
   limits = config.deviceLimits;
   enabled = limits != { };
-  rulesPath = "/etc/device-limits.nft";
-  bindingsPath = "/etc/device-offload.sh";
+  directory = "/etc/nuci-device-limits";
+  rulesPath = "${directory}/rules.nft";
+  bindingsPath = "${directory}/offload.sh";
 
   octet = "(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])";
   directions = [
@@ -62,34 +68,43 @@ in
       };
     };
 
-    files = lib.optionals enabled [
-      {
-        path = rulesPath;
-        keep = true;
-        content = ''
-          add flowtable inet fw4 ft { hook ingress priority 0; flags offload; counter; }
-          insert rule inet fw4 forward meta nfproto ipv6 meta l4proto { tcp, udp } flow add @ft
-          insert rule inet fw4 forward ip saddr != { ${addresses} } ip daddr != { ${addresses} } meta l4proto { tcp, udp } flow add @ft
-          ${rules}
-        '';
-      }
-      {
-        path = bindingsPath;
-        keep = true;
-        content = ''
-          devices=$(ucode -e '
-            let fw4 = require("fw4");
-            fw4.state = fw4.read_state();
-            fw4.state.defaults = { flow_offloading_hw: true };
-            let devices = fw4.resolve_hw_offload_devices();
-            if (length(devices)) print(fw4.set(devices, true));
-          ') || exit 1
-          [ -n "$devices" ] || exit 1
-          nft -f - <<EOF
-          add flowtable inet fw4 ft { hook ingress priority 0; devices = $devices; flags offload; counter; }
-          EOF
-        '';
-      }
-    ];
+    files =
+      if !enabled then
+        [
+          {
+            path = directory;
+            source = pkgs.emptyDirectory;
+          }
+        ]
+      else
+        [
+          {
+            path = rulesPath;
+            keep = true;
+            content = ''
+              add flowtable inet fw4 ft { hook ingress priority 0; flags offload; counter; }
+              insert rule inet fw4 forward meta nfproto ipv6 meta l4proto { tcp, udp } flow add @ft
+              insert rule inet fw4 forward ip saddr != { ${addresses} } ip daddr != { ${addresses} } meta l4proto { tcp, udp } flow add @ft
+              ${rules}
+            '';
+          }
+          {
+            path = bindingsPath;
+            keep = true;
+            content = ''
+              devices=$(ucode -e '
+                let fw4 = require("fw4");
+                fw4.state = fw4.read_state();
+                fw4.state.defaults = { flow_offloading_hw: true };
+                let devices = fw4.resolve_hw_offload_devices();
+                if (length(devices)) print(fw4.set(devices, true));
+              ') || exit 1
+              [ -n "$devices" ] || exit 1
+              nft -f - <<EOF
+              add flowtable inet fw4 ft { hook ingress priority 0; devices = $devices; flags offload; counter; }
+              EOF
+            '';
+          }
+        ];
   };
 }

@@ -112,6 +112,7 @@ let
   ];
 in
 {
+  uci.restartServices = [ "firewall" ];
   uci.settings.firewall = {
     defaults = [
       {

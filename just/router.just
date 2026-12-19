@@ -25,30 +25,17 @@ preview $host=target:
     set -euo pipefail
     {{ nuci }}diff "$tmp/uci.json" --target "$host" 2>&1 | mask
 
-# nuci 对 uci.files 只写文件：不校验也不重载服务，所以限速、BIRD 与 avahi 的生效在下发之后补做
-[doc('把声明下发到路由器，会改设备；先用同一个 SSH 目标运行 just router::preview')]
+[doc('把声明下发到路由器并检查健康状态；先用同一个 SSH 目标运行 just router::preview')]
 push $host=target:
     #!/usr/bin/env bash
     set -euo pipefail
-    # 热点中继在 LuCI 里开启时，声明里它是关闭的，下发会把它关掉并让路由器断网；
-    # 直接查设备上所有启用中的 sta 段，不依赖声明中的段名（改名或临时段都能拦住）；刚刷完无 wireless 文件视为关闭
-    active_sta=$(ssh -- "$host" 'if [ -f /etc/config/wireless ]; then ubus call uci get '\''{"config":"wireless"}'\''; else echo "{}"; fi' |
-      jq -r '[.values // {} | to_entries[] | select(.value[".type"] == "wifi-iface" and .value.mode == "sta" and (.value.disabled // "0") != "1") | .key] | join(",")')
-    [ -z "$active_sta" ] || { echo "热点中继（$active_sta）已启用，先在 LuCI 关掉再下发" >&2; exit 1; }
-    avahi_before=$(ssh -- "$host" 'md5sum /etc/avahi/avahi-daemon.conf')
-    limits_files='/etc/device-limits.nft /etc/device-offload.sh'
-    limits_before=$(ssh -- "$host" "md5sum $limits_files 2>/dev/null || :")
+    before=$(ssh -- "$host" sh -s < hosts/router-mine/preflight.sh)
     {{ nuci }}deploy "$tmp/uci.json" --target "$host" 2>&1 | mask
-    if jq -e '.settings.firewall.device_limits' "$tmp/uci.json" >/dev/null; then
-        limits_after=$(ssh -- "$host" "md5sum $limits_files")
-        [ "$limits_before" = "$limits_after" ] || ssh -- "$host" 'fw4 check && fw4 reload'
-        ssh -- "$host" 'nft -j list flowtable inet fw4 ft' |
-          jq -e 'any(.nftables[].flowtable.dev[]?; true) or error("Flow Table 未绑定接口")' >/dev/null
-    elif [ -n "$limits_before" ]; then
-        ssh -- "$host" "fw4 check && fw4 reload && rm -f $limits_files"
-    fi
-    ssh -- "$host" 'bird -p -c /etc/bird.conf && birdc configure'
-    [ "$avahi_before" = "$(ssh -- "$host" 'md5sum /etc/avahi/avahi-daemon.conf')" ] || ssh -- "$host" '/etc/init.d/avahi-daemon restart'
+    ssh -- "$host" sh -s -- "$before" < hosts/router-mine/health.sh
+
+[doc('只读：检查 WAN、DNS、BIRD、Avahi 和防火墙，不跑测速')]
+health host=target:
+    @ssh -- "{{ host }}" sh -s < hosts/router-mine/health.sh
 
 firmware_dir := env('XDG_DATA_HOME', home_directory() / '.local/share') / 'router-firmware/router-mine'
 builder := 'root@homelab-1'
