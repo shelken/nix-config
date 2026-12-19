@@ -1,10 +1,11 @@
-{ myvars, ... }:
+{ lib, myvars, ... }:
 let
   net = myvars.networking;
   ip = name: net.hostAddress.${name}.address;
 in
 {
   uci.packages = [ "bird2c" ];
+  uci.restartServices = lib.mkAfter [ "bird" ];
 
   uci.files = [
     {
