@@ -25,7 +25,7 @@ preview $host=target:
     set -euo pipefail
     {{ nuci }}diff "$tmp/uci.json" --target "$host" 2>&1 | mask
 
-# nuci 对 uci.files 只写文件：不校验也不重载服务，所以 BIRD 与 avahi 的生效在下发之后补做
+# nuci 对 uci.files 只写文件：不校验也不重载服务，所以限速、BIRD 与 avahi 的生效在下发之后补做
 [doc('把声明下发到路由器，会改设备；先用同一个 SSH 目标运行 just router::preview')]
 push $host=target:
     #!/usr/bin/env bash
@@ -37,6 +37,8 @@ push $host=target:
     [ -z "$active_sta" ] || { echo "热点中继（$active_sta）已启用，先在 LuCI 关掉再下发" >&2; exit 1; }
     avahi_before=$(ssh -- "$host" 'md5sum /etc/avahi/avahi-daemon.conf')
     {{ nuci }}deploy "$tmp/uci.json" --target "$host" 2>&1 | mask
+    limits=$(jq -r '.settings.firewall | has("device_limits")' "$tmp/uci.json")
+    ssh -- "$host" "sh -s -- $limits" < hosts/router-mine/network/sync-limits.sh
     ssh -- "$host" 'bird -p -c /etc/bird.conf && birdc configure'
     [ "$avahi_before" = "$(ssh -- "$host" 'md5sum /etc/avahi/avahi-daemon.conf')" ] || ssh -- "$host" '/etc/init.d/avahi-daemon restart'
 
