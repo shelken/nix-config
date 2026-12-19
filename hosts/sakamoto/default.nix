@@ -16,6 +16,7 @@ in
   system.defaults.smb.NetBIOSName = hostname;
   shelken = {
     secrets.enable = true;
+    docker.imageGc.enable = true;
     limaHost = {
       node = "sakamoto-k8s";
       externalDisk = "/Volumes/sakamoto-data";
