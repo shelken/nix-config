@@ -9,7 +9,7 @@ check() {
     [ "$(ubus call network.interface.wan status | jsonfilter -e '@.up')" = true ] || { echo "WAN 未就绪"; return 1; }
     /etc/init.d/dnsmasq running || { echo "dnsmasq 未运行"; return 1; }
     /etc/init.d/avahi-daemon running || { echo "Avahi 未运行"; return 1; }
-    nft -j list flowtable inet fw4 ft | jsonfilter -e '@.nftables[*].flowtable.dev[0]' | grep -q . || {
+    nft -j list flowtable inet fw4 ft | jsonfilter -e '@.nftables[*].flowtable.dev' | grep -q . || {
         echo "Flow Table 未绑定接口"
         return 1
     }

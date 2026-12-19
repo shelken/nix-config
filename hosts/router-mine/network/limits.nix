@@ -81,27 +81,25 @@ in
           {
             path = rulesPath;
             keep = true;
-            content = ''
-              add flowtable inet fw4 ft { hook ingress priority 0; flags offload; counter; }
-              insert rule inet fw4 forward meta nfproto ipv6 meta l4proto { tcp, udp } flow add @ft
-              insert rule inet fw4 forward ip saddr != { ${addresses} } ip daddr != { ${addresses} } meta l4proto { tcp, udp } flow add @ft
-              ${rules}
-            '';
+            content = rules;
           }
           {
             path = bindingsPath;
             keep = true;
             content = ''
-              devices=$(ucode -e '
+              binding=$(ucode -e '
                 let fw4 = require("fw4");
                 fw4.state = fw4.read_state();
-                fw4.state.defaults = { flow_offloading_hw: true };
-                let devices = fw4.resolve_hw_offload_devices();
-                if (length(devices)) print(fw4.set(devices, true));
+                fw4.state.defaults = { flow_offloading: true, flow_offloading_hw: true };
+                let devices = fw4.resolve_offload_devices();
+                if (!length(devices)) exit(1);
+                print("devices = ", fw4.set(devices, true), ";");
+                if (fw4.default_option("flow_offloading_hw")) print(" flags offload;");
               ') || exit 1
-              [ -n "$devices" ] || exit 1
               nft -f - <<EOF
-              add flowtable inet fw4 ft { hook ingress priority 0; devices = $devices; flags offload; counter; }
+              add flowtable inet fw4 ft { hook ingress priority 0; $binding counter; }
+              insert rule inet fw4 forward meta nfproto ipv6 meta l4proto { tcp, udp } flow add @ft
+              insert rule inet fw4 forward ip saddr != { ${addresses} } ip daddr != { ${addresses} } meta l4proto { tcp, udp } flow add @ft
               EOF
             '';
           }

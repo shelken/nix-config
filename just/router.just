@@ -3,7 +3,7 @@ set working-directory := '..'
 target := 'root@router-mine'
 uci := 'nix build .#router-mine-uci --no-link --print-out-paths'
 # nuci 的 diff 会原样打印路由器上现有的值（删除行也会），所以输出必须经 mask：
-nuci := '''
+render_uci := '''
 esc=$'\033'
 src=$(''' + uci + ''')
 sops_file=$(nix eval --raw .#router-mine-uci.sopsFile)
@@ -13,7 +13,7 @@ umask 077
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 sops -d --output-type json "$sops_file" > "$tmp/secrets.json"
 jq --slurpfile secrets "$tmp/secrets.json" -f modules/features/network/openwrt/render.jq "$src" > "$tmp/uci.json"
-mise exec -- nuci '''
+'''
 
 [doc('只读：把路由器上某个配置文件的现状转成 nuci 写法并打印，用法: just router::import dhcp')]
 import config:
@@ -23,14 +23,17 @@ import config:
 preview $host=target:
     #!/usr/bin/env bash
     set -euo pipefail
-    {{ nuci }}diff "$tmp/uci.json" --target "$host" 2>&1 | mask
+    {{ render_uci }}
+    mise exec -- nuci diff "$tmp/uci.json" --target "$host" 2>&1 | mask
 
 [doc('把声明下发到路由器并检查健康状态；先用同一个 SSH 目标运行 just router::preview')]
 push $host=target:
     #!/usr/bin/env bash
     set -euo pipefail
-    previous_bird_pid=$(ssh -- "$host" 'pidof bird || echo 0')
-    {{ nuci }}deploy "$tmp/uci.json" --target "$host" 2>&1 | mask
+    {{ render_uci }}
+    previous_bird_pid=$(jq -ej '.files[] | select(.path == "/etc/bird.conf") | .content' "$tmp/uci.json" |
+      ssh -- "$host" 'bird -p -c /dev/stdin || exit 1; pidof bird || echo 0')
+    mise exec -- nuci deploy "$tmp/uci.json" --target "$host" 2>&1 | mask
     ssh -- "$host" sh -s -- "$previous_bird_pid" < hosts/router-mine/health.sh
 
 [doc('只读：检查 WAN、DNS、BIRD、Avahi 和防火墙，不跑测速')]
