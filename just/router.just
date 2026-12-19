@@ -36,9 +36,17 @@ push $host=target:
       jq -r '[.values // {} | to_entries[] | select(.value[".type"] == "wifi-iface" and .value.mode == "sta" and (.value.disabled // "0") != "1") | .key] | join(",")')
     [ -z "$active_sta" ] || { echo "热点中继（$active_sta）已启用，先在 LuCI 关掉再下发" >&2; exit 1; }
     avahi_before=$(ssh -- "$host" 'md5sum /etc/avahi/avahi-daemon.conf')
+    limits_files='/etc/device-limits.nft /etc/device-offload.sh'
+    limits_before=$(ssh -- "$host" "md5sum $limits_files 2>/dev/null || :")
     {{ nuci }}deploy "$tmp/uci.json" --target "$host" 2>&1 | mask
-    limits=$(jq -r '.settings.firewall | has("device_limits")' "$tmp/uci.json")
-    ssh -- "$host" "sh -s -- $limits" < hosts/router-mine/network/sync-limits.sh
+    if jq -e '.settings.firewall.device_limits' "$tmp/uci.json" >/dev/null; then
+        limits_after=$(ssh -- "$host" "md5sum $limits_files")
+        [ "$limits_before" = "$limits_after" ] || ssh -- "$host" 'fw4 check && fw4 reload'
+        ssh -- "$host" 'nft -j list flowtable inet fw4 ft' |
+          jq -e 'any(.nftables[].flowtable.dev[]?; true) or error("Flow Table 未绑定接口")' >/dev/null
+    elif [ -n "$limits_before" ]; then
+        ssh -- "$host" "fw4 check && fw4 reload && rm -f $limits_files"
+    fi
     ssh -- "$host" 'bird -p -c /etc/bird.conf && birdc configure'
     [ "$avahi_before" = "$(ssh -- "$host" 'md5sum /etc/avahi/avahi-daemon.conf')" ] || ssh -- "$host" '/etc/init.d/avahi-daemon restart'
 

@@ -1,3 +1,4 @@
+{ config, ... }:
 let
   routerDefaultRules = [
     {
@@ -117,7 +118,7 @@ in
         _type = "defaults";
         auto_includes = "1";
         drop_invalid = "1";
-        flow_offloading = "1";
+        flow_offloading = if config.deviceLimits == { } then "1" else "0";
         flow_offloading_hw = "1";
         forward = "REJECT";
         fullcone = "1";

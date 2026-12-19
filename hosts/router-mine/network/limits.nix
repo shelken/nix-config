@@ -4,18 +4,19 @@ let
   inherit (import ../hardware.nix) wanDevice;
   limits = config.deviceLimits;
   enabled = limits != { };
-  path = "/etc/device-limits.sh";
+  rulesPath = "/etc/device-limits.nft";
+  bindingsPath = "/etc/device-offload.sh";
 
   octet = "(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])";
+  directions = [
+    "downloadMbps"
+    "uploadMbps"
+  ];
   validDevice =
     ip: rates:
     builtins.match "${octet}([.]${octet}){3}" ip != null
     && rates != { }
-    &&
-      builtins.removeAttrs rates [
-        "downloadMbps"
-        "uploadMbps"
-      ] == { };
+    && builtins.removeAttrs rates directions == { };
 
   addresses = lib.concatStringsSep ", " (builtins.attrNames limits);
   rate = mbps: toString (mbps * 125000);
@@ -41,35 +42,54 @@ in
   };
 
   config.uci = {
-    remove = lib.optional (!enabled) "firewall.device_limits";
-    settings.firewall.device_limits = lib.mkIf enabled {
-      _type = "include";
-      type = "script";
-      fw4_compatible = "1";
-      inherit path;
+    remove = lib.optionals (!enabled) [
+      "firewall.device_limits"
+      "firewall.device_offload"
+    ];
+
+    settings.firewall = lib.mkIf enabled {
+      device_limits = {
+        _type = "include";
+        type = "nftables";
+        position = "ruleset-append";
+        path = rulesPath;
+      };
+      device_offload = {
+        _type = "include";
+        type = "script";
+        fw4_compatible = "1";
+        path = bindingsPath;
+      };
     };
 
-    files = lib.optional enabled {
-      inherit path;
-      keep = true;
-      content = ''
-        set -eu
-        digest=$(md5sum ${path})
-        marker="device-limits:''${digest%% *}"
-        forward=$(nft -a list chain inet fw4 forward)
-        case "$forward" in *"$marker"*) exit 0 ;; esac
-
-        handle=$(printf '%s\n' "$forward" | sed -n 's/^[[:space:]]*meta l4proto { tcp, udp } flow add @ft # handle \([0-9]*\)$/\1/p')
-        case "$handle" in
-          ""|*[!0-9]*) echo "Expected one fw4 offload rule" >&2; exit 1 ;;
-        esac
-
-        nft -f - <<EOF
-        replace rule inet fw4 forward handle $handle meta l4proto { tcp, udp } ip saddr != { ${addresses} } ip daddr != { ${addresses} } flow add @ft comment "$marker"
-        insert rule inet fw4 forward meta nfproto ipv6 meta l4proto { tcp, udp } flow add @ft
-        ${rules}
-        EOF
-      '';
-    };
+    files = lib.optionals enabled [
+      {
+        path = rulesPath;
+        keep = true;
+        content = ''
+          add flowtable inet fw4 ft { hook ingress priority 0; flags offload; counter; }
+          insert rule inet fw4 forward meta nfproto ipv6 meta l4proto { tcp, udp } flow add @ft
+          insert rule inet fw4 forward ip saddr != { ${addresses} } ip daddr != { ${addresses} } meta l4proto { tcp, udp } flow add @ft
+          ${rules}
+        '';
+      }
+      {
+        path = bindingsPath;
+        keep = true;
+        content = ''
+          devices=$(ucode -e '
+            let fw4 = require("fw4");
+            fw4.state = fw4.read_state();
+            fw4.state.defaults = { flow_offloading_hw: true };
+            let devices = fw4.resolve_hw_offload_devices();
+            if (length(devices)) print(fw4.set(devices, true));
+          ') || exit 1
+          [ -n "$devices" ] || exit 1
+          nft -f - <<EOF
+          add flowtable inet fw4 ft { hook ingress priority 0; devices = $devices; flags offload; counter; }
+          EOF
+        '';
+      }
+    ];
   };
 }
