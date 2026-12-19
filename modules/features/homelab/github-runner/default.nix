@@ -34,7 +34,24 @@
         [[ "$(field "$info" GlobalPermissionsEnabled)" == true ]]
         [[ -d "$root" && ! -L "$root" && -w "$root" ]]
       '';
-      metrics = "${pkgs.python3}/bin/python3 -I ${./metrics.py}";
+      toolCaches = {
+        RUNNER_TOOL_CACHE = "tools";
+        XDG_CACHE_HOME = "xdg";
+        MISE_CACHE_DIR = "mise";
+        BUN_INSTALL_CACHE_DIR = "bun";
+        UV_CACHE_DIR = "uv";
+        CARGO_HOME = "cargo";
+        GOCACHE = "go-build";
+        GOMODCACHE = "go-mod";
+      };
+      nativeCaches = {
+        xcode = "Library/Developer/Xcode/DerivedData";
+        swiftpm = "Library/Caches/org.swift.swiftpm";
+      };
+      cacheNames = builtins.attrValues toolCaches ++ builtins.attrNames nativeCaches;
+      metrics = pkgs.writeShellScript "runner-metrics" ''
+        exec ${pkgs.python3}/bin/python3 -I ${./metrics.py} "$@"
+      '';
       jobCompleted = pkgs.writeShellScript "runner-job-completed.sh" ''
         ${metrics} finish || echo "Runner 观测未完成" >&2
       '';
@@ -44,7 +61,11 @@
         ${builtins.readFile ./job-started.sh}
         ${volumeCheck}
         ${builtins.readFile ./storage.sh}
-        ${metrics} start "$PPID" "$root/metrics" || echo "Runner 观测未启动" >&2
+        ${lib.concatLines (
+          lib.mapAttrsToList (name: path: ''link_cache "$HOME/${path}" ${name}'') nativeCaches
+        )}
+        ${metrics} start "$PPID" "$root/metrics" ${lib.escapeShellArgs cacheNames} <<< "$cacheUsage" ||
+          echo "Runner 观测未启动" >&2
       '';
       runner = pkgs.writeShellScriptBin "sakamoto-runner" ''
         set -euo pipefail
@@ -63,14 +84,9 @@
         archive=${archive}
         repository=https://github.com/${repo}
         ${volumeCheck}
-        export RUNNER_TOOL_CACHE="$root/cache/tools"
-        export XDG_CACHE_HOME="$root/cache/xdg"
-        export MISE_CACHE_DIR="$root/cache/mise"
-        export BUN_INSTALL_CACHE_DIR="$root/cache/bun"
-        export UV_CACHE_DIR="$root/cache/uv"
-        export CARGO_HOME="$root/cache/cargo"
-        export GOCACHE="$root/cache/go-build"
-        export GOMODCACHE="$root/cache/go-mod"
+        ${lib.concatLines (
+          lib.mapAttrsToList (env: name: ''export ${env}="$root/cache/${name}"'') toolCaches
+        )}
         ${builtins.readFile ./runner.sh}
       '';
     in

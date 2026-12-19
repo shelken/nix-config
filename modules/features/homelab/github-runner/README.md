@@ -30,6 +30,21 @@ sudo pfctl -s info
 sudo pfctl -a com.apple/sakamoto-ci -sr
 ```
 
+## 读取作业报告
+
+在 CI 卷的挂载点执行，按修改时间查看最近的报告。明细仅供本机排查，工作流日志只提示疑似重复下载
+
+```bash
+sudo -u _github-runner ls -lt runner/metrics | head
+sudo -u _github-runner cat "runner/metrics/$report" | jq .
+```
+
+将 `report` 设为上一步列出的文件名。每次作业结束时清理超过 30 天的报告
+
+- `volume_bytes.delta` 是整个 CI 卷的净变化，包含工作区、临时文件和构建产物。每次作业只读两次文件系统计数器
+- `cache_before_gc_bytes` 是清理前各缓存的占用，只在周检或容量检查时附带。字段缺失表示没有目录读数。周检会遍历一次缓存目录，容量检查复用清理所需的扫描
+- `network_bytes` 按工具汇总采样值。查看 `similar_processes` 和 `similar_jobs` 找出单次或跨作业的重复流量，结合工具日志核实包名和版本。短进程可能漏记，`missed_samples` 只统计采样命令失败
+
 ## 更新与恢复
 
 - **更新 Runner**：自动更新已关闭。同步更新 [default.nix](default.nix) 的版本和官方 ARM64 压缩包 SHA-256，空闲时部署，检查 GitHub 仓库的 Actions → Runners 状态
