@@ -29,9 +29,9 @@ preview $host=target:
 push $host=target:
     #!/usr/bin/env bash
     set -euo pipefail
-    before=$(ssh -- "$host" sh -s < hosts/router-mine/preflight.sh)
+    previous_bird_pid=$(ssh -- "$host" 'pidof bird || echo 0')
     {{ nuci }}deploy "$tmp/uci.json" --target "$host" 2>&1 | mask
-    ssh -- "$host" sh -s -- "$before" < hosts/router-mine/health.sh
+    ssh -- "$host" sh -s -- "$previous_bird_pid" < hosts/router-mine/health.sh
 
 [doc('只读：检查 WAN、DNS、BIRD、Avahi 和防火墙，不跑测速')]
 health host=target:
