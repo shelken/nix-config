@@ -7,17 +7,27 @@ usage() {
   /bin/df -kP "$1" | /usr/bin/awk -v column="$2" 'NR == 2 { print $column }'
 }
 
+weekly=false
+if [[ ! -f "$cache/.checked" || -n "$(find "$cache/.checked" -mtime +6 -print)" ]]; then
+  weekly=true
+fi
+
+cacheUsage=""
 used=$(usage "$volume" 3)
 if (( used >= 80 * gib )); then
-  cacheKiB=$(du -sk "$cache" | cut -f1)
+  cacheUsage=$(du -kxd 1 "$cache")
+  cacheKiB=$(tail -n 1 <<< "$cacheUsage" | cut -f1)
   if (( cacheKiB >= 80 * gib )); then
     echo "回收超过 80 GiB 的构建缓存"
     rm -rf "$cache"
     mkdir "$cache"
+    weekly=true
   fi
+elif "$weekly"; then
+  cacheUsage=$(du -kxd 1 "$cache") || cacheUsage=""
 fi
 
-if [[ ! -f "$cache/.checked" || -n "$(find "$cache/.checked" -mtime +6 -print)" ]]; then
+if "$weekly"; then
   for dir in "$cache"/*; do
     [[ -d "$dir" && ! -L "$dir" ]] || continue
     recent=$(find "$dir" -type f -mtime -14 -print -quit)
@@ -53,6 +63,3 @@ link_cache() {
   fi
   ln -s "$target" "$path"
 }
-
-link_cache "$HOME/Library/Developer/Xcode/DerivedData" xcode
-link_cache "$HOME/Library/Caches/org.swift.swiftpm" swiftpm
