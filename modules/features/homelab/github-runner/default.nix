@@ -18,10 +18,17 @@
         sha256 = "7858ee3f0b31047857e4d2a5ab1858ac57dc585152033cc3c806434376826962";
       };
       repo = "shelken/tinycast";
-      volumeCheck = ''
+      volumeInfo = ''
         volume=${lib.escapeShellArg volume}
         root="$volume/runner"
-        ${builtins.readFile ./check-volume.sh}
+        identity=/private/var/db/github-runner-volume
+        ${builtins.readFile ./volume.sh}
+      '';
+      volumeCheck = ''
+        ${volumeInfo}
+        [[ -s "$identity" && "$uuid" == "$(<"$identity")" ]]
+        [[ "$(field "$info" GlobalPermissionsEnabled)" == true ]]
+        [[ -d "$root" && ! -L "$root" && -w "$root" ]]
       '';
       jobStarted = pkgs.writeShellScript "runner-job-started.sh" ''
         set -euo pipefail
@@ -33,6 +40,7 @@
       runner = pkgs.writeShellScriptBin "sakamoto-runner" ''
         set -euo pipefail
         export HOME=${home}
+        export SHELL=${pkgs.bash}/bin/bash
         export PATH=${
           lib.makeBinPath [
             pkgs.bash
@@ -55,13 +63,6 @@
         export GOMODCACHE="$root/cache/go-mod"
         ${builtins.readFile ./runner.sh}
       '';
-      prepare = pkgs.writeShellScript "prepare-runner-volume" ''
-        set -euo pipefail
-        volume=${lib.escapeShellArg volume}
-        data=${lib.escapeShellArg data}
-        user=${user}
-        ${builtins.readFile ./prepare-volume.sh}
-      '';
     in
     {
       users = {
@@ -81,28 +82,29 @@
       launchd.daemons.github-runner = {
         script = ''
           set -euo pipefail
-          [[ -f ${home}/.runner ]] || exit 0
           exec > >(/usr/bin/logger -t sakamoto-runner) 2>&1
-          if ! /sbin/pfctl -s info | /usr/bin/grep 'Status: Enabled' >/dev/null ||
-             ! /sbin/pfctl -sr | /usr/bin/grep -F 'anchor "com.apple/*"' >/dev/null; then
-            echo "PF 或默认锚点不可用，拒绝启动 Runner"
-            exit 1
-          fi
-          /sbin/pfctl -a com.apple/sakamoto-ci -f ${./network.pf}
-          exec /usr/bin/sudo -n -H -u ${user} -- ${runner}/bin/sakamoto-runner listen
+          user=${user}
+          data=${lib.escapeShellArg data}
+          /usr/bin/install -d -m 700 -o "$user" -g "$user" ${home}
+          [[ -d ${lib.escapeShellArg volume} ]] || exit 0
+          ${volumeInfo}
+          ${builtins.readFile ./prepare-volume.sh}
+          [[ -f ${home}/.runner ]] || exit 0
+          rules=${./network.pf}
+          ${builtins.readFile ./network.sh}
+          /usr/bin/sudo -n -H -u "$user" -- ${runner}/bin/sakamoto-runner listen &
+          child=$!
+          trap 'kill -TERM "$child" 2>/dev/null || true; wait "$child" || true; exit 0' TERM INT HUP
+          wait "$child"
         '';
         serviceConfig = {
           RunAtLoad = true;
           StartOnMount = true;
-          StartInterval = 300;
+          KeepAlive.SuccessfulExit = false;
+          ThrottleInterval = 300;
           Nice = 10;
           LowPriorityIO = true;
         };
       };
-
-      system.activationScripts.launchd.text = lib.mkBefore ''
-        /usr/bin/install -d -m 700 -o ${user} -g ${user} ${home}
-        ${prepare}
-      '';
     };
 }

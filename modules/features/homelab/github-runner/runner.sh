@@ -18,7 +18,7 @@ if [[ ! -f .archive || "$(<.archive)" != "$archive" ]]; then
 fi
 
 if [[ "$1" == register ]]; then
-  IFS= read -r ACTIONS_RUNNER_INPUT_TOKEN
+  IFS= read -rs ACTIONS_RUNNER_INPUT_TOKEN
   export ACTIONS_RUNNER_INPUT_TOKEN
   exec ./config.sh --unattended --disableupdate --no-default-labels \
     --url "$repository" --name sakamoto-macos --labels sakamoto-macos \

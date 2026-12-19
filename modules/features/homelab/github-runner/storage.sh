@@ -29,7 +29,7 @@ if [[ ! -f "$cache/.checked" || -n "$(find "$cache/.checked" -mtime +6 -print)" 
 fi
 
 internal=$(usage /System/Volumes/Data 4)
-external=$(field APFSContainerFree)
+external=$(/usr/sbin/diskutil info -plist "$volume" | /usr/bin/plutil -extract APFSContainerFree raw -)
 available=$(usage "$volume" 4)
 if (( internal < 35 * gib || external < 200 * gib * 1024 || available < 30 * gib )); then
   printf '磁盘余量不足（可用/最低 GiB）：内置 %d/35，外置 %d/200，CI 卷 %d/30\n' \
