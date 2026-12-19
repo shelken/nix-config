@@ -275,7 +275,11 @@ rec {
         secrets = lib.mkOption {
           type = lib.types.attrsOf lib.types.str;
           default = taskDefaults.secrets;
-          description = "任务需要的环境变量到凭据来源的映射：sops 解密文件路径，或 op:// 引用（经 service account 从 1Password 读取）";
+          description = ''
+            任务环境变量到 sops 解密文件路径或 op:// 引用的映射。
+            Darwin 的 root 任务通过 config.home-manager.users.''${myvars.username}.sops.secrets.<key>.path 读取用户密钥路径。
+            op:// 引用由 1Password 服务账号读取。
+          '';
           example = lib.literalExpression ''
             {
               GH_TOKEN = config.sops.secrets."github/cli-token".path;
