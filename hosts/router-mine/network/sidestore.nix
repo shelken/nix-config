@@ -2,6 +2,7 @@
   uci.files = [
     {
       path = "/etc/sidestore.nft";
+      keep = true;
       content = ''
         table ip sidestore
         flush table ip sidestore
@@ -16,12 +17,10 @@
     }
   ];
 
-  uci.settings.firewall.include = [
-    {
-      _type = "include";
-      type = "nftables";
-      path = "/etc/sidestore.nft";
-      position = "ruleset-prepend";
-    }
-  ];
+  uci.settings.firewall.sidestore = {
+    _type = "include";
+    type = "nftables";
+    path = "/etc/sidestore.nft";
+    position = "ruleset-prepend";
+  };
 }

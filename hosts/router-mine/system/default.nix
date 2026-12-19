@@ -6,6 +6,7 @@
     ./luci.nix
     ./ntp.nix
     ./system.nix
+    ./sysupgrade.nix
     ./watchcat.nix
   ];
 }

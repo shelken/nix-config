@@ -1,0 +1,7 @@
+id: router-named-include
+valid:
+  - '{ uci.settings.firewall.sidestore = { _type = "include"; path = "/etc/sidestore.nft"; }; }'
+  - '{ uci.settings.firewall.rule = [ { _type = "rule"; } ]; }'
+invalid:
+  - '{ uci.settings.firewall.include = [ { _type = "include"; path = "/etc/sidestore.nft"; } ]; }'
+  - '{ uci.settings.firewall = { include = [ { path = "/etc/example.nft"; _type = "include"; } ]; }; }'

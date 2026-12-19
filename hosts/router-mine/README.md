@@ -10,6 +10,10 @@
 
 - 规则与段的 `name` 只用 ASCII，不用中文：nuci diff 会按字节把非 ASCII 显示为乱码，导致 `just router::preview` 始终报出伪变更
 
+## 升级保留文件
+
+在需要保留的 `uci.files` 条目中设置 `keep = true;`，[sysupgrade.nix](system/sysupgrade.nix) 会将路径写入 `/etc/sysupgrade.conf`。下发后在路由器上运行 `sysupgrade -l` 核对清单
+
 ## 热点救灾切换
 
 `wireless.nix` 的 STA 热点接口（默认 `disabled = "1"`）与 `dhcp.nix` 的 `hotspot` 段（`ra/ndp = "relay"`）用于主链路不可用时手动切换为手机热点出口：

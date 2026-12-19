@@ -1,0 +1,16 @@
+id: router-named-include
+language: nix
+severity: error
+message: 防火墙 include 请使用具名段，如 uci.settings.firewall.sidestore，匿名索引会误写已有的具名段
+files:
+  - hosts/router-mine/**/*.nix
+rule:
+  pattern:
+    context: '{ _type = "include"; }'
+    selector: binding
+  inside:
+    kind: binding_set
+    inside:
+      kind: attrset_expression
+      inside:
+        kind: list_expression
