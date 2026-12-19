@@ -6,6 +6,7 @@ in
   imports = with self.modules.darwin; [
     desktop
     homelab
+    github-runner
     utm
     node-exporter
   ];
