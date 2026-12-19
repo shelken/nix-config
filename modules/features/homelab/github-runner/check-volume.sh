@@ -4,6 +4,7 @@ field() {
 }
 
 [[ "$(field MountPoint)" == "$volume" ]]
-[[ "$(field VolumeUUID)" == "$(< /private/var/db/github-runner-volume)" ]]
+identity=/private/var/db/github-runner-volume
+[[ -s "$identity" && "$(field VolumeUUID)" == "$(<"$identity")" ]]
 [[ "$(field GlobalPermissionsEnabled)" == true ]]
 [[ -d "$root" && ! -L "$root" && -w "$root" ]]

@@ -30,3 +30,6 @@ fi
 /usr/bin/install -d -m 700 -o "$user" -g "$user" "$volume/runner"
 printf '%s\n' "$uuid" > "$identity"
 /bin/chmod 644 "$identity"
+if ! /usr/bin/mdutil -i off "$volume"; then
+  echo "CI 卷未能关闭 Spotlight 索引" >&2
+fi

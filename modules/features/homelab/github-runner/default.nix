@@ -28,6 +28,7 @@
         workflow=${repo}/.github/workflows/sync-upstream-release.yml@refs/heads/main
         ${builtins.readFile ./job-started.sh}
         ${volumeCheck}
+        ${builtins.readFile ./storage.sh}
       '';
       runner = pkgs.writeShellScriptBin "sakamoto-runner" ''
         set -euo pipefail
@@ -44,6 +45,16 @@
         archive=${archive}
         repository=https://github.com/${repo}
         ${volumeCheck}
+        export RUNNER_TOOL_CACHE="$root/cache/tools"
+        export XDG_CACHE_HOME="$root/cache/xdg"
+        export MISE_CACHE_DIR="$root/cache/mise"
+        export BUN_INSTALL_CACHE_DIR="$root/cache/bun"
+        export UV_CACHE_DIR="$root/cache/uv"
+        export CARGO_HOME="$root/cache/cargo"
+        export GOCACHE="$root/cache/go-build"
+        export GOMODCACHE="$root/cache/go-mod"
+        export CI_DERIVED_DATA_PATH="$root/cache/xcode"
+        export CI_SWIFTPM_CACHE_PATH="$root/cache/swiftpm"
         ${builtins.readFile ./runner.sh}
       '';
       prepare = pkgs.writeShellScript "prepare-runner-volume" ''
