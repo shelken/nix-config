@@ -30,12 +30,17 @@
         [[ "$(field "$info" GlobalPermissionsEnabled)" == true ]]
         [[ -d "$root" && ! -L "$root" && -w "$root" ]]
       '';
+      metrics = "${pkgs.python3}/bin/python3 -I ${./metrics.py}";
+      jobCompleted = pkgs.writeShellScript "runner-job-completed.sh" ''
+        ${metrics} finish || echo "Runner 观测未完成" >&2
+      '';
       jobStarted = pkgs.writeShellScript "runner-job-started.sh" ''
         set -euo pipefail
         workflow=${repo}/.github/workflows/sync-upstream-release.yml@refs/heads/main
         ${builtins.readFile ./job-started.sh}
         ${volumeCheck}
         ${builtins.readFile ./storage.sh}
+        ${metrics} start "$PPID" "$root/metrics" || echo "Runner 观测未启动" >&2
       '';
       runner = pkgs.writeShellScriptBin "sakamoto-runner" ''
         set -euo pipefail
@@ -50,6 +55,7 @@
           ]
         }:/usr/bin:/bin:/usr/sbin:/sbin
         export ACTIONS_RUNNER_HOOK_JOB_STARTED=${jobStarted}
+        export ACTIONS_RUNNER_HOOK_JOB_COMPLETED=${jobCompleted}
         archive=${archive}
         repository=https://github.com/${repo}
         ${volumeCheck}
