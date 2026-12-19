@@ -53,8 +53,6 @@
         export CARGO_HOME="$root/cache/cargo"
         export GOCACHE="$root/cache/go-build"
         export GOMODCACHE="$root/cache/go-mod"
-        export CI_DERIVED_DATA_PATH="$root/cache/xcode"
-        export CI_SWIFTPM_CACHE_PATH="$root/cache/swiftpm"
         ${builtins.readFile ./runner.sh}
       '';
       prepare = pkgs.writeShellScript "prepare-runner-volume" ''

@@ -36,3 +36,23 @@ if (( internal < 35 * gib || external < 200 * gib * 1024 || available < 30 * gib
     "$((internal / gib))" "$((external / gib / 1024))" "$((available / gib))" >&2
   exit 1
 fi
+
+link_cache() {
+  local path="$1" target="$cache/$2"
+  if [[ -L "$target" ]]; then
+    echo "拒绝使用指向其他位置的缓存目录：$target" >&2
+    exit 1
+  fi
+  mkdir -p "$target" "${path%/*}"
+  if [[ -L "$path" && "$(readlink "$path")" == "$target" ]]; then
+    return
+  fi
+  if [[ -e "$path" || -L "$path" ]]; then
+    echo "缓存路径已被占用，保留原有内容：$path" >&2
+    exit 1
+  fi
+  ln -s "$target" "$path"
+}
+
+link_cache "$HOME/Library/Developer/Xcode/DerivedData" xcode
+link_cache "$HOME/Library/Caches/org.swift.swiftpm" swiftpm
