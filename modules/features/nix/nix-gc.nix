@@ -20,7 +20,6 @@
   flake.modules.darwin.nix-gc = {
     shelken.tasks.nix-gc = {
       when = "3:15";
-      user = false;
       script = ''
         exec /nix/var/nix/profiles/default/bin/nix-collect-garbage --quiet --delete-older-than 7d
       '';
