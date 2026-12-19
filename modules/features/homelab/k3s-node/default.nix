@@ -20,9 +20,8 @@
       k3sMinor = "1.37";
 
       kubeletArgs = [
-        # 节点根分区只放系统与镜像，Longhorn 不在根分区上；阈值太低时 nix store 稍涨就会触发 GC 失败告警
-        "image-gc-low-threshold=75"
-        "image-gc-high-threshold=80"
+        "image-gc-low-threshold=${toString cfg.imageGC.low}"
+        "image-gc-high-threshold=${toString cfg.imageGC.high}"
         "feature-gates=ImageVolume=true"
         "allowed-unsafe-sysctls=net.ipv6.*"
       ]
@@ -111,6 +110,17 @@
           ];
           description = "控制面（server）或 worker（agent）";
         };
+        # 节点根分区只放系统与镜像，Longhorn 不在根分区上；阈值太低时 nix store 稍涨就会触发 GC 失败告警
+        imageGC = {
+          low = lib.mkOption {
+            type = lib.types.ints.between 0 100;
+            default = 75;
+          };
+          high = lib.mkOption {
+            type = lib.types.ints.between 0 100;
+            default = 80;
+          };
+        };
         nodeLabels = lib.mkOption {
           type = lib.types.listOf lib.types.str;
           default = [ ];
@@ -131,6 +141,10 @@
       config = lib.mkMerge [
         {
           assertions = [
+            {
+              assertion = cfg.imageGC.low < cfg.imageGC.high;
+              message = "k3s-node: 镜像回收目标必须低于触发阈值";
+            }
             {
               assertion = !config.zramSwap.enable && config.swapDevices == [ ];
               message = "k3s-node: kubelet 在开启 swap 时默认拒绝启动，不得启用 zramSwap 或 swapDevices";
