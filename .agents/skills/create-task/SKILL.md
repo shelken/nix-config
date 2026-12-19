@@ -69,7 +69,7 @@ ntask log <name> -f
 
 ## 常见排坑指南
 
-- 新建任务在 `ntask ls` 中未列出：新建文件未执行 `git add`，Flake 处于未追踪状态忽略了该文件
+- 任务在 `ntask ls` 中未列出：检查主机是否导入所属功能、任务是否启用、模块变更是否已应用。新增模块或文件还要检查是否已执行 `git add`
 - 调用 omp/pi 的任务报 `API key ending in _KEY`：任务不经 sec-run，环境里没有 provider 要的变量，变量名被当成字面量发出。在 `secrets` 里声明对应的 `op://` 引用
 - 脚本内命令报 `command not found`：在任务文件的 `packages` 列表中声明该工具包，避免硬编码 store 绝对路径；若任务调用外部项目且项目已有 `mise.toml`，优先只声明 `mise`（加必要基础工具如 `git`），脚本内 `cd` 进项目目录后经 `mise exec --` 执行
 - 时间格式解析报错：`when` 必须为 `"H:M"` 格式，不支持标准 cron 表达式

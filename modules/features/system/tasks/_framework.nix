@@ -8,7 +8,8 @@
 }:
 let
   taskCfg = config.shelken.tasks;
-  userSops = config.home-manager.users.${myvars.username}.sops;
+  userConfig = config.home-manager.users.${myvars.username};
+  userSops = userConfig.sops;
 
   tasksLib = mylib.mkTasksLib {
     inherit lib pkgs;
@@ -36,9 +37,16 @@ in
   config =
     let
       rootTasks = tasksLib.enabled taskCfg;
+      userTasks = tasksLib.enabled userConfig.shelken.tasks;
+      conflicts = builtins.attrNames (builtins.intersectAttrs rootTasks userTasks);
     in
     {
-      assertions = tasksLib.mkAssertions taskCfg;
+      assertions = tasksLib.mkAssertions taskCfg ++ [
+        {
+          assertion = conflicts == [ ];
+          message = "ntask: Darwin 和 Home Manager 启用了同名任务：${lib.concatStringsSep ", " conflicts}";
+        }
+      ];
 
       launchd.daemons = lib.mapAttrs (name: t: {
         command = "${t.package}/bin/task-${name}";

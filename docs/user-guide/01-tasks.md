@@ -14,7 +14,9 @@ shelken.docker.imageGc.enable = true;
 
 ## 添加任务
 
-在所属功能模块中声明用户任务。只有一台主机需要时，在[主机配置](../../hosts/mio/default.nix)中导入[对应功能](../../modules/features/dev/github-profile.nix)：
+只有一台主机需要时，在[主机配置](../../hosts/mio/default.nix)中导入[对应功能](../../modules/features/dev/github-profile.nix)。用户任务和 root 任务不能同时启用同一个名称。
+
+下面的 `health-check` 是用户任务，写在功能的 Home Manager 模块中：
 
 ```nix
 shelken.tasks.health-check = {

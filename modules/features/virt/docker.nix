@@ -1,23 +1,6 @@
 { config, ... }:
-{
-  flake.modules.darwin.desktop.imports = [ config.flake.modules.darwin.docker ];
-
-  flake.modules.darwin.docker =
-    { lib, ... }:
-    {
-      imports = [ config.flake.modules.darwin.orbstack ];
-      options.shelken.docker.imageGc.enable = lib.mkEnableOption "定期清理 OrbStack 未使用的镜像";
-      config.homebrew.casks = [ "orbstack" ];
-    };
-
-  flake.modules.nixos.docker.virtualisation.docker = {
-    enable = true;
-    enableOnBoot = true;
-  };
-
-  flake.modules.homeManager.docker.programs.zsh.oh-my-zsh.plugins = [ "docker" ];
-
-  flake.modules.homeManager.orbstack =
+let
+  orbstack =
     { lib, osConfig, ... }:
     {
       programs.bash.profileExtra = ''
@@ -35,4 +18,24 @@
         '';
       };
     };
+in
+{
+  flake.modules.darwin.desktop.imports = [ config.flake.modules.darwin.docker ];
+
+  flake.modules.darwin.docker =
+    { mylib, ... }:
+    {
+      options.shelken.docker.imageGc.enable = mylib.mkBoolOpt false "是否定期清理 OrbStack 未使用的镜像";
+      config = {
+        homebrew.casks = [ "orbstack" ];
+        home-manager.sharedModules = [ orbstack ];
+      };
+    };
+
+  flake.modules.nixos.docker.virtualisation.docker = {
+    enable = true;
+    enableOnBoot = true;
+  };
+
+  flake.modules.homeManager.docker.programs.zsh.oh-my-zsh.plugins = [ "docker" ];
 }
