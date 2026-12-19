@@ -12,6 +12,40 @@
       home = "/private/var/lib/github-runner";
       volume = "/Volumes/sakamoto-ci";
       data = config.shelken.limaHost.externalDisk;
+      version = "2.339.1";
+      archive = pkgs.fetchurl {
+        url = "https://github.com/actions/runner/releases/download/v${version}/actions-runner-osx-arm64-${version}.tar.gz";
+        sha256 = "7858ee3f0b31047857e4d2a5ab1858ac57dc585152033cc3c806434376826962";
+      };
+      repo = "shelken/tinycast";
+      volumeCheck = ''
+        volume=${lib.escapeShellArg volume}
+        root="$volume/runner"
+        ${builtins.readFile ./check-volume.sh}
+      '';
+      jobStarted = pkgs.writeShellScript "runner-job-started.sh" ''
+        set -euo pipefail
+        workflow=${repo}/.github/workflows/sync-upstream-release.yml@refs/heads/main
+        ${builtins.readFile ./job-started.sh}
+        ${volumeCheck}
+      '';
+      runner = pkgs.writeShellScriptBin "sakamoto-runner" ''
+        set -euo pipefail
+        export HOME=${home}
+        export PATH=${
+          lib.makeBinPath [
+            pkgs.bash
+            pkgs.gh
+            pkgs.jq
+            pkgs.swiftlint
+          ]
+        }:/usr/bin:/bin:/usr/sbin:/sbin
+        export ACTIONS_RUNNER_HOOK_JOB_STARTED=${jobStarted}
+        archive=${archive}
+        repository=https://github.com/${repo}
+        ${volumeCheck}
+        ${builtins.readFile ./runner.sh}
+      '';
       prepare = pkgs.writeShellScript "prepare-runner-volume" ''
         set -euo pipefail
         volume=${lib.escapeShellArg volume}
@@ -30,6 +64,30 @@
           gid = config.users.groups.${user}.gid;
           inherit home;
           isHidden = true;
+        };
+      };
+
+      environment.systemPackages = [ runner ];
+
+      launchd.daemons.github-runner = {
+        script = ''
+          set -euo pipefail
+          [[ -f ${home}/.runner ]] || exit 0
+          exec > >(/usr/bin/logger -t sakamoto-runner) 2>&1
+          if ! /sbin/pfctl -s info | /usr/bin/grep 'Status: Enabled' >/dev/null ||
+             ! /sbin/pfctl -sr | /usr/bin/grep -F 'anchor "com.apple/*"' >/dev/null; then
+            echo "PF 或默认锚点不可用，拒绝启动 Runner"
+            exit 1
+          fi
+          /sbin/pfctl -a com.apple/sakamoto-ci -f ${./network.pf}
+          exec /usr/bin/sudo -n -H -u ${user} -- ${runner}/bin/sakamoto-runner listen
+        '';
+        serviceConfig = {
+          RunAtLoad = true;
+          StartOnMount = true;
+          StartInterval = 300;
+          Nice = 10;
+          LowPriorityIO = true;
         };
       };
 
