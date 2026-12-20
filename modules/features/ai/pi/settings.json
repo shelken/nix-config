@@ -72,7 +72,8 @@
   },
   "sandboxExclude": [
     "npm:@shelken/simple-plannotator",
-    "npm:@shelken/pi-sounds"
+    "npm:@shelken/pi-sounds",
+    "npm:@ff-labs/pi-fff"
   ],
   "packages": [
     "npm:pi-posthorse@0.10.66",
