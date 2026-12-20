@@ -18,16 +18,20 @@ check() {
             return 1
         }
     fi
-    [ "$(pidof bird)" != "$previous_bird_pid" ] || { echo "BIRD 未重启"; return 1; }
+    bird_pid=$(pidof bird)
+    [ -n "$bird_pid" ] || { echo "BIRD 未运行"; return 1; }
+    [ "$bird_pid" != "$previous_bird_pid" ] || { echo "BIRD 未重启"; return 1; }
     birdc show status | grep -q 'Daemon is up and running' || { echo "BIRD 无响应"; return 1; }
 }
 
-for attempt in 1 2 3 4 5; do
+attempt=1
+while [ "$attempt" -le 15 ]; do
     if failure=$(check 2>&1); then
         echo "健康检查通过：WAN、dnsmasq、BIRD、Avahi、Flow Table"
         exit 0
     fi
-    [ "$attempt" = 5 ] || sleep 1
+    [ "$attempt" -eq 15 ] || sleep 1
+    attempt=$((attempt + 1))
 done
 
 echo "健康检查失败：$failure" >&2

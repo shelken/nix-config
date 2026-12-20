@@ -32,7 +32,7 @@ push $host=target:
     set -euo pipefail
     {{ render_uci }}
     previous_bird_pid=$(jq -ej '.files[] | select(.path == "/etc/bird.conf") | .content' "$tmp/uci.json" |
-      ssh -- "$host" 'bird -p -c /dev/stdin || exit 1; pidof bird || echo 0')
+      ssh -- "$host" 'bird -p -c /dev/stdin >/dev/null || exit 1; pidof bird || echo 0')
     mise exec -- nuci deploy "$tmp/uci.json" --target "$host" 2>&1 | mask
     ssh -- "$host" sh -s -- "$previous_bird_pid" < hosts/router-mine/health.sh
 

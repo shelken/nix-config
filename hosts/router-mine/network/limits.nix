@@ -10,8 +10,9 @@ let
   limits = config.deviceLimits;
   enabled = limits != { };
   directory = "/etc/nuci-device-limits";
-  rulesPath = "${directory}/rules.nft";
-  bindingsPath = "${directory}/offload.sh";
+  scriptPath = "${directory}/apply.sh";
+  defaults = config.uci.settings.firewall.defaults;
+  flowOffloadingHw = defaults != [ ] && ((builtins.head defaults).flow_offloading_hw or "0") == "1";
 
   octet = "(0|[1-9][0-9]?|1[0-9][0-9]|2[0-4][0-9]|25[0-5])";
   directions = [
@@ -48,23 +49,14 @@ in
   };
 
   config.uci = {
-    remove = lib.optionals (!enabled) [
-      "firewall.device_limits"
-      "firewall.device_offload"
-    ];
+    remove = lib.optionals (!enabled) [ "firewall.device_limits" ];
 
     settings.firewall = lib.mkIf enabled {
       device_limits = {
         _type = "include";
-        type = "nftables";
-        position = "ruleset-append";
-        path = rulesPath;
-      };
-      device_offload = {
-        _type = "include";
         type = "script";
         fw4_compatible = "1";
-        path = bindingsPath;
+        path = scriptPath;
       };
     };
 
@@ -79,18 +71,13 @@ in
       else
         [
           {
-            path = rulesPath;
-            keep = true;
-            content = rules;
-          }
-          {
-            path = bindingsPath;
+            path = scriptPath;
             keep = true;
             content = ''
               binding=$(ucode -e '
                 let fw4 = require("fw4");
                 fw4.state = fw4.read_state();
-                fw4.state.defaults = { flow_offloading: true, flow_offloading_hw: true };
+                fw4.state.defaults = { flow_offloading: true, flow_offloading_hw: ${lib.boolToString flowOffloadingHw} };
                 let devices = fw4.resolve_offload_devices();
                 if (!length(devices)) exit(1);
                 print("devices = ", fw4.set(devices, true), ";");
@@ -98,9 +85,9 @@ in
               ') || exit 1
               nft -f - <<EOF
               add flowtable inet fw4 ft { hook ingress priority 0; $binding counter; }
-              insert rule inet fw4 forward meta nfproto ipv6 meta l4proto { tcp, udp } flow add @ft
-              insert rule inet fw4 forward ip saddr != { ${addresses} } ip daddr != { ${addresses} } meta l4proto { tcp, udp } flow add @ft
-              EOF
+              insert rule inet fw4 forward meta nfproto ipv6 ct state established meta l4proto { tcp, udp } flow add @ft
+              insert rule inet fw4 forward ip saddr != { ${addresses} } ip daddr != { ${addresses} } ct state established meta l4proto { tcp, udp } flow add @ft
+              ${rules}EOF
             '';
           }
         ];
