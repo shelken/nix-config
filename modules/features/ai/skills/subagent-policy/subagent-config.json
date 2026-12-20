@@ -9,7 +9,7 @@
   "//agyProfiles": "agy 子代理：profile 名 -> base（正文与 tools 取自 ~/.pi/agent/agents/<base>.md）+ model（基础模型 ID）+ thinking（思考档位，无档位模型省略）。普通终端自动拼接为 <model>-<thinking> 对照 agy models；Paseo 直接透传 model 与 thinkingOptionId。",
   "agyProfiles": {
     "reviewer-agy": { "base": "reviewer", "model": "gemini-4-carbon", "thinking": "high" },
-    "scout-agy": { "base": "scout", "model": "gemini-4-hydrogen", "thinking": "high" },
+    "scout-agy": { "base": "scout", "model": "gemini-helium", "thinking": "high" },
     "task-agy": { "base": "task", "model": "gemini-4-neon", "thinking": "high" }
   }
 }

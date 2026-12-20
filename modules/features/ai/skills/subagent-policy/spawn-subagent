@@ -100,7 +100,7 @@ batch manifest（JSON 文件或 '-' 从 stdin 读取）:
 
 示例:
   spawn-subagent task-gpt fix-auth --model cpa/gpt-5.6-terra --thinking high -- "修复鉴权边界"
-  spawn-subagent scout-agy check-api --model gemini-4-hydrogen --thinking low --dry-run -- "核查接口"
+  spawn-subagent scout-agy check-api --model gemini-helium --thinking low --dry-run -- "核查接口"
   spawn-subagent batch - --json <<'EOF'
   {"task":"审查 auth 模块","agents":["reviewer-gpt","reviewer-ds"]}
   EOF
