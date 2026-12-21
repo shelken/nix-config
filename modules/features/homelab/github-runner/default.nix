@@ -127,6 +127,8 @@ let
         GOCACHE = "${cacheRoot}/go-build";
         GOMODCACHE = "${cacheRoot}/go-mod";
         DOTNET_BUNDLE_EXTRACT_BASE_DIR = "${cacheRoot}/dotnet";
+        HOMEBREW_CACHE = "${cacheRoot}/homebrew";
+        npm_config_cache = "${cacheRoot}/npm";
       };
 
       proxyEnv = {
@@ -203,6 +205,9 @@ let
                 /usr/bin/find "$dir" -mindepth 1 -delete
               fi
             done
+            if [[ -d ${lib.escapeShellArg "${cfg.dataDir}/tmp"} ]]; then
+              /usr/bin/find ${lib.escapeShellArg "${cfg.dataDir}/tmp"} -mindepth 2 -mtime +${toString cfg.cacheGc.olderThanDays} -delete
+            fi
             mkdir -p ${lib.escapeShellArg stateRoot}
             printf '%s\n' "$now" > "$gc_stamp"
           fi
@@ -214,6 +219,8 @@ let
         let
           stateDir = "${stateRoot}/${name}";
           workDir = "${cfg.dataDir}/work/${name}";
+          tmpDir = "${cfg.dataDir}/tmp/${name}";
+          xcodeDerivedData = "${cacheRoot}/xcode/DerivedData";
           runnerEnv =
             cacheEnv
             // proxyEnv
@@ -221,6 +228,7 @@ let
             // {
               ACTIONS_RUNNER_HOOK_JOB_STARTED = "${jobStartedHook}";
               RUNNER_ROOT = stateDir;
+              TMPDIR = tmpDir;
               SHELL = "${pkgs.bash}/bin/bash";
               PATH = "${lib.makeBinPath (basePackages ++ cfg.extraPackages)}:/usr/bin:/bin:/usr/sbin:/sbin";
             };
@@ -234,7 +242,7 @@ let
           ${envExports}
 
           [[ -d ${lib.escapeShellArg cfg.dataDir} ]] || exit 0
-          mkdir -p ${lib.escapeShellArg stateDir} ${lib.escapeShellArg workDir} ${lib.escapeShellArg cacheRoot}
+          mkdir -p ${lib.escapeShellArg stateDir} ${lib.escapeShellArg workDir} ${lib.escapeShellArg tmpDir} ${lib.escapeShellArg cacheRoot} ${lib.escapeShellArg xcodeDerivedData}
           cd ${lib.escapeShellArg stateDir}
 
           if [[ ! -f "$RUNNER_ROOT/.runner" ]]; then
@@ -277,7 +285,6 @@ let
             KeepAlive.SuccessfulExit = false;
             ThrottleInterval = 60;
             Nice = 10;
-            LowPriorityIO = true;
             StandardOutPath = "${logDir}/runner-${name}.log";
             StandardErrorPath = "${logDir}/runner-${name}.log";
           };
@@ -300,6 +307,9 @@ let
         name: inst:
         lib.nameValuePair ".config/github-runner/instances/${name}" {
           source = mkInstanceScript name inst;
+          onChange = ''
+            /bin/launchctl kickstart -k "gui/$(/usr/bin/id -u)/space.ooooo.github-runner-${name}" >/dev/null 2>&1 || true
+          '';
         }
       ) cfg.instances;
 
@@ -425,6 +435,9 @@ in
 
       config = {
         home-manager.sharedModules = [ hmRunner ];
+        system.defaults.CustomUserPreferences."com.apple.dt.Xcode" = {
+          IDECustomDerivedDataLocation = "${cfg.dataDir}/cache/xcode/DerivedData";
+        };
         assertions = [
           {
             assertion = config.shelken.secrets.enable;
