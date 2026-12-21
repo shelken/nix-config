@@ -29,6 +29,10 @@
 
   shelken.k3s = {
     role = "server";
+    imageGC = {
+      low = 45;
+      high = 55;
+    };
     dataMounts = [ "/mnt/lima-longhorn" ];
     # Longhorn 只在带此标签的节点建默认盘（createDefaultDiskLabeledNodes）
     nodeLabels = [ "node.longhorn.io/create-default-disk=true" ];
