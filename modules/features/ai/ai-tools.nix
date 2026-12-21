@@ -13,6 +13,7 @@
         name = "npm:@oh-my-pi/pi-coding-agent";
         version = "latest";
         minimum_release_age = "0h";
+        trust_policy_excludes = [ "chromium-bidi@157.0.8090-0" ];
       };
       # EXTERNAL: OMP 只在 $XDG_DATA_HOME/omp 已存在时才把插件放进 XDG 目录
       sandboxDirs = [
