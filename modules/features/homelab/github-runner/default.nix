@@ -27,33 +27,77 @@ in
       uid = 533;
       home = "/private/var/lib/github-runner";
       cacheRoot = "${cfg.dataDir}/cache";
-      trafficLogPath = "${home}/traffic.jsonl";
-      proxyUrl = "http://127.0.0.1:${toString cfg.trafficLog.port}";
+      trafficLogDir = "/Library/Logs/github-runner";
+      trafficLogPath = "${trafficLogDir}/traffic.jsonl";
+      proxyUrl = "http://127.0.0.1:${toString cfg.proxy.port}";
       tokenFile = config.home-manager.users.${myvars.username}.sops.secrets.${cfg.tokenSecret}.path;
 
+      privateNetMatchers = [
+        "10.0.0.0/8"
+        "172.16.0.0/12"
+        "192.168.0.0/16"
+        "100.64.0.0/10"
+        "127.0.0.0/8"
+        "169.254.0.0/16"
+        "::1/128"
+        "fc00::/7"
+        "fe80::/10"
+        "localhost"
+        "*.lan"
+        "*.local"
+        "*.localdomain"
+        "*.ts.net"
+      ];
+
+      sandboxProfile = pkgs.writeText "github-runner.sb" ''
+        (version 1)
+        (allow default)
+        (deny network-outbound (remote ip "*:*"))
+        (allow network-outbound (remote ip "localhost:${toString cfg.proxy.port}"))
+      '';
+
       gostConfig = pkgs.writeText "github-runner-proxy.json" (
-        builtins.toJSON {
-          log = {
-            level = "info";
-            format = "json";
-            output = trafficLogPath;
-            rotation = {
-              maxSize = 50;
-              maxAge = 30;
-              maxBackups = 5;
-              localTime = true;
-              compress = true;
+        builtins.toJSON (
+          {
+            log = {
+              level = "info";
+              format = "json";
+              output = trafficLogPath;
+              rotation = {
+                maxSize = 50;
+                maxAge = 30;
+                maxBackups = 5;
+                localTime = true;
+                compress = true;
+              };
             };
-          };
-          services = [
-            {
-              name = "runner-http";
-              addr = "127.0.0.1:${toString cfg.trafficLog.port}";
-              listener.type = "tcp";
-              handler.type = "http";
-            }
-          ];
-        }
+            services = [
+              (
+                {
+                  name = "runner-http";
+                  addr = "127.0.0.1:${toString cfg.proxy.port}";
+                  listener.type = "tcp";
+                  handler.type = "http";
+                }
+                // lib.optionalAttrs cfg.proxy.blockPrivate {
+                  bypass = "block-private";
+                }
+              )
+            ];
+          }
+          // lib.optionalAttrs cfg.proxy.blockPrivate {
+            bypasses = [
+              {
+                name = "block-private";
+                matchers = privateNetMatchers;
+              }
+            ];
+          }
+        )
+      );
+
+      trafficCli = pkgs.writers.writePython3Bin "github-runner-traffic" { } (
+        builtins.replaceStrings [ "@trafficLogPath@" ] [ trafficLogPath ] (builtins.readFile ./_traffic.py)
       );
 
       basePackages = with pkgs; [
@@ -77,7 +121,7 @@ in
         GOMODCACHE = "${cacheRoot}/go-mod";
       };
 
-      proxyEnv = lib.optionalAttrs cfg.trafficLog.enable {
+      proxyEnv = {
         HTTP_PROXY = proxyUrl;
         HTTPS_PROXY = proxyUrl;
         http_proxy = proxyUrl;
@@ -140,6 +184,11 @@ in
 
             exec ${pkgs.github-runner}/bin/Runner.Listener run --startuptype service
           '';
+          runnerCmd =
+            if cfg.proxy.blockPrivate then
+              "/usr/bin/sandbox-exec -f ${sandboxProfile} ${runnerScript}"
+            else
+              "${runnerScript}";
         in
         lib.nameValuePair "github-runner-${name}" {
           script = ''
@@ -155,9 +204,9 @@ in
                 echo "github-runner-${name}: 缺少注册令牌文件 ${tokenFile}" >&2
                 exit 1
               }
-              exec /usr/bin/sudo -n -H -u ${user} -- ${runnerScript} < ${lib.escapeShellArg tokenFile}
+              exec /usr/bin/sudo -n -H -u ${user} -- ${runnerCmd} < ${lib.escapeShellArg tokenFile}
             fi
-            exec /usr/bin/sudo -n -H -u ${user} -- ${runnerScript} < /dev/null
+            exec /usr/bin/sudo -n -H -u ${user} -- ${runnerCmd} < /dev/null
           '';
           serviceConfig = {
             RunAtLoad = true;
@@ -222,13 +271,13 @@ in
             description = "缓存子目录无文件更新超过该天数后清理";
           };
         };
-        trafficLog = {
-          enable = mylib.mkBoolOpt true "是否通过本机 gost 透明代理记录出站域名与下载字节数";
+        proxy = {
           port = lib.mkOption {
             type = lib.types.port;
             default = 18123;
             description = "本机 gost HTTP 代理监听端口";
           };
+          blockPrivate = mylib.mkBoolOpt true "是否限制 Runner 仅通过代理出站并拦截私网、Tailscale 与本机回环目标";
         };
         instances = lib.mkOption {
           type = lib.types.attrsOf (lib.types.submodule instanceModule);
@@ -263,23 +312,23 @@ in
             };
           };
 
-          launchd.daemons =
-            (lib.mapAttrs' mkInstanceDaemon cfg.instances)
-            // lib.optionalAttrs cfg.trafficLog.enable {
-              github-runner-proxy = {
-                script = ''
-                  set -euo pipefail
-                  /usr/bin/install -d -m 700 -o ${user} -g ${user} ${lib.escapeShellArg home}
-                  exec /usr/bin/sudo -n -H -u ${user} -- ${pkgs.gost}/bin/gost -C ${gostConfig}
-                '';
-                serviceConfig = {
-                  RunAtLoad = true;
-                  KeepAlive = true;
-                  StandardOutPath = "/Library/Logs/github-runner-proxy.log";
-                  StandardErrorPath = "/Library/Logs/github-runner-proxy.log";
-                };
+          environment.systemPackages = [ trafficCli ];
+
+          launchd.daemons = (lib.mapAttrs' mkInstanceDaemon cfg.instances) // {
+            github-runner-proxy = {
+              script = ''
+                set -euo pipefail
+                /usr/bin/install -d -m 750 -o ${myvars.username} -g staff ${lib.escapeShellArg trafficLogDir}
+                exec /usr/bin/sudo -n -H -u ${myvars.username} -- ${pkgs.gost}/bin/gost -C ${gostConfig}
+              '';
+              serviceConfig = {
+                RunAtLoad = true;
+                KeepAlive = true;
+                StandardOutPath = "/Library/Logs/github-runner-proxy.log";
+                StandardErrorPath = "/Library/Logs/github-runner-proxy.log";
               };
             };
+          };
 
           shelken.tasks.github-runner-cache-gc = lib.mkIf cfg.cacheGc.enable {
             when = "5:00";
