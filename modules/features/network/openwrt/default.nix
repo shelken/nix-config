@@ -3,6 +3,7 @@
   lib,
   mylib,
   myvars,
+  secretVars,
   hosts,
   ...
 }:
@@ -101,7 +102,13 @@ in
           name: host:
           lib.nameValuePair "${name}-uci" (
             (uci.writeUci {
-              imports = host.uci-modules ++ [ { _module.args = { inherit inputs myvars; }; } ];
+              imports = host.uci-modules ++ [
+                {
+                  _module.args = {
+                    inherit inputs myvars secretVars;
+                  };
+                }
+              ];
             }).json.overrideAttrs
               (old: {
                 passthru = (old.passthru or { }) // {

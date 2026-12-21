@@ -1,4 +1,4 @@
-{ myvars, ... }:
+{ myvars, secretVars, ... }:
 {
   uci.packages = [ "luci-proto-wireguard" ];
 
@@ -19,7 +19,7 @@
           "10.42.0.0/16"
         ];
         description = "vps-oc-arm";
-        endpoint_host = "{{ sops.wireguard.remote-endpoint }}";
+        endpoint_host = secretVars.vpsOcArmIpv6;
         endpoint_port = toString myvars.networking.remoteWireguardPort;
         persistent_keepalive = "25";
         public_key = "{{ sops.wireguard.remote-public-key }}";

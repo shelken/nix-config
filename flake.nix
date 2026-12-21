@@ -43,7 +43,14 @@
     inputs.flake-parts.lib.mkFlake
       {
         inherit inputs;
-        specialArgs = { inherit mylib myvars hosts; };
+        specialArgs = {
+          inherit
+            mylib
+            myvars
+            secretVars
+            hosts
+            ;
+        };
       }
       {
         imports = [
