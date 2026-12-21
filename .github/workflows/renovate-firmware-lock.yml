@@ -42,17 +42,45 @@ jobs:
             command -v "$cmd" >/dev/null || { echo "missing required command: $cmd" >&2; exit 1; }
           done
 
-          last_author=$(git log -1 --format=%an "$BASE_SHA..HEAD" -- hosts/router-mine/firmware.lock.json || true)
-          if [[ "$last_author" == "github-actions[bot]" ]]; then
-            echo "firmware.lock.json already synced by github-actions[bot], skipping."
-            exit 0
-          fi
-
           lock_path="hosts/router-mine/firmware.lock.json"
           base_lock="$RUNNER_TEMP/base-firmware.lock.json"
           firmware_json="$RUNNER_TEMP/firmware.json"
           uci_json="$RUNNER_TEMP/uci.json"
           git show "$BASE_SHA:$lock_path" > "$base_lock"
+
+          post_comment() {
+            local attempt
+            for attempt in 1 2 3; do
+              if python3 utils/script/renovate_firmware_diff.py "$@"; then
+                return 0
+              fi
+              if ((attempt == 3)); then
+                return 1
+              fi
+              echo "comment sync failed (attempt $attempt), retrying..." >&2
+              sleep "$((attempt * 5))"
+            done
+          }
+
+          last_author=$(git log -1 --format=%an "$BASE_SHA..HEAD" -- "$lock_path" || true)
+          if [[ "$last_author" == "github-actions[bot]" ]]; then
+            echo "firmware.lock.json already synced by github-actions[bot], ensuring PR comment exists."
+            post_comment \
+              --base-lock "$base_lock" \
+              --head-lock "$lock_path" \
+              --pull-request "$PR_NUMBER"
+            exit 0
+          fi
+
+          lock_version=$(jq -r '.request.version' "$base_lock")
+          lock_branch="openwrt-${lock_version%.*}"
+          cfg_versions=$(sed -nE 's|.*downloads\.immortalwrt\.org/releases/([^/]+)/.*|\1|p' .renovate/router-mine.json5 | sort -u)
+          cfg_branches=$(grep -oE 'openwrt-[0-9]+\.[0-9]+' .renovate/router-mine.json5 | sort -u)
+          if [[ "$cfg_versions" != "$lock_version" || "$cfg_branches" != "$lock_branch" ]]; then
+            echo "router-mine.json5 version/branch mismatch with firmware.lock.json ($lock_version / $lock_branch)" >&2
+            echo "found versions: ${cfg_versions:-none}, branches: ${cfg_branches:-none}" >&2
+            exit 1
+          fi
 
           server=$(sed -nE 's/^[[:space:]]*server[[:space:]]*=[[:space:]]*"([^"]+)";.*/\1/p' hosts/router-mine/firmware.nix)
           [[ -n "$server" ]] || { echo "failed to read server from hosts/router-mine/firmware.nix" >&2; exit 1; }
@@ -65,7 +93,7 @@ jobs:
 
           if [[ "$(jq -S . "$base_lock")" == "$(jq -S . "$lock_path")" ]]; then
             msg=$'### router-mine 固件锁文件未同步\n\nASU 当前构建出的 `firmware.lock.json` 与 base 分支完全一致，可能存在软件源索引同步或 ASU 缓存延迟；已中止提交，请稍后重试或检查软件源状态。'
-            python3 utils/script/renovate_firmware_diff.py \
+            post_comment \
               --pull-request "$PR_NUMBER" \
               --message "$msg"
             exit 1
@@ -77,7 +105,7 @@ jobs:
           git commit -m "chore(deps): sync firmware.lock.json"
           git -c 'credential.helper=!gh auth git-credential' push
 
-          python3 utils/script/renovate_firmware_diff.py \
+          post_comment \
             --base-lock "$base_lock" \
             --head-lock "$lock_path" \
             --pull-request "$PR_NUMBER"
