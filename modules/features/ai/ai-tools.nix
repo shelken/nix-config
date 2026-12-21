@@ -10,7 +10,7 @@
     omp = {
       sandboxCommand = "omp";
       mise = {
-        name = "oh-my-pi";
+        name = "npm:@oh-my-pi/pi-coding-agent";
         version = "latest";
         minimum_release_age = "0h";
       };
@@ -36,6 +36,7 @@
     pi = {
       sandboxCommand = "pi";
       mise = {
+        name = "npm:@earendil-works/pi-coding-agent";
         version = "latest";
         minimum_release_age = "0h";
       };
