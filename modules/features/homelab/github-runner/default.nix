@@ -1,37 +1,27 @@
 { inputs, ... }:
 let
-  hmSops =
-    { lib, osConfig, ... }:
-    let
-      cfg = osConfig.shelken.githubRunner;
-    in
-    {
-      sops.secrets = lib.mkIf osConfig.shelken.secrets.enable {
-        ${cfg.tokenSecret} = { };
-      };
-    };
-in
-{
-  flake.modules.darwin.github-runner =
+  hmRunner =
     {
       config,
       lib,
-      mylib,
-      myvars,
+      osConfig,
       pkgs,
       ...
     }:
     let
-      cfg = config.shelken.githubRunner;
+      cfg = osConfig.shelken.githubRunner;
       githubRunnerPkg = inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.github-runner;
-      user = "_github-runner";
-      uid = 533;
-      home = "/private/var/lib/github-runner";
+      homeDir = config.home.homeDirectory;
+      stateRoot = "${homeDir}/.local/state/github-runner";
+      logDir = "${homeDir}/Library/Logs/github-runner";
+      trafficLogPath = "${logDir}/traffic.jsonl";
       cacheRoot = "${cfg.dataDir}/cache";
-      trafficLogDir = "/Library/Logs/github-runner";
-      trafficLogPath = "${trafficLogDir}/traffic.jsonl";
       proxyUrl = "http://127.0.0.1:${toString cfg.proxy.port}";
-      tokenFile = config.home-manager.users.${myvars.username}.sops.secrets.${cfg.tokenSecret}.path;
+      tokenFile = config.sops.secrets.${cfg.tokenSecret}.path;
+      appDir = "${homeDir}/Applications/GitHubRunner.app";
+      appBin = "${appDir}/Contents/MacOS/GitHubRunner";
+      launcherSrc = ./_launcher.swift;
+      launcherHash = builtins.hashFile "sha256" launcherSrc;
 
       privateNetMatchers = [
         "10.0.0.0/8"
@@ -49,13 +39,6 @@ in
         "*.localdomain"
         "*.ts.net"
       ];
-
-      sandboxProfile = pkgs.writeText "github-runner.sb" ''
-        (version 1)
-        (allow default)
-        (deny network-outbound (remote ip "*:*"))
-        (allow network-outbound (remote ip "localhost:${toString cfg.proxy.port}"))
-      '';
 
       gostConfig = pkgs.writeText "github-runner-proxy.json" (
         builtins.toJSON (
@@ -97,6 +80,29 @@ in
         )
       );
 
+      infoPlist = pkgs.writeText "GitHubRunner-Info.plist" ''
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+          <key>CFBundleExecutable</key>
+          <string>GitHubRunner</string>
+          <key>CFBundleIdentifier</key>
+          <string>space.ooooo.github-runner</string>
+          <key>CFBundleName</key>
+          <string>GitHubRunner</string>
+          <key>CFBundlePackageType</key>
+          <string>APPL</string>
+          <key>CFBundleVersion</key>
+          <string>1</string>
+          <key>LSUIElement</key>
+          <true/>
+          <key>NSRemovableVolumesUsageDescription</key>
+          <string>GitHub Actions Runner 需要在外置 CI 卷上创建工作区与构建缓存</string>
+        </dict>
+        </plist>
+      '';
+
       trafficCli = pkgs.writers.writePython3Bin "github-runner-traffic" { } (
         builtins.replaceStrings [ "@trafficLogPath@" ] [ trafficLogPath ] (builtins.readFile ./_traffic.py)
       );
@@ -120,6 +126,7 @@ in
         CARGO_HOME = "${cacheRoot}/cargo";
         GOCACHE = "${cacheRoot}/go-build";
         GOMODCACHE = "${cacheRoot}/go-mod";
+        DOTNET_BUNDLE_EXTRACT_BASE_DIR = "${cacheRoot}/dotnet";
       };
 
       proxyEnv = {
@@ -131,17 +138,88 @@ in
         no_proxy = "localhost,127.0.0.1,::1";
       };
 
-      mkInstanceDaemon =
+      jobStartedHook = pkgs.writeShellScript "github-runner-job-started" ''
+        set -euo pipefail
+        allowed_owners=( ${lib.escapeShellArgs cfg.allowedOwners} )
+        allowed_actors=( ${lib.escapeShellArgs cfg.allowedActors} )
+
+        in_list() {
+          local needle="$1"
+          shift
+          local item
+          for item in "$@"; do
+            [[ "$needle" == "$item" ]] && return 0
+          done
+          return 1
+        }
+
+        owner="''${GITHUB_REPOSITORY_OWNER:-}"
+        actor="''${GITHUB_ACTOR:-}"
+        trigger="''${GITHUB_TRIGGERING_ACTOR:-}"
+        event="''${GITHUB_EVENT_NAME:-}"
+
+        if ! in_list "$owner" "''${allowed_owners[@]}"; then
+          echo "github-runner: 拒绝非允许仓库属主 (''${owner})" >&2
+          exit 1
+        fi
+
+        if ! in_list "$actor" "''${allowed_actors[@]}"; then
+          echo "github-runner: 拒绝非允许触发者 GITHUB_ACTOR=''${actor}" >&2
+          exit 1
+        fi
+
+        if [[ -n "$trigger" ]] && ! in_list "$trigger" "''${allowed_actors[@]}"; then
+          echo "github-runner: 拒绝非允许触发者 GITHUB_TRIGGERING_ACTOR=''${trigger}" >&2
+          exit 1
+        fi
+
+        case "$event" in
+          pull_request|pull_request_target|pull_request_review|pull_request_review_comment)
+            if [[ -z "''${GITHUB_EVENT_PATH:-}" || ! -r "''${GITHUB_EVENT_PATH}" ]]; then
+              echo "github-runner: 缺少 PR 事件载荷，拒绝执行 (''${event})" >&2
+              exit 1
+            fi
+            pr_author=$(${pkgs.jq}/bin/jq -r '.pull_request.user.login // ""' "$GITHUB_EVENT_PATH")
+            pr_head_owner=$(${pkgs.jq}/bin/jq -r '.pull_request.head.repo.owner.login // ""' "$GITHUB_EVENT_PATH")
+            if ! in_list "$pr_author" "''${allowed_actors[@]}"; then
+              echo "github-runner: 拒绝非允许 PR 作者 (''${pr_author})" >&2
+              exit 1
+            fi
+            if ! in_list "$pr_head_owner" "''${allowed_owners[@]}"; then
+              echo "github-runner: 拒绝外部 fork PR (head owner=''${pr_head_owner})" >&2
+              exit 1
+            fi
+            ;;
+        esac
+
+        ${lib.optionalString cfg.cacheGc.enable ''
+          gc_stamp=${lib.escapeShellArg "${stateRoot}/last-cache-gc"}
+          now=$(date +%s)
+          last=$(cat "$gc_stamp" 2>/dev/null || echo 0)
+          if (( now - last >= 604800 )) && [[ -d ${lib.escapeShellArg cacheRoot} ]]; then
+            for dir in ${lib.escapeShellArg cacheRoot}/*; do
+              [[ -d "$dir" && ! -L "$dir" ]] || continue
+              if [[ -z "$(/usr/bin/find "$dir" -type f -mtime -${toString cfg.cacheGc.olderThanDays} -print -quit)" ]]; then
+                /usr/bin/find "$dir" -mindepth 1 -delete
+              fi
+            done
+            mkdir -p ${lib.escapeShellArg stateRoot}
+            printf '%s\n' "$now" > "$gc_stamp"
+          fi
+        ''}
+      '';
+
+      mkInstanceScript =
         name: inst:
         let
-          stateDir = "${home}/${name}";
+          stateDir = "${stateRoot}/${name}";
           workDir = "${cfg.dataDir}/work/${name}";
           runnerEnv =
             cacheEnv
             // proxyEnv
             // inst.extraEnvironment
             // {
-              HOME = home;
+              ACTIONS_RUNNER_HOOK_JOB_STARTED = toString jobStartedHook;
               RUNNER_ROOT = stateDir;
               SHELL = "${pkgs.bash}/bin/bash";
               PATH = "${lib.makeBinPath (basePackages ++ cfg.extraPackages)}:/usr/bin:/bin:/usr/sbin:/sbin";
@@ -149,77 +227,122 @@ in
           envExports = lib.concatLines (
             lib.mapAttrsToList (k: v: "export ${k}=${lib.escapeShellArg (toString v)}") runnerEnv
           );
-          runnerScript = pkgs.writeShellScript "github-runner-${name}" ''
-            set -euo pipefail
-            umask 077
-            ${envExports}
-
-            link_cache() {
-              local path="$1" target="$2"
-              mkdir -p "$target" "$(dirname "$path")"
-              if [[ ! -e "$path" && ! -L "$path" ]]; then
-                ln -s "$target" "$path"
-              fi
-            }
-
-            link_cache "$HOME/Library/Developer/Xcode/DerivedData" ${lib.escapeShellArg "${cacheRoot}/xcode"}
-            link_cache "$HOME/Library/Caches/org.swift.swiftpm" ${lib.escapeShellArg "${cacheRoot}/swiftpm"}
-
-            if [[ ! -f "$RUNNER_ROOT/.runner" ]]; then
-              token=$(cat)
-              if [[ "$token" == ghp_* || "$token" == github_pat_* ]]; then
-                authFlag="--pat"
-              else
-                authFlag="--token"
-              fi
-              ${githubRunnerPkg}/bin/config.sh \
-                --unattended \
-                --disableupdate \
-                --no-default-labels \
-                --url ${lib.escapeShellArg "https://github.com/${inst.repo}"} \
-                --name ${lib.escapeShellArg inst.name} \
-                --labels ${lib.escapeShellArg (lib.concatStringsSep "," inst.labels)} \
-                --work ${lib.escapeShellArg workDir} \
-                "$authFlag" "$token"
-            fi
-
-            exec ${githubRunnerPkg}/bin/Runner.Listener run --startuptype service
-          '';
-          runnerCmd =
-            if cfg.proxy.blockPrivate then
-              "/usr/bin/sandbox-exec -f ${sandboxProfile} ${runnerScript}"
-            else
-              "${runnerScript}";
         in
-        lib.nameValuePair "github-runner-${name}" {
-          script = ''
-            set -euo pipefail
-            [[ -d ${lib.escapeShellArg cfg.dataDir} ]] || exit 0
-            /usr/bin/install -d -m 700 -o ${user} -g ${user} \
-              ${lib.escapeShellArg home} \
-              ${lib.escapeShellArg stateDir} \
-              ${lib.escapeShellArg workDir} \
-              ${lib.escapeShellArg cacheRoot}
-            if [[ ! -f ${lib.escapeShellArg "${stateDir}/.runner"} ]]; then
-              [[ -r ${lib.escapeShellArg tokenFile} ]] || {
-                echo "github-runner-${name}: 缺少注册令牌文件 ${tokenFile}" >&2
-                exit 1
-              }
-              exec /usr/bin/sudo -n -H -u ${user} -- ${runnerCmd} < ${lib.escapeShellArg tokenFile}
+        pkgs.writeShellScript "github-runner-${name}" ''
+          set -euo pipefail
+          umask 077
+          ${envExports}
+
+          [[ -d ${lib.escapeShellArg cfg.dataDir} ]] || exit 0
+          mkdir -p ${lib.escapeShellArg stateDir} ${lib.escapeShellArg workDir} ${lib.escapeShellArg cacheRoot}
+          cd ${lib.escapeShellArg stateDir}
+
+          if [[ ! -f "$RUNNER_ROOT/.runner" ]]; then
+            [[ -r ${lib.escapeShellArg tokenFile} ]] || {
+              echo "github-runner-${name}: 缺少注册令牌文件 ${tokenFile}" >&2
+              exit 1
+            }
+            token=$(cat ${lib.escapeShellArg tokenFile})
+            if [[ "$token" == ghp_* || "$token" == github_pat_* ]]; then
+              authFlag="--pat"
+            else
+              authFlag="--token"
             fi
-            exec /usr/bin/sudo -n -H -u ${user} -- ${runnerCmd} < /dev/null
-          '';
-          serviceConfig = {
+            ${githubRunnerPkg}/bin/config.sh \
+              --unattended \
+              --disableupdate \
+              --no-default-labels \
+              --url ${lib.escapeShellArg "https://github.com/${inst.repo}"} \
+              --name ${lib.escapeShellArg inst.name} \
+              --labels ${lib.escapeShellArg (lib.concatStringsSep "," inst.labels)} \
+              --work ${lib.escapeShellArg workDir} \
+              "$authFlag" "$token"
+          fi
+
+          exec ${githubRunnerPkg}/bin/Runner.Listener run --startuptype service
+        '';
+
+      mkInstanceAgent =
+        name: _inst:
+        lib.nameValuePair "github-runner-${name}" {
+          enable = true;
+          config = {
+            Label = "space.ooooo.github-runner-${name}";
+            ProgramArguments = [
+              appBin
+              name
+            ];
             RunAtLoad = true;
             StartOnMount = true;
             KeepAlive.SuccessfulExit = false;
             ThrottleInterval = 60;
             Nice = 10;
             LowPriorityIO = true;
-            StandardOutPath = "/Library/Logs/github-runner-${name}.log";
-            StandardErrorPath = "/Library/Logs/github-runner-${name}.log";
+            StandardOutPath = "${logDir}/runner-${name}.log";
+            StandardErrorPath = "${logDir}/runner-${name}.log";
           };
         };
+
+      proxyStart = pkgs.writeShellScript "github-runner-proxy-start" ''
+        set -euo pipefail
+        mkdir -p ${lib.escapeShellArg logDir}
+        exec ${pkgs.gost}/bin/gost -C ${gostConfig}
+      '';
+    in
+    {
+      sops.secrets = lib.mkIf osConfig.shelken.secrets.enable {
+        ${cfg.tokenSecret} = { };
+      };
+
+      home.packages = [ trafficCli ];
+
+      home.file = lib.mapAttrs' (
+        name: inst:
+        lib.nameValuePair ".config/github-runner/instances/${name}" {
+          source = mkInstanceScript name inst;
+        }
+      ) cfg.instances;
+
+      home.activation.buildGitHubRunnerApp = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        app_dir=${lib.escapeShellArg appDir}
+        app_bin=${lib.escapeShellArg appBin}
+        stamp="$app_dir/Contents/.launcher-sha256"
+        mkdir -p "$app_dir/Contents/MacOS" ${lib.escapeShellArg logDir} ${lib.escapeShellArg stateRoot}
+        if [[ ! -x "$app_bin" || "$(cat "$stamp" 2>/dev/null || true)" != ${lib.escapeShellArg launcherHash} ]]; then
+          /bin/cp -f ${lib.escapeShellArg (toString infoPlist)} "$app_dir/Contents/Info.plist"
+          /bin/chmod 644 "$app_dir/Contents/Info.plist"
+          /usr/bin/swiftc -O ${lib.escapeShellArg (toString launcherSrc)} -o "$app_bin"
+          /usr/bin/codesign --force --sign - --identifier space.ooooo.github-runner "$app_dir"
+          printf '%s\n' ${lib.escapeShellArg launcherHash} > "$stamp"
+        fi
+      '';
+
+      launchd.agents = (lib.mapAttrs' mkInstanceAgent cfg.instances) // {
+        github-runner-proxy = {
+          enable = true;
+          config = {
+            Label = "space.ooooo.github-runner-proxy";
+            ProgramArguments = [ (toString proxyStart) ];
+            RunAtLoad = true;
+            KeepAlive = true;
+            StandardOutPath = "${logDir}/proxy.log";
+            StandardErrorPath = "${logDir}/proxy.log";
+          };
+        };
+      };
+    };
+in
+{
+  flake.modules.darwin.github-runner =
+    {
+      config,
+      lib,
+      mylib,
+      myvars,
+      ...
+    }:
+    let
+      cfg = config.shelken.githubRunner;
 
       instanceModule =
         { name, ... }:
@@ -259,6 +382,19 @@ in
           default = "github-runner/token";
           description = "sops 密钥键名（用于注册的 Fine-grained PAT）";
         };
+        allowedOwners = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ myvars.username ];
+          description = "允许执行作业的仓库属主与 PR head 仓库属主白名单";
+        };
+        allowedActors = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [
+            myvars.username
+            "github-actions[bot]"
+          ];
+          description = "允许触发作业与发起 PR 的 GitHub 账号白名单";
+        };
         extraPackages = lib.mkOption {
           type = lib.types.listOf lib.types.package;
           default = [ ];
@@ -278,7 +414,7 @@ in
             default = 18123;
             description = "本机 gost HTTP 代理监听端口";
           };
-          blockPrivate = mylib.mkBoolOpt true "是否限制 Runner 仅通过代理出站并拦截私网、Tailscale 与本机回环目标";
+          blockPrivate = mylib.mkBoolOpt true "是否由本机代理拦截私网、Tailscale 与本机回环目标";
         };
         instances = lib.mkOption {
           type = lib.types.attrsOf (lib.types.submodule instanceModule);
@@ -287,65 +423,18 @@ in
         };
       };
 
-      config = lib.mkMerge [
-        {
-          home-manager.sharedModules = [ hmSops ];
-          assertions = [
-            {
-              assertion = config.shelken.secrets.enable;
-              message = "github-runner: 需要主机开启 secrets (shelken.secrets.enable = true)";
-            }
-            {
-              assertion = cfg.instances != { };
-              message = "github-runner: 至少需要在 shelken.githubRunner.instances 中声明一个仓库";
-            }
-          ];
-        }
-        (lib.mkIf config.shelken.secrets.enable {
-          users = {
-            knownUsers = [ user ];
-            knownGroups = [ user ];
-            groups.${user}.gid = uid;
-            users.${user} = {
-              inherit uid home;
-              gid = config.users.groups.${user}.gid;
-              isHidden = true;
-            };
-          };
-
-          environment.systemPackages = [ trafficCli ];
-
-          launchd.daemons = (lib.mapAttrs' mkInstanceDaemon cfg.instances) // {
-            github-runner-proxy = {
-              script = ''
-                set -euo pipefail
-                /usr/bin/install -d -m 750 -o ${myvars.username} -g staff ${lib.escapeShellArg trafficLogDir}
-                exec /usr/bin/sudo -n -H -u ${myvars.username} -- ${pkgs.gost}/bin/gost -C ${gostConfig}
-              '';
-              serviceConfig = {
-                RunAtLoad = true;
-                KeepAlive = true;
-                StandardOutPath = "/Library/Logs/github-runner-proxy.log";
-                StandardErrorPath = "/Library/Logs/github-runner-proxy.log";
-              };
-            };
-          };
-
-          shelken.tasks.github-runner-cache-gc = lib.mkIf cfg.cacheGc.enable {
-            when = "5:00";
-            weekday = [ 0 ];
-            script = ''
-              cache=${lib.escapeShellArg cacheRoot}
-              [[ -d "$cache" ]] || exit 0
-              for dir in "$cache"/*; do
-                [[ -d "$dir" && ! -L "$dir" ]] || continue
-                if [[ -z "$(/usr/bin/find "$dir" -type f -mtime -${toString cfg.cacheGc.olderThanDays} -print -quit)" ]]; then
-                  /usr/bin/find "$dir" -mindepth 1 -delete
-                fi
-              done
-            '';
-          };
-        })
-      ];
+      config = {
+        home-manager.sharedModules = [ hmRunner ];
+        assertions = [
+          {
+            assertion = config.shelken.secrets.enable;
+            message = "github-runner: 需要主机开启 secrets (shelken.secrets.enable = true)";
+          }
+          {
+            assertion = cfg.instances != { };
+            message = "github-runner: 至少需要在 shelken.githubRunner.instances 中声明一个仓库";
+          }
+        ];
+      };
     };
 }

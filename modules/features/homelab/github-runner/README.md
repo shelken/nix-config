@@ -4,11 +4,17 @@
 
 ## 设计决策
 
-- **直接用 `pkgs.github-runner` 而不是 `nix-darwin` 内置服务**：内置 `services.github-runners` 强制要求 `nix.enable = true`，与 Determinate Nix 冲突；直接包装 `pkgs.github-runner` 跟随 `flake.lock` 升级，避免手工维护压缩包哈希
-- **按仓库多实例声明**：GitHub 个人账号不支持跨仓库共享单个 Runner，每个接入仓库对应一个实例，所有实例共用同一份外置卷缓存与本机代理
+- **直接用 `pkgs.github-runner` 而不是 `nix-darwin` 内置服务**：内置 `services.github-runners` 强制要求 `nix.enable = true`，与 Determinate Nix 冲突；直接包装 `inputs.nixpkgs` 中带官方缓存的 `github-runner` 跟随 `flake.lock` 升级，避免手工维护压缩包哈希
+- **以主用户 `LaunchAgent` 配合固定 `.app` 入口运行**：macOS 外置卷的 `RemovableVolumes` TCC 授权与 Xcode Keychain 均归属用户登录会话；官方 `actions/runner` 同样只支持 `LaunchAgent`。用固定 `.app`（[_launcher.swift](_launcher.swift) 常驻 `spawn + wait`，不随 `nixpkgs` 更新重编）承载身份，仅需在首次访问外置卷时点一次「允许访问可移动宗卷」，无需放宽 `/bin/sh` 权限或开启完全磁盘访问
+- **用 `ACTIONS_RUNNER_HOOK_JOB_STARTED` 做作业准入与缓存回收**：在任何 workflow 步骤与 `checkout` 执行前校验仓库属主、触发者与重跑者；对 PR 事件放行本人仓库分支，拒绝他人 PR 与外部 fork PR，避免在宿主执行外部来源作业；同时每周最多顺手清理一次过期缓存目录，复用同一 `.app` 授权
 - **独立 APFS 卷存放工作区与缓存**：外置数据盘承载 K3s Longhorn 与业务服务，单独建带 `-quota` 配额的 APFS 卷可以硬隔离构建空间并单独关闭 Spotlight，避免写爆业务盘
-- **用 `sandbox-exec` + `pkgs.gost` 做网络隔离与流量记录**：Runner 进程树默认套 Seatbelt 规则，内核级拒绝所有直连 IP 出站，仅放行本机 `gost` 代理端口；`gost` 运行在沙箱外，拦截 RFC1918 私网、Tailscale、本机回环与内网域名，同时刻意放行 `198.18.0.0/15`（FakeIP）与公网地址，确保外网请求继续走旁路由（如 `hk1box`）透明代理并统一记入流量日志
-- **隔离边界**：本方案不启用宿主全局 PF，零宿主机网络副作用；但 `gost` 的 `bypass` 按请求目标字符串匹配，不拦截公网域名经 DNS Rebinding 解析到内网 IP 的情形，且 Runner 仍运行在宿主系统上。请勿将公开仓库的不可信 `pull_request` 工作流直接指向宿主 Runner，强隔离场景应改用 VM
+- **用 `pkgs.gost` 做私网拦截与流量记录**：通过 `HTTP_PROXY` / `HTTPS_PROXY` 将下载流量导向本机 `gost`，拦截 RFC1918 私网、Tailscale、回环与本地域名，刻意放行 `198.18.0.0/15`（FakeIP）与公网地址，确保外网请求继续走旁路由透明代理并统一记入流量日志
+
+## 局限
+
+- **同主用户文件系统边界**：Runner 运行在主用户 `LaunchAgent` 会话下，与主用户共享本机文件与钥匙串权限；准入 Hook 仅阻断他人触发与外部 fork PR，无法防御已放行工作流或上游代码内部的恶意逻辑。如需执行不可信代码，应改用独立机器或 VM
+- **无外层 Seatbelt 沙箱**：macOS 不允许嵌套 `sandbox-exec`，为避免与 Xcode、SwiftPM 及 `diskutil` 打包流程冲突，未套用外层进程沙箱；网络拦截依赖环境变量走 `gost`，且 `gost` `bypass` 按请求目标字符串匹配，不拦截绕过环境变量的直连或公网域名 DNS Rebinding
+- **依赖登录会话与首次 TCC 授权**：与同机 `OrbStack`、`lima-host` 相同，宿主机重启后需主用户处于登录态才会拉起服务；首次接入外置卷须在桌面确认一次「可移动宗卷」授权，若手动删除该 `.app` 或变更启动器源码重编，需重新授权一次
 
 ## 密钥约定（`secrets.nix`）
 
@@ -47,9 +53,9 @@ github-runner:
   ```
 
 - **查看服务状态与日志**（日志路径见 [default.nix](default.nix) 中的 `StandardOutPath`）
+
   ```bash
-  launchctl print system/org.nixos.github-runner-<instance>
-  launchctl print system/org.nixos.github-runner-proxy
+  launchctl print gui/$(id -u)/space.ooooo.github-runner-<instance>
+  launchctl print gui/$(id -u)/space.ooooo.github-runner-proxy
   tail -n 100 "$RUNNER_LOG"
-  ntask info github-runner-cache-gc
   ```

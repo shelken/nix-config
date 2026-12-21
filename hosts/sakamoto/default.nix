@@ -19,7 +19,10 @@ in
     docker.imageGc.enable = true;
     githubRunner = {
       dataDir = "/Volumes/sakamoto-ci";
-      extraPackages = [ pkgs.swiftlint ];
+      extraPackages = [
+        pkgs.nodejs
+        pkgs.swiftlint
+      ];
       instances.tinycast = {
         repo = "shelken/tinycast";
         labels = [ "sakamoto-macos" ];
