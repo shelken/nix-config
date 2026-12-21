@@ -62,6 +62,7 @@
         MODELSCOPE_API_KEY = "Agent/MODELSCOPE_API_KEY";
         MODELSCOPE_API_TOKEN = "Agent/MODELSCOPE_API_TOKEN";
         OMLX_API_KEY = "Agent/OMLX_API_KEY";
+        WEIXIN_MCP_TOKEN = "Agent/WEIXIN_MCP_TOKEN";
       };
 
       opEnvBase = pkgs.writeText "op-secrets.env" (
