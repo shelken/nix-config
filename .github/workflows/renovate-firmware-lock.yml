@@ -1,0 +1,74 @@
+name: Sync Firmware Lock for Renovate
+
+on:
+  pull_request:
+    paths:
+      - hosts/router-mine/firmware.lock.json
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  sync-firmware-lock:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'renovate[bot]' &&
+      github.actor_id == format('{0}', github.event.pull_request.user.id)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      LOCK_PATH: hosts/router-mine/firmware.lock.json
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare base lock
+        id: prep
+        run: |
+          set -euo pipefail
+          git show "$BASE_SHA:$LOCK_PATH" > "$RUNNER_TEMP/base.lock.json"
+          last_author=$(git log -1 --format=%an "$BASE_SHA..HEAD" -- "$LOCK_PATH" || true)
+          echo "synced=$([[ "$last_author" == "github-actions[bot]" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Sync firmware lock via ASU
+        if: steps.prep.outputs.synced != 'true'
+        run: |
+          set -euo pipefail
+          server=$(sed -nE 's/^[[:space:]]*server[[:space:]]*=[[:space:]]*"([^"]+)";.*/\1/p' hosts/router-mine/firmware.nix)
+          jq --arg server "$server" '.request | del(.client) + { server: $server }' "$RUNNER_TEMP/base.lock.json" > "$RUNNER_TEMP/firmware.json"
+          printf '{"packages":[]}\n' > "$RUNNER_TEMP/uci.json"
+          modules/features/network/openwrt/asu update "$RUNNER_TEMP/firmware.json" "$RUNNER_TEMP/uci.json" "$LOCK_PATH" "$RUNNER_TEMP/router-firmware"
+
+          git diff --quiet "$LOCK_PATH" && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$LOCK_PATH"
+          git commit -m "chore(deps): sync firmware.lock.json"
+          git -c 'credential.helper=!gh auth git-credential' push
+
+      - name: Update PR comment
+        run: |
+          set -euo pipefail
+          cmp -s "$RUNNER_TEMP/base.lock.json" "$LOCK_PATH" && exit 0
+          body="$RUNNER_TEMP/comment.md"
+          python3 utils/script/renovate_firmware_diff.py "$RUNNER_TEMP/base.lock.json" "$LOCK_PATH" > "$body"
+          comment_id=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            --jq 'add | map(select(.user.login == "github-actions[bot]" and (.body | contains("<!-- renovate-firmware-diff -->")))) | .[0].id // empty')
+          if [[ -n "$comment_id" ]]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" -F body=@"$body" >/dev/null
+          else
+            gh pr comment "$PR_NUMBER" --body-file "$body"
+          fi
