@@ -121,7 +121,7 @@ in
             link_cache "$HOME/Library/Caches/org.swift.swiftpm" ${lib.escapeShellArg "${cacheRoot}/swiftpm"}
 
             if [[ ! -f "$RUNNER_ROOT/.runner" ]]; then
-              IFS= read -r token
+              token=$(cat)
               if [[ "$token" == ghp_* || "$token" == github_pat_* ]]; then
                 authFlag="--pat"
               else
@@ -290,7 +290,7 @@ in
               for dir in "$cache"/*; do
                 [[ -d "$dir" && ! -L "$dir" ]] || continue
                 if [[ -z "$(/usr/bin/find "$dir" -type f -mtime -${toString cfg.cacheGc.olderThanDays} -print -quit)" ]]; then
-                  /bin/rm -rf "$dir"
+                  /usr/bin/find "$dir" -mindepth 1 -delete
                 fi
               done
             '';
