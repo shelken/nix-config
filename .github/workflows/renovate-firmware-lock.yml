@@ -22,6 +22,11 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    env:
+      LOCK_PATH: hosts/router-mine/firmware.lock.json
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
     steps:
       - name: Checkout PR branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,34 +35,42 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Sync firmware lock and comment diff
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+      - name: Prepare base lock
+        id: prep
         run: |
           set -euo pipefail
-          lock="hosts/router-mine/firmware.lock.json"
-          base_lock="$RUNNER_TEMP/base.lock.json"
-          body="$RUNNER_TEMP/comment.md"
-          git show "$BASE_SHA:$lock" > "$base_lock"
+          git show "$BASE_SHA:$LOCK_PATH" > "$RUNNER_TEMP/base.lock.json"
+          last_author=$(git log -1 --format=%an "$BASE_SHA..HEAD" -- "$LOCK_PATH" || true)
+          echo "synced=$([[ "$last_author" == "github-actions[bot]" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
-          last_author=$(git log -1 --format=%an "$BASE_SHA..HEAD" -- "$lock" || true)
-          if [[ "$last_author" != "github-actions[bot]" ]]; then
-            server=$(sed -nE 's/^[[:space:]]*server[[:space:]]*=[[:space:]]*"([^"]+)";.*/\1/p' hosts/router-mine/firmware.nix)
-            jq --arg server "$server" '.request | del(.client) + { server: $server }' "$base_lock" > "$RUNNER_TEMP/firmware.json"
-            printf '{"packages":[]}\n' > "$RUNNER_TEMP/uci.json"
-            modules/features/network/openwrt/asu update "$RUNNER_TEMP/firmware.json" "$RUNNER_TEMP/uci.json" "$lock" "$RUNNER_TEMP/router-firmware"
+      - name: Sync firmware lock via ASU
+        id: sync
+        if: steps.prep.outputs.synced != 'true'
+        run: |
+          set -euo pipefail
+          server=$(sed -nE 's/^[[:space:]]*server[[:space:]]*=[[:space:]]*"([^"]+)";.*/\1/p' hosts/router-mine/firmware.nix)
+          jq --arg server "$server" '.request | del(.client) + { server: $server }' "$RUNNER_TEMP/base.lock.json" > "$RUNNER_TEMP/firmware.json"
+          printf '{"packages":[]}\n' > "$RUNNER_TEMP/uci.json"
+          modules/features/network/openwrt/asu update "$RUNNER_TEMP/firmware.json" "$RUNNER_TEMP/uci.json" "$LOCK_PATH" "$RUNNER_TEMP/router-firmware"
 
-            git diff --quiet "$lock" && exit 0
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add "$lock"
-            git commit -m "chore(deps): sync firmware.lock.json"
-            git -c 'credential.helper=!gh auth git-credential' push
+          if git diff --quiet "$LOCK_PATH"; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
 
-          python3 utils/script/renovate_firmware_diff.py "$base_lock" "$lock" > "$body"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$LOCK_PATH"
+          git commit -m "chore(deps): sync firmware.lock.json"
+          git -c 'credential.helper=!gh auth git-credential' push
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Update PR comment
+        if: steps.prep.outputs.synced == 'true' || steps.sync.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          body="$RUNNER_TEMP/comment.md"
+          python3 utils/script/renovate_firmware_diff.py "$RUNNER_TEMP/base.lock.json" "$LOCK_PATH" > "$body"
           comment_id=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
             --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- renovate-firmware-diff -->"))) | .id' | head -n 1)
           if [[ -n "$comment_id" ]]; then

@@ -6,21 +6,21 @@
       defaultRegistryUrlTemplate: "https://downloads.immortalwrt.org/releases/25.12.2/packages/mipsel_24kc/luci/index.json",
       format: "json",
       transformTemplates: [
-        '($v := $lookup(packages, packageName); $chg := packageName = "luci-theme-argon" ? "https://github.com/immortalwrt/luci/commits/openwrt-25.12/themes/luci-theme-argon" : "https://github.com/immortalwrt/luci/commits/openwrt-25.12"; {"sourceUrl": "https://github.com/immortalwrt/luci", "changelogUrl": $chg, "releases": $v ? [{"version": $v}] : []})',
+        '($v := $lookup(packages, packageName); {"sourceUrl": "https://github.com/immortalwrt/luci", "releases": $v ? [{"version": $v}] : []})',
       ],
     },
     "immortalwrt-packages": {
       defaultRegistryUrlTemplate: "https://downloads.immortalwrt.org/releases/25.12.2/packages/mipsel_24kc/packages/index.json",
       format: "json",
       transformTemplates: [
-        '($v := $lookup(packages, packageName); $src := packageName = "avahi-nodbus-daemon" ? "https://github.com/avahi/avahi" : "https://github.com/immortalwrt/packages"; $chg := packageName = "avahi-nodbus-daemon" ? "https://github.com/avahi/avahi/tags" : "https://github.com/immortalwrt/packages/commits/openwrt-25.12/utils/prometheus-node-exporter-lua"; {"sourceUrl": $src, "changelogUrl": $chg, "releases": $v ? [{"version": $v}] : []})',
+        '($v := $lookup(packages, packageName); {"sourceUrl": "https://github.com/immortalwrt/packages", "releases": $v ? [{"version": $v}] : []})',
       ],
     },
     "immortalwrt-routing": {
       defaultRegistryUrlTemplate: "https://downloads.immortalwrt.org/releases/25.12.2/packages/mipsel_24kc/routing/index.json",
       format: "json",
       transformTemplates: [
-        '($v := $lookup(packages, packageName); {"sourceUrl": "https://gitlab.nic.cz/labs/bird", "changelogUrl": "https://gitlab.nic.cz/labs/bird/-/tags", "releases": $v ? [{"version": $v}] : []})',
+        '($v := $lookup(packages, packageName); {"sourceUrl": "https://gitlab.nic.cz/labs/bird", "releases": $v ? [{"version": $v}] : []})',
       ],
     },
   },
