@@ -42,14 +42,14 @@ github-runner:
 - **统计未命中缓存的高频大流量来源域名**（附带 `-a` 包含已轮转的 `.gz` 历史日志，`-n` 调整条数）
 
   ```bash
-  sudo github-runner-traffic
-  sudo github-runner-traffic -a
+  github-runner-traffic
+  github-runner-traffic -a
   ```
 
 - **查看服务状态与日志**（日志路径见 [default.nix](default.nix) 中的 `StandardOutPath`）
   ```bash
-  sudo launchctl print system/org.nixos.github-runner-<instance>
-  sudo launchctl print system/org.nixos.github-runner-proxy
+  launchctl print system/org.nixos.github-runner-<instance>
+  launchctl print system/org.nixos.github-runner-proxy
   tail -n 100 "$RUNNER_LOG"
   ntask info github-runner-cache-gc
   ```

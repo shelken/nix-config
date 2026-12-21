@@ -27,7 +27,8 @@ in
       uid = 533;
       home = "/private/var/lib/github-runner";
       cacheRoot = "${cfg.dataDir}/cache";
-      trafficLogPath = "${home}/traffic.jsonl";
+      trafficLogDir = "/Library/Logs/github-runner";
+      trafficLogPath = "${trafficLogDir}/traffic.jsonl";
       proxyUrl = "http://127.0.0.1:${toString cfg.proxy.port}";
       tokenFile = config.home-manager.users.${myvars.username}.sops.secrets.${cfg.tokenSecret}.path;
 
@@ -317,8 +318,8 @@ in
             github-runner-proxy = {
               script = ''
                 set -euo pipefail
-                /usr/bin/install -d -m 700 -o ${user} -g ${user} ${lib.escapeShellArg home}
-                exec /usr/bin/sudo -n -H -u ${user} -- ${pkgs.gost}/bin/gost -C ${gostConfig}
+                /usr/bin/install -d -m 750 -o ${myvars.username} -g staff ${lib.escapeShellArg trafficLogDir}
+                exec /usr/bin/sudo -n -H -u ${myvars.username} -- ${pkgs.gost}/bin/gost -C ${gostConfig}
               '';
               serviceConfig = {
                 RunAtLoad = true;

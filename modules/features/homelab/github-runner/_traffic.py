@@ -106,10 +106,7 @@ def main():
     try:
         rows = summarize(paths)
     except PermissionError as exc:
-        print(
-            f"permission denied reading {exc.filename} (try sudo)",
-            file=sys.stderr,
-        )
+        print(f"permission denied reading {exc.filename}", file=sys.stderr)
         return 1
 
     if not rows:
