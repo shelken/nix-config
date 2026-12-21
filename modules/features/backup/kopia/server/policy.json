@@ -24,11 +24,7 @@
         "/mirror",
         "/minio",
         "/kopia",
-        "/kopia-local",
-        ".minio.sys",
-        ".rustfs.sys",
-        "/kopia-backup",
-        "/kopiur"
+        "/kopia-local"
       ]
     }
   },
@@ -52,6 +48,27 @@
   "shelken@sakamoto:/backup/minio": {
     "scheduling": {
       "cron": ["30 3 * * *"]
+    },
+    "files": {
+      "noParentIgnore": true,
+      "ignore": [
+        "/*",
+        "!/cloudnative-pg",
+        ".DS_Store",
+        ".DS_Store?",
+        "._*",
+        ".Spotlight-V100",
+        ".Trashes",
+        ".fseventsd",
+        ".TemporaryItems",
+        "Thumbs.db",
+        "*.log",
+        "*.tmp",
+        "*.temp",
+        "cache",
+        ".minio.sys",
+        ".rustfs.sys"
+      ]
     }
   },
   "shelken@vps:/backup/data": {
