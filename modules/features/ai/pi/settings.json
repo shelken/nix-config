@@ -110,7 +110,7 @@
         "-skills/ponytail-help/SKILL.md",
         "-skills/ponytail-audit/SKILL.md"
       ],
-      "source": "npm:@dietrichgebert/ponytail@5.3.3"
+      "source": "npm:@dietrichgebert/ponytail@5.4.0"
     },
     "npm:pi-better@0.2.0",
     "npm:pi-inspect@0.6.0",
