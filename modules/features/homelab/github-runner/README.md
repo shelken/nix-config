@@ -5,10 +5,10 @@
 ## 设计决策
 
 - **直接用 `pkgs.github-runner` 而不是 `nix-darwin` 内置服务**：内置 `services.github-runners` 强制要求 `nix.enable = true`，与 Determinate Nix 冲突；直接包装 `pkgs.github-runner` 跟随 `flake.lock` 升级，避免手工维护压缩包哈希
-- **按仓库多实例声明**：GitHub 个人账号不支持跨仓库共享单个 Runner，每个接入仓库对应一个实例，所有实例共用同一份外置卷缓存与流量日志代理
+- **按仓库多实例声明**：GitHub 个人账号不支持跨仓库共享单个 Runner，每个接入仓库对应一个实例，所有实例共用同一份外置卷缓存与本机代理
 - **独立 APFS 卷存放工作区与缓存**：外置数据盘承载 K3s Longhorn 与业务服务，单独建带 `-quota` 配额的 APFS 卷可以硬隔离构建空间并单独关闭 Spotlight，避免写爆业务盘
-- **用 `pkgs.gost` 显式 HTTP 代理记录重复下载**：通过 `HTTP_PROXY` / `HTTPS_PROXY` 指向本机 `gost` 代理，不解密 TLS、不写常驻轮询脚本，按连接将目标 `host` 与字节数落盘为 JSONL，方便定位未命中缓存的重复大流量来源；不需要观测时可将 `trafficLog.enable` 设为 `false`
-- **不做宿主 PF 网络隔离**：macOS `launchd` 无网络命名空间，且宿主 PF 难以防御不可信代码又易误伤本机代理与 DNS；仅依靠隐藏账号 `_github-runner` 隔离普通文件权限，需要强隔离场景应改用 VM
+- **用 `sandbox-exec` + `pkgs.gost` 做网络隔离与流量记录**：Runner 进程树默认套 Seatbelt 规则，内核级拒绝所有直连 IP 出站，仅放行本机 `gost` 代理端口；`gost` 运行在沙箱外，拦截 RFC1918 私网、Tailscale、本机回环与内网域名，同时刻意放行 `198.18.0.0/15`（FakeIP）与公网地址，确保外网请求继续走旁路由（如 `hk1box`）透明代理并统一记入流量日志
+- **隔离边界**：本方案不启用宿主全局 PF，零宿主机网络副作用；但 `gost` 的 `bypass` 按请求目标字符串匹配，不拦截公网域名经 DNS Rebinding 解析到内网 IP 的情形，且 Runner 仍运行在宿主系统上。请勿将公开仓库的不可信 `pull_request` 工作流直接指向宿主 Runner，强隔离场景应改用 VM
 
 ## 密钥约定（`secrets.nix`）
 
@@ -39,30 +39,14 @@ github-runner:
 
 ## 观测与排障
 
-- **统计未命中缓存的高频大流量来源域名**（`TRAFFIC_LOG` 取 [default.nix](default.nix) 中的 `trafficLogPath`；HTTPS CONNECT 的 `host` 与字节数分属同 `sid` 的两条记录，明文 HTTP 需排除无 `host` 的汇总行；如需包含已轮转的 `.gz` 历史日志，将输入改为 `gzcat -f "$TRAFFIC_LOG"*`）
+- **统计未命中缓存的高频大流量来源域名**（附带 `-a` 包含已轮转的 `.gz` 历史日志，`-n` 调整条数）
 
   ```bash
-  sudo jq -s '
-    [
-      group_by(.sid)[]
-      | (map(select(.host != null and (.outputBytes != null or .inputBytes != null)))) as $direct
-      | if ($direct | length) > 0 then
-          $direct[] | {host, bytes: (.outputBytes // 0)}
-        else
-          (map(.host) | map(select(. != null)) | first) as $h
-          | select($h != null)
-          | {host: $h, bytes: (map(.outputBytes // 0) | add)}
-        end
-    ]
-    | group_by(.host)
-    | map({host: .[0].host, count: length, mb: ((map(.bytes) | add) / 1048576 | round)})
-    | sort_by(-.mb)
-    | .[:15]
-  ' "$TRAFFIC_LOG"
+  sudo github-runner-traffic
+  sudo github-runner-traffic -a
   ```
 
 - **查看服务状态与日志**（日志路径见 [default.nix](default.nix) 中的 `StandardOutPath`）
-
   ```bash
   sudo launchctl print system/org.nixos.github-runner-<instance>
   sudo launchctl print system/org.nixos.github-runner-proxy
