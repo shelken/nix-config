@@ -194,6 +194,11 @@ let
             ;;
         esac
 
+        if [[ -d "''${GITHUB_WORKSPACE:-}/.git" ]]; then
+          /usr/bin/find "''${GITHUB_WORKSPACE}/.git" -maxdepth 3 -name "*.lock" -delete 2>/dev/null || true
+          ${pkgs.git}/bin/git -C "''${GITHUB_WORKSPACE}" worktree prune 2>/dev/null || true
+        fi
+
         ${lib.optionalString cfg.cacheGc.enable ''
           gc_stamp=${lib.escapeShellArg "${stateRoot}/last-cache-gc"}
           now=$(date +%s)

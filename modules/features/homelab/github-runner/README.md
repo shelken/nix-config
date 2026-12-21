@@ -6,8 +6,8 @@
 
 - **直接用 `pkgs.github-runner` 而不是 `nix-darwin` 内置服务**：内置 `services.github-runners` 强制要求 `nix.enable = true`，与 Determinate Nix 冲突；直接包装 `inputs.nixpkgs` 中带官方缓存的 `github-runner` 跟随 `flake.lock` 升级，避免手工维护压缩包哈希
 - **以主用户 `LaunchAgent` 配合固定 `.app` 入口运行**：macOS 外置卷的 `RemovableVolumes` TCC 授权与 Xcode Keychain 均归属用户登录会话；官方 `actions/runner` 同样只支持 `LaunchAgent`。用固定 `.app`（[_launcher.swift](_launcher.swift) 常驻 `spawn + wait`，不随 `nixpkgs` 更新重编）承载身份，仅需在首次访问外置卷时点一次「允许访问可移动宗卷」，无需放宽 `/bin/sh` 权限或开启完全磁盘访问
-- **用 `ACTIONS_RUNNER_HOOK_JOB_STARTED` 做作业准入与缓存回收**：在任何 workflow 步骤与 `checkout` 执行前校验仓库属主、触发者与重跑者；对 PR 事件放行本人仓库分支，拒绝他人 PR 与外部 fork PR，避免在宿主执行外部来源作业；同时每周最多顺手清理一次过期缓存目录，复用同一 `.app` 授权
-- **独立 APFS 卷存放工作区与缓存**：外置数据盘承载 K3s Longhorn 与业务服务，单独建带 `-quota` 配额的 APFS 卷可以硬隔离构建空间并单独关闭 Spotlight，避免写爆业务盘
+- **用 `ACTIONS_RUNNER_HOOK_JOB_STARTED` 做作业准入、工作区自愈与缓存回收**：在任何 workflow 步骤与 `checkout` 执行前校验仓库属主、触发者与重跑者；对 PR 事件放行本人仓库分支，拒绝他人 PR 与外部 fork PR，避免在宿主执行外部来源作业。因持久自托管工作区与集群一次性 ARC Pod 不同，作业结束后 `$RUNNER_TEMP` 会清空而主仓库 `.git` 保留，Hook 在作业前自动清理残留 `.git/*.lock` 与失效 `git worktree` 记录，在不破坏增量拉取的前提下避免单个项目打补丁；同时每周最多顺手清理一次过期缓存与临时目录，复用同一 `.app` 授权
+- **独立 APFS 卷统一承接工作区、默认产物与缓存**：外置数据盘承载 K3s Longhorn 与业务服务，单独建带 `-quota` 配额的 APFS 卷可硬隔离构建空间并单独关闭 Spotlight，避免写爆业务盘。宿主侧通过声明式 `com.apple.dt.Xcode` 偏好（`IDECustomDerivedDataLocation`）与 `TMPDIR`、包管理缓存环境变量兜底默认构建产物，避免逐个修改项目 workflow；LaunchAgent 仅保留 `Nice = 10` 让出 CPU，不开启 `LowPriorityIO`，避免宿主机常规磁盘活动触发 macOS `IOPOL_THROTTLE` 严重节流链接器
 - **用 `pkgs.gost` 做私网拦截与流量记录**：通过 `HTTP_PROXY` / `HTTPS_PROXY` 将下载流量导向本机 `gost`，拦截 RFC1918 私网、Tailscale、回环与本地域名，刻意放行 `198.18.0.0/15`（FakeIP）与公网地址，确保外网请求继续走旁路由透明代理并统一记入流量日志
 
 ## 局限
