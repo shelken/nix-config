@@ -15,7 +15,7 @@ jobs:
   sync-firmware-lock:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.user.login == 'renovate[bot]' &&
+      github.event.pull_request.user.login == 'shelken' &&
       github.actor_id == format('{0}', github.event.pull_request.user.id)
     runs-on: ubuntu-latest
     timeout-minutes: 15

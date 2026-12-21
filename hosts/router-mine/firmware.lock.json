@@ -28,7 +28,7 @@
     "avahi-nodbus-daemon": "0.9_rc5-r1",
     "base-files": "1950~0c4cd0f9920a",
     "bird2": "2.19.3-r1",
-    "bird2c": "2.19.3-r1",
+    "bird2c": "2.19.2-r1",
     "block-mount": "2026.05.23~16718b6e-r1",
     "busybox": "1.37.0-r6",
     "ca-bundle": "20260816-r2",
