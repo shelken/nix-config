@@ -20,7 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: write
+      contents: read
       pull-requests: write
     env:
       LOCK_PATH: hosts/router-mine/firmware.lock.json
@@ -40,11 +40,23 @@ jobs:
         run: |
           set -euo pipefail
           git show "$BASE_SHA:$LOCK_PATH" > "$RUNNER_TEMP/base.lock.json"
-          last_author=$(git log -1 --format=%an "$BASE_SHA..HEAD" -- "$LOCK_PATH" || true)
-          echo "synced=$([[ "$last_author" == "github-actions[bot]" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          last_subject=$(git log -1 --format=%s "$BASE_SHA..HEAD" -- "$LOCK_PATH" || true)
+          echo "synced=$([[ "$last_subject" == "chore(deps): sync firmware.lock.json" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Generate push token
+        if: steps.prep.outputs.synced != 'true'
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          permission-contents: write
 
       - name: Sync firmware lock via ASU
         if: steps.prep.outputs.synced != 'true'
+        env:
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
+          PUSH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -euo pipefail
           server=$(sed -nE 's/^[[:space:]]*server[[:space:]]*=[[:space:]]*"([^"]+)";.*/\1/p' hosts/router-mine/firmware.nix)
@@ -53,11 +65,13 @@ jobs:
           modules/features/network/openwrt/asu update "$RUNNER_TEMP/firmware.json" "$RUNNER_TEMP/uci.json" "$LOCK_PATH" "$RUNNER_TEMP/router-firmware"
 
           git diff --quiet "$LOCK_PATH" && exit 0
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bot_name="${APP_SLUG}[bot]"
+          bot_id=$(gh api "users/${bot_name}" --jq .id)
+          git config user.name "$bot_name"
+          git config user.email "${bot_id}+${bot_name}@users.noreply.github.com"
           git add "$LOCK_PATH"
           git commit -m "chore(deps): sync firmware.lock.json"
-          git -c 'credential.helper=!gh auth git-credential' push
+          GH_TOKEN="$PUSH_TOKEN" git -c 'credential.helper=!gh auth git-credential' push
 
       - name: Update PR comment
         run: |
