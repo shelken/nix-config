@@ -16,7 +16,6 @@
     shelken.secrets.wrappers = [
       "agy"
       "claude"
-      "codex"
     ];
     programs.mise.globalConfig.tools = {
       # renovate: datasource=github-releases depName=google-antigravity/antigravity-cli

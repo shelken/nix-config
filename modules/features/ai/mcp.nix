@@ -1,39 +1,4 @@
-{ config, ... }:
 {
-  flake.modules.darwin.core.imports = [ config.flake.modules.darwin.mcp-options ];
-  flake.modules.nixos.core.imports = [ config.flake.modules.nixos.mcp-options ];
-
-  flake.modules.homeManager.mcp-options =
-    { lib, ... }:
-    let
-      inherit (lib) mkOption types;
-      serverType = types.submodule {
-        options = {
-          url = mkOption {
-            type = types.str;
-            description = "Streamable HTTP MCP 端点 URL";
-          };
-          bearerTokenEnvVar = mkOption {
-            type = types.nullOr types.str;
-            default = null;
-            description = "承载 Bearer Token 的环境变量名（由 sec-run 或宿主变量存储提供，不落明文）";
-          };
-          description = mkOption {
-            type = types.nullOr types.str;
-            default = null;
-            description = "服务用途的一句话说明（用于 pi 系统提示与 agy plugin 元信息）";
-          };
-        };
-      };
-    in
-    {
-      options.shelken.dev.ai.mcpServers = mkOption {
-        type = types.attrsOf serverType;
-        default = { };
-        description = "跨宿主（pi / omp / claude / codex / agy）统一声明的 Streamable HTTP MCP 服务器";
-      };
-    };
-
   flake.modules.homeManager.ai =
     {
       config,
@@ -42,91 +7,111 @@
       ...
     }:
     let
-      servers = config.shelken.dev.ai.mcpServers;
+      servers = config.programs.mcp.servers;
       jsonFormat = pkgs.formats.json { };
 
-      authHeader =
-        s:
-        lib.optionalAttrs (s.bearerTokenEnvVar != null) {
-          headers.Authorization = "Bearer \${${s.bearerTokenEnvVar}}";
+      piServers = lib.mapAttrs (
+        _: server:
+        lib.hm.mcp.transformMcpServer {
+          inherit server;
+          exclude = [ "enabled" ];
+        }
+      ) servers;
+
+      ompServers = lib.mapAttrs (
+        _: server:
+        lib.hm.mcp.transformMcpServer {
+          inherit server;
+          extraTransforms = [ lib.hm.mcp.addType ];
+          exclude = [
+            "description"
+            "enabled"
+          ];
+        }
+      ) servers;
+    in
+    {
+      config = lib.mkIf (servers != { }) {
+        programs.mcp.enable = true;
+
+        home.file = {
+          ".pi/agent/mcp.json" = {
+            source = jsonFormat.generate "pi-mcp.json" {
+              "$schema" = "https://pi.dev/schemas/mcp.schema.json";
+              mcpServers = piServers;
+            };
+            force = true;
+          };
+          ".omp/agent/mcp.json" = {
+            source = jsonFormat.generate "omp-mcp.json" {
+              "$schema" =
+                "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json";
+              mcpServers = ompServers;
+            };
+            force = true;
+          };
         };
-
-      piMcpFile = jsonFormat.generate "pi-mcp.json" {
-        "$schema" = "https://pi.dev/schemas/mcp.schema.json";
-        mcpServers = lib.mapAttrs (
-          _: s:
-          {
-            inherit (s) url;
-          }
-          // authHeader s
-          // lib.optionalAttrs (s.description != null) { inherit (s) description; }
-        ) servers;
       };
+    };
 
-      ompMcpFile = jsonFormat.generate "omp-mcp.json" {
-        "$schema" =
-          "https://raw.githubusercontent.com/can1357/oh-my-pi/main/packages/coding-agent/src/config/mcp-schema.json";
-        mcpServers = lib.mapAttrs (
-          _: s:
-          {
-            type = "http";
-            inherit (s) url;
-          }
-          // authHeader s
-        ) servers;
-      };
+  flake.modules.homeManager.ai-apps =
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
+    let
+      servers = config.programs.mcp.servers;
+      jsonFormat = pkgs.formats.json { };
 
-      claudeDesired = builtins.toJSON (
-        lib.mapAttrs (
-          _: s:
-          {
-            type = "http";
-            inherit (s) url;
-          }
-          // authHeader s
-        ) servers
-      );
-
-      codexDesired = builtins.toJSON (
-        lib.mapAttrs (
-          _: s:
-          {
-            inherit (s) url;
-          }
-          // lib.optionalAttrs (s.bearerTokenEnvVar != null) {
-            bearer_token_env_var = s.bearerTokenEnvVar;
-          }
-        ) servers
-      );
+      extractEnvVars =
+        headers:
+        lib.unique (
+          lib.concatMap (
+            val:
+            lib.concatMap (part: if builtins.isList part then part else [ ]) (
+              builtins.split "\\$\\{([A-Za-z_][A-Za-z0-9_]*)\\}" val
+            )
+          ) (lib.attrValues headers)
+        );
 
       agyPluginFiles = lib.concatMapAttrs (
-        name: s:
+        name: server:
         let
-          pluginJson = jsonFormat.generate "agy-mcp-plugin-${name}-plugin.json" {
-            name = "mcp-${name}";
-            version = "1.0.0";
-            description = if s.description != null then s.description else "MCP server ${name}";
-          };
-          mcpConfigJson = jsonFormat.generate "agy-mcp-plugin-${name}-mcp-config.json" {
-            mcpServers.${name} = {
-              inherit (s) url;
-            }
-            // authHeader s
-            // lib.optionalAttrs (s.bearerTokenEnvVar != null) {
-              variables = [
-                {
-                  name = s.bearerTokenEnvVar;
-                  title = s.bearerTokenEnvVar;
-                  description = "Bearer token for ${name} MCP server";
-                }
+          envVars = extractEnvVars (server.headers or { });
+          serverEntry =
+            lib.hm.mcp.transformMcpServer {
+              inherit server;
+              exclude = [
+                "description"
+                "enabled"
               ];
+            }
+            // lib.optionalAttrs (envVars != [ ]) {
+              variables = map (v: {
+                name = v;
+                title = v;
+                description = "Credential for ${name} MCP server";
+              }) envVars;
             };
-          };
-          pluginDir = pkgs.runCommand "agy-mcp-plugin-${name}" { } ''
-            mkdir -p "$out"
-            cp ${pluginJson} "$out/plugin.json"
-            cp ${mcpConfigJson} "$out/mcp_config.json"
-          '';
+          pluginDir = pkgs.linkFarm "agy-mcp-plugin-${name}" [
+            {
+              name = "plugin.json";
+              path = jsonFormat.generate "agy-mcp-plugin-${name}-plugin.json" {
+                "$schema" = "https://antigravity.google/schemas/v1/plugin.json";
+                name = "mcp-${name}";
+                version = "1.0.0";
+                description = server.description or "MCP server ${name}";
+              };
+            }
+            {
+              name = "mcp_config.json";
+              path = jsonFormat.generate "agy-mcp-plugin-${name}-mcp-config.json" {
+                mcpServers.${name} = serverEntry;
+              };
+            }
+          ];
         in
         {
           ".gemini/config/plugins/mcp-${name}" = {
@@ -138,87 +123,16 @@
     in
     {
       config = lib.mkIf (servers != { }) {
-        home.file = {
-          ".pi/agent/mcp.json".source = piMcpFile;
-          ".omp/agent/mcp.json".source = ompMcpFile;
-        }
-        // agyPluginFiles;
+        programs.mcp.enable = true;
 
-        home.activation.syncClaudeMcp = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-          f="${config.home.homeDirectory}/.claude.json"
-          if [ -f "$f" ]; then
-            ${pkgs.python3}/bin/python3 - "$f" ${lib.escapeShellArg claudeDesired} <<'PY'
-          import json, os, stat, sys, tempfile
+        programs.claude-code = {
+          enable = true;
+          package = null;
+          configDir = "${config.home.homeDirectory}/.claude";
+          enableMcpIntegration = true;
+        };
 
-          path, desired = sys.argv[1], json.loads(sys.argv[2])
-          with open(path, encoding="utf-8") as fh:
-              data = json.load(fh)
-
-          mcp = data.get("mcpServers")
-          if not isinstance(mcp, dict):
-              mcp = {}
-          updated = dict(mcp)
-          updated.update(desired)
-          if updated == mcp and "mcpServers" in data:
-              sys.exit(0)
-
-          data["mcpServers"] = updated
-          mode = stat.S_IMODE(os.stat(path).st_mode)
-          fd, tmp = tempfile.mkstemp(prefix=".claude.json.", dir=os.path.dirname(path))
-          try:
-              with os.fdopen(fd, "w", encoding="utf-8") as out:
-                  json.dump(data, out, ensure_ascii=False, indent=2)
-                  out.write("\n")
-              os.chmod(tmp, mode)
-              os.replace(tmp, path)
-          except Exception:
-              if os.path.exists(tmp):
-                  os.unlink(tmp)
-              raise
-          PY
-          fi
-        '';
-
-        home.activation.syncCodexMcp = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-          f="${config.home.homeDirectory}/.codex/config.toml"
-          if [ -f "$f" ]; then
-            ${pkgs.python3}/bin/python3 - "$f" ${lib.escapeShellArg codexDesired} <<'PY'
-          import json, os, re, stat, sys, tempfile, tomllib
-
-          path, desired = sys.argv[1], json.loads(sys.argv[2])
-          with open(path, encoding="utf-8") as fh:
-              original = fh.read()
-
-          text = original
-          for name, cfg in desired.items():
-              lines = [f"[mcp_servers.{name}]", f"url = {json.dumps(cfg['url'])}"]
-              if "bearer_token_env_var" in cfg:
-                  lines.append(f"bearer_token_env_var = {json.dumps(cfg['bearer_token_env_var'])}")
-              block = "\n".join(lines) + "\n"
-              pat = re.compile(rf"(?ms)^\[mcp_servers\.{re.escape(name)}\]\n.*?(?=^\[|\Z)")
-              if pat.search(text):
-                  text = pat.sub(lambda m: block + ("\n" if m.end() < len(text) else ""), text, count=1)
-              else:
-                  text = (text.rstrip("\n") + "\n\n" + block) if text.strip() else block
-
-          if text == original:
-              sys.exit(0)
-
-          tomllib.loads(text)
-          mode = stat.S_IMODE(os.stat(path).st_mode)
-          fd, tmp = tempfile.mkstemp(prefix=".config.toml.", dir=os.path.dirname(path))
-          try:
-              with os.fdopen(fd, "w", encoding="utf-8") as out:
-                  out.write(text)
-              os.chmod(tmp, mode)
-              os.replace(tmp, path)
-          except Exception:
-              if os.path.exists(tmp):
-                  os.unlink(tmp)
-              raise
-          PY
-          fi
-        '';
+        home.file = agyPluginFiles;
       };
     };
 }
