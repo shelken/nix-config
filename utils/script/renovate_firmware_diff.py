@@ -18,6 +18,14 @@ def branch_of(lock: dict) -> str:
     return f"openwrt-{parts[0]}.{parts[1]}" if len(parts) >= 2 else "master"
 
 
+PACKAGE_LINKS = {
+    "luci-theme-argon": "[commits](https://github.com/immortalwrt/luci/commits/{branch}/themes/luci-theme-argon)",
+    "bird2c": "[BIRD upstream](https://gitlab.nic.cz/labs/bird/-/tags)",
+    "avahi-nodbus-daemon": "[avahi upstream](https://github.com/avahi/avahi/tags)",
+    "prometheus-node-exporter-lua": "[commits](https://github.com/immortalwrt/packages/commits/{branch}/utils/prometheus-node-exporter-lua)",
+}
+
+
 def change_link(pkg: str, old: str | None, new: str | None, branch: str) -> str:
     if old is None:
         return "新增"
@@ -26,17 +34,9 @@ def change_link(pkg: str, old: str | None, new: str | None, branch: str) -> str:
     old_sha, new_sha = extract_sha(old), extract_sha(new)
     if pkg.startswith("luci-") and old_sha and new_sha and old_sha != new_sha:
         return f"[compare](https://github.com/immortalwrt/luci/compare/{old_sha}...{new_sha})"
-    if pkg == "luci-theme-argon":
-        return f"[commits](https://github.com/immortalwrt/luci/commits/{branch}/themes/luci-theme-argon)"
-    if pkg == "bird2c":
-        return "[BIRD upstream](https://gitlab.nic.cz/labs/bird/-/tags)"
-    if pkg == "avahi-nodbus-daemon":
-        return "[avahi upstream](https://github.com/avahi/avahi/tags)"
-    if pkg == "prometheus-node-exporter-lua":
-        return f"[commits](https://github.com/immortalwrt/packages/commits/{branch}/utils/prometheus-node-exporter-lua)"
-    if pkg.startswith("luci-"):
-        return f"[commits](https://github.com/immortalwrt/luci/commits/{branch})"
-    return "-"
+    if template := PACKAGE_LINKS.get(pkg):
+        return template.format(branch=branch)
+    return f"[commits](https://github.com/immortalwrt/luci/commits/{branch})" if pkg.startswith("luci-") else "-"
 
 
 def render(base_lock: dict, head_lock: dict) -> str:
