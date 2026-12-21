@@ -182,5 +182,9 @@
       url = "git+https://github.com/tw93/Waza?ref=main&rev=59f3ee707a24f1bfaa632f4c06c60dac91013278&shallow=1";
       flake = false;
     };
+    weixin-runtime = {
+      url = "git+https://github.com/shelken/weixin-runtime?ref=main&rev=ca0506dd80d8f521da5d05cc10fec4e4ba65b7b8&shallow=1";
+      flake = false;
+    };
   };
 }

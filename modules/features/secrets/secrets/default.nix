@@ -46,28 +46,10 @@
       inherit (lib) mkIf;
       cfg = config.shelken.secrets;
 
-      # 条目必须放在 Agent vault：sec-run 用的 service account 只能读它（1Password 不允许授权 Personal）
-      opSecretMap = {
-        AGENT_GITHUB_TOKEN = "Agent/AGENT_GITHUB_TOKEN";
-        BRAVE_API_KEY = "Agent/BRAVE_API_KEY";
-        BRAVE_SEARCH_API_KEY = "Agent/BRAVE_SEARCH_API_KEY";
-        CONTEXT_API_KEY = "Agent/CONTEXT_API_KEY";
-        CPA_PI_API_KEY = "Agent/CPA_PI_API_KEY";
-        MAGPIE_API_KEY = "Agent/MAGPIE_API_KEY";
-        CPA_TOKEN = "Agent/CPA_TOKEN";
-        DEEPSEEK_API_KEY = "Agent/DEEPSEEK_API_KEY";
-        EXA_API_KEY = "Agent/EXA_API_KEY";
-        FIRECRAWL_API_KEY = "Agent/FIRECRAWL_API_KEY";
-        MNEMOPI_EMBEDDING_API_KEY = "Agent/MNEMOPI_EMBEDDING_API_KEY";
-        MODELSCOPE_API_KEY = "Agent/MODELSCOPE_API_KEY";
-        MODELSCOPE_API_TOKEN = "Agent/MODELSCOPE_API_TOKEN";
-        OMLX_API_KEY = "Agent/OMLX_API_KEY";
-      };
+      invalidOpRefs = lib.filterAttrs (_: ref: !lib.hasPrefix "Agent/" ref) cfg.opEnv;
 
       opEnvBase = pkgs.writeText "op-secrets.env" (
-        lib.concatStringsSep "\n" (
-          lib.mapAttrsToList (var: ref: "${var}=op://${ref}/credential") opSecretMap
-        )
+        lib.concatStringsSep "\n" (lib.mapAttrsToList (var: ref: "${var}=op://${ref}/credential") cfg.opEnv)
         + "\n"
       );
 
@@ -206,8 +188,38 @@
           default = [ ];
           description = "经 sec-run 包装并前置到 PATH 的命令名列表";
         };
+        opEnv = lib.mkOption {
+          type = lib.types.attrsOf lib.types.str;
+          default = { };
+          description = "经 sec-run 从 1Password Agent vault 注入的环境变量映射（KEY = \"Agent/ITEM\"）";
+        };
       };
       config = mkIf cfg.enable {
+        assertions = [
+          {
+            assertion = invalidOpRefs == { };
+            message = "shelken.secrets.opEnv 条目必须位于 Agent vault：${toString (builtins.attrNames invalidOpRefs)}";
+          }
+        ];
+
+        # 条目必须放在 Agent vault：sec-run 用的 service account 只能读它（1Password 不允许授权 Personal）
+        shelken.secrets.opEnv = {
+          AGENT_GITHUB_TOKEN = "Agent/AGENT_GITHUB_TOKEN";
+          BRAVE_API_KEY = "Agent/BRAVE_API_KEY";
+          BRAVE_SEARCH_API_KEY = "Agent/BRAVE_SEARCH_API_KEY";
+          CONTEXT_API_KEY = "Agent/CONTEXT_API_KEY";
+          CPA_PI_API_KEY = "Agent/CPA_PI_API_KEY";
+          MAGPIE_API_KEY = "Agent/MAGPIE_API_KEY";
+          CPA_TOKEN = "Agent/CPA_TOKEN";
+          DEEPSEEK_API_KEY = "Agent/DEEPSEEK_API_KEY";
+          EXA_API_KEY = "Agent/EXA_API_KEY";
+          FIRECRAWL_API_KEY = "Agent/FIRECRAWL_API_KEY";
+          MNEMOPI_EMBEDDING_API_KEY = "Agent/MNEMOPI_EMBEDDING_API_KEY";
+          MODELSCOPE_API_KEY = "Agent/MODELSCOPE_API_KEY";
+          MODELSCOPE_API_TOKEN = "Agent/MODELSCOPE_API_TOKEN";
+          OMLX_API_KEY = "Agent/OMLX_API_KEY";
+        };
+
         sops.age.keyFile = "${config.home.homeDirectory}/.config/sops/age/keys.txt";
         home.sessionVariables.SOPS_AGE_KEY_FILE = config.sops.age.keyFile;
 

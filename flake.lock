@@ -419,7 +419,8 @@
         "sops-nix": "sops-nix",
         "swipt-skills": "swipt-skills",
         "vgpu4nixos": "vgpu4nixos",
-        "waza": "waza"
+        "waza": "waza",
+        "weixin-runtime": "weixin-runtime"
       }
     },
     "secrets": {
@@ -567,6 +568,25 @@
         "shallow": true,
         "type": "git",
         "url": "https://github.com/tw93/Waza"
+      }
+    },
+    "weixin-runtime": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797882681,
+        "narHash": "sha256-H+Xv4Hne+MQBKI7oXmbSIeDWvnUG0fc0C0BRVkx/3U4=",
+        "ref": "main",
+        "rev": "ca0506dd80d8f521da5d05cc10fec4e4ba65b7b8",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/shelken/weixin-runtime"
+      },
+      "original": {
+        "ref": "main",
+        "rev": "ca0506dd80d8f521da5d05cc10fec4e4ba65b7b8",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/shelken/weixin-runtime"
       }
     }
   },

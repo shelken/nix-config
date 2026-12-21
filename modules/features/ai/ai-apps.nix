@@ -13,7 +13,10 @@
 
   flake.modules.homeManager.ai-apps = {
     home.shellAliases.magpie = "/Applications/magpie.app/Contents/MacOS/magpie";
-    shelken.secrets.wrappers = [ "agy" ];
+    shelken.secrets.wrappers = [
+      "agy"
+      "claude"
+    ];
     programs.mise.globalConfig.tools = {
       # renovate: datasource=github-releases depName=google-antigravity/antigravity-cli
       antigravity-cli = "1.5.30";
