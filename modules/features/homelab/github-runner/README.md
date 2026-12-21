@@ -43,7 +43,7 @@ sudo -u _github-runner cat "runner/metrics/$report" | jq .
 
 - `volume_bytes.delta` 是整个 CI 卷的净变化，包含工作区、临时文件和构建产物。每次作业只读两次文件系统计数器
 - `cache_before_gc_bytes` 是清理前各缓存的占用，只在周检或容量检查时附带。字段缺失表示没有目录读数。周检会遍历一次缓存目录，容量检查复用清理所需的扫描
-- `network_bytes` 按工具汇总采样值。查看 `similar_processes` 和 `similar_jobs` 找出单次或跨作业的重复流量，结合工具日志核实包名和版本。短进程可能漏记，`missed_samples` 只统计采样命令失败
+- `network_bytes` 按工具汇总采样值（`git-remote-https` 因 macOS `nettop` 15 字符截断归入 `git-remote-http`）。查看 `similar_processes` 和 `similar_jobs` 找出单次或跨作业的重复流量，结合工具日志核实包名和版本。短进程可能漏记，`missed_samples` 只统计采样命令失败
 
 ## 更新与恢复
 

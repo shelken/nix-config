@@ -15,7 +15,6 @@ TOOLS = {
     "gh",
     "git",
     "git-remote-http",
-    "git-remote-https",
     "go",
     "mise",
     "node",
@@ -208,7 +207,7 @@ def start(channel, worker, directory, names):
 def finish(channel):
     if not Path(ENDPOINT).is_socket():
         return
-    channel.settimeout(5)
+    channel.settimeout(10)
     channel.connect(ENDPOINT)
     status = channel.recv(1)
     Path(ENDPOINT).unlink()
@@ -236,5 +235,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, RuntimeError, ValueError, KeyError):
+    except (OSError, RuntimeError, ValueError, KeyError) as exc:
+        print(f"runner-metrics: {type(exc).__name__}: {exc}", file=sys.stderr)
         sys.exit(1)
