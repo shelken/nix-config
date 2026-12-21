@@ -18,7 +18,6 @@ in
     secrets.enable = true;
     docker.imageGc.enable = true;
     githubRunner = {
-      enable = false;
       dataDir = "/Volumes/sakamoto-ci";
       extraPackages = [ pkgs.swiftlint ];
       instances.tinycast = {

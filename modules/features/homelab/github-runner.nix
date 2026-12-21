@@ -6,7 +6,7 @@ let
       cfg = osConfig.shelken.githubRunner;
     in
     {
-      sops.secrets = lib.mkIf cfg.enable {
+      sops.secrets = lib.mkIf osConfig.shelken.secrets.enable {
         ${cfg.tokenSecret} = { };
       };
     };
@@ -199,7 +199,6 @@ in
     in
     {
       options.shelken.githubRunner = {
-        enable = mylib.mkBoolOpt false "是否启用声明式 macOS GitHub Actions Runner";
         dataDir = lib.mkOption {
           type = lib.types.str;
           default = "/Volumes/sakamoto-ci";
@@ -243,16 +242,16 @@ in
           home-manager.sharedModules = [ hmSops ];
           assertions = [
             {
-              assertion = !cfg.enable || config.shelken.secrets.enable;
-              message = "github-runner: 启用需要主机开启 secrets (shelken.secrets.enable = true)";
+              assertion = config.shelken.secrets.enable;
+              message = "github-runner: 需要主机开启 secrets (shelken.secrets.enable = true)";
             }
             {
-              assertion = !cfg.enable || cfg.instances != { };
-              message = "github-runner: 启用时至少需要在 shelken.githubRunner.instances 中声明一个仓库";
+              assertion = cfg.instances != { };
+              message = "github-runner: 至少需要在 shelken.githubRunner.instances 中声明一个仓库";
             }
           ];
         }
-        (lib.mkIf cfg.enable {
+        (lib.mkIf config.shelken.secrets.enable {
           users = {
             knownUsers = [ user ];
             knownGroups = [ user ];
