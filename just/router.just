@@ -31,10 +31,10 @@ push $host=target:
     #!/usr/bin/env bash
     set -euo pipefail
     {{ render_uci }}
-    previous_bird_pid=$(jq -ej '.files[] | select(.path == "/etc/bird.conf") | .content' "$tmp/uci.json" |
-      ssh -- "$host" 'bird -p -c /dev/stdin >/dev/null || exit 1; pidof bird || echo 0')
+    jq -ej '.files[] | select(.path == "/etc/bird.conf") | .content' "$tmp/uci.json" |
+      ssh -- "$host" 'bird -p -c /dev/stdin >/dev/null'
     mise exec -- nuci deploy "$tmp/uci.json" --target "$host" 2>&1 | mask
-    ssh -- "$host" sh -s -- "$previous_bird_pid" < hosts/router-mine/health.sh
+    ssh -- "$host" sh -s < hosts/router-mine/health.sh
 
 [doc('只读：检查 WAN、DNS、BIRD、Avahi 和防火墙，不跑测速')]
 health host=target:
