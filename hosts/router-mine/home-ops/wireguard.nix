@@ -1,4 +1,29 @@
 { myvars, secretVars, ... }:
+let
+  ip = name: myvars.networking.hostAddress.${name}.address;
+  routerWgIp = "10.99.0.1";
+  remoteNodeIp = "10.99.0.2";
+  podCidr = "10.42.0.0/16";
+  remoteSources = [
+    remoteNodeIp
+    podCidr
+  ];
+  homeK8sNodes = map ip [
+    "sakamoto-k8s"
+    "homelab-1"
+    "yuuko-k8s"
+  ];
+
+  mkRule =
+    attrs:
+    {
+      _type = "rule";
+      family = "ipv4";
+      src = "wg_remote";
+      target = "ACCEPT";
+    }
+    // attrs;
+in
 {
   uci.packages = [ "luci-proto-wireguard" ];
 
@@ -6,7 +31,7 @@
     network = {
       wg_remote = {
         _type = "interface";
-        addresses = [ "10.99.0.1/30" ];
+        addresses = [ "${routerWgIp}/30" ];
         mtu = "1420";
         private_key = "{{ sops.wireguard.router-private-key }}";
         proto = "wireguard";
@@ -15,8 +40,8 @@
       wg_remote_vps_oc_arm = {
         _type = "wireguard_wg_remote";
         allowed_ips = [
-          "10.99.0.2/32"
-          "10.42.0.0/16"
+          "${remoteNodeIp}/32"
+          podCidr
         ];
         description = "vps-oc-arm";
         endpoint_host = secretVars.vpsOcArmIpv6;
@@ -48,100 +73,58 @@
       ];
 
       rule = [
-        {
-          _type = "rule";
-          dest_ip = "10.99.0.1";
-          dest_port = "179";
-          family = "ipv4";
+        (mkRule {
           name = "Allow-WG-Remote-BGP";
+          src_ip = remoteNodeIp;
+          dest_ip = routerWgIp;
           proto = "tcp";
-          src = "wg_remote";
-          src_ip = "10.99.0.2";
-          target = "ACCEPT";
-        }
-        {
-          _type = "rule";
-          dest_ip = "10.99.0.1";
-          family = "ipv4";
+          dest_port = "179";
+        })
+        (mkRule {
           name = "Allow-WG-Remote-ICMP";
+          src_ip = remoteNodeIp;
+          dest_ip = routerWgIp;
           proto = "icmp";
-          src = "wg_remote";
-          src_ip = "10.99.0.2";
-          target = "ACCEPT";
-        }
-        {
-          _type = "rule";
-          dest_ip = myvars.networking.hostAddress."router-mine".address;
-          dest_port = "53";
-          family = "ipv4";
+        })
+        (mkRule {
           name = "Allow-WG-Remote-DNS";
+          src_ip = remoteSources;
+          dest_ip = ip "router-mine";
           proto = [
             "tcp"
             "udp"
           ];
-          src = "wg_remote";
-          src_ip = [
-            "10.99.0.2"
-            "10.42.0.0/16"
-          ];
-          target = "ACCEPT";
-        }
-        {
-          _type = "rule";
-          dest = "lan";
-          dest_ip = myvars.networking.hostAddress."sakamoto-k8s".address;
-          dest_port = "6443";
-          family = "ipv4";
+          dest_port = "53";
+        })
+        (mkRule {
           name = "Allow-WG-Remote-K3s-API";
-          proto = "tcp";
-          src = "wg_remote";
-          src_ip = [
-            "10.99.0.2"
-            "10.42.0.0/16"
-          ];
-          target = "ACCEPT";
-        }
-        {
-          _type = "rule";
           dest = "lan";
-          dest_ip = [
-            myvars.networking.hostAddress."sakamoto-k8s".address
-            myvars.networking.hostAddress."homelab-1".address
-            myvars.networking.hostAddress."yuuko-k8s".address
-          ];
-          dest_port = "4240";
-          family = "ipv4";
+          src_ip = remoteSources;
+          dest_ip = ip "sakamoto-k8s";
+          proto = "tcp";
+          dest_port = "6443";
+        })
+        (mkRule {
           name = "Allow-WG-Remote-Cilium-Health";
+          dest = "lan";
+          src_ip = remoteNodeIp;
+          dest_ip = homeK8sNodes;
           proto = "tcp";
-          src = "wg_remote";
-          src_ip = "10.99.0.2";
-          target = "ACCEPT";
-        }
-        {
-          _type = "rule";
-          dest = "lan";
-          dest_ip = [
-            myvars.networking.hostAddress."sakamoto-k8s".address
-            myvars.networking.hostAddress."homelab-1".address
-            myvars.networking.hostAddress."yuuko-k8s".address
-          ];
-          family = "ipv4";
+          dest_port = "4240";
+        })
+        (mkRule {
           name = "Allow-WG-Remote-Cilium-Health-ICMP";
-          proto = "icmp";
-          src = "wg_remote";
-          src_ip = "10.99.0.2";
-          target = "ACCEPT";
-        }
-        {
-          _type = "rule";
           dest = "lan";
-          dest_ip = "10.42.0.0/16";
-          family = "ipv4";
+          src_ip = remoteNodeIp;
+          dest_ip = homeK8sNodes;
+          proto = "icmp";
+        })
+        (mkRule {
           name = "Allow-WG-Remote-PodCIDR";
+          dest = "lan";
+          dest_ip = podCidr;
           proto = "all";
-          src = "wg_remote";
-          target = "ACCEPT";
-        }
+        })
       ];
     };
 
@@ -154,7 +137,7 @@
           interface = "wg_remote";
           mode = "restart_iface";
           period = "3m";
-          pinghosts = "10.99.0.2";
+          pinghosts = remoteNodeIp;
           pingperiod = "30s";
           pingsize = "standard";
           reset_failure_timer = "1";
