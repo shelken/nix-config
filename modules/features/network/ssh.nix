@@ -30,7 +30,7 @@
               };
             }
             (lib.mkIf config.services.ssh-agent.enable {
-              addKeysToAgent = "4h";
+              addKeysToAgent = "8h";
             })
           ];
         };
