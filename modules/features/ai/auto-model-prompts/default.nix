@@ -15,12 +15,12 @@
         "dfmodel" = "deepseek-flash";
         "gemini-3*" = "gemini-3";
         "gemini-4*" = "gemini-4";
-        "glm*" = "glm";
+        "*glm*" = "glm";
         "gfmodel" = "glm";
         "gpt-5.6*" = "gpt-5.6";
         "gpt-6*" = "gpt-6";
-        "mimo*" = "cn-model";
-        "qwen*" = "cn-model";
+        "*mimo*" = "cn-model";
+        "*qwen*" = "cn-model";
       };
 
       promptLinks = lib.mapAttrs' (matcher: file: {
