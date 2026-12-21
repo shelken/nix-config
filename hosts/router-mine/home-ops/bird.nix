@@ -5,6 +5,7 @@ let
 in
 {
   uci.packages = [ "bird2c" ];
+  uci.restartServices = [ "bird" ];
 
   uci.files = [
     {

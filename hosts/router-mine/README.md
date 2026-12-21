@@ -22,4 +22,4 @@
 2. 启用热点 STA Wi-Fi 接口连接上游热点
 3. 将 IPv6 中继的 `master` 从 `wan` 切换为 `hotspot` / `hotspot_v6`
 
-恢复主链路时反向操作；切回 `wan` 并停用 STA 接口后再执行 `just router::push`（`push` 会检测启用中的 STA 接口并阻止误关断网）。
+恢复主链路时反向操作；当前启用热点中继时也允许部署，`just router::push` 会按声明关闭 STA 接口（可能导致断网），建议先切回 `wan` 并停用 STA 接口后再执行

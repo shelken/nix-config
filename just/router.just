@@ -3,7 +3,7 @@ set working-directory := '..'
 target := 'root@router-mine'
 uci := 'nix build .#router-mine-uci --no-link --print-out-paths'
 # nuci 的 diff 会原样打印路由器上现有的值（删除行也会），所以输出必须经 mask：
-nuci := '''
+render_uci := '''
 esc=$'\033'
 src=$(''' + uci + ''')
 sops_file=$(nix eval --raw .#router-mine-uci.sopsFile)
@@ -13,7 +13,7 @@ umask 077
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 sops -d --output-type json "$sops_file" > "$tmp/secrets.json"
 jq --slurpfile secrets "$tmp/secrets.json" -f modules/features/network/openwrt/render.jq "$src" > "$tmp/uci.json"
-mise exec -- nuci '''
+'''
 
 [doc('只读：把路由器上某个配置文件的现状转成 nuci 写法并打印，用法: just router::import dhcp')]
 import config:
@@ -23,22 +23,22 @@ import config:
 preview $host=target:
     #!/usr/bin/env bash
     set -euo pipefail
-    {{ nuci }}diff "$tmp/uci.json" --target "$host" 2>&1 | mask
+    {{ render_uci }}
+    mise exec -- nuci diff "$tmp/uci.json" --target "$host" 2>&1 | mask
 
-# nuci 对 uci.files 只写文件：不校验也不重载服务，所以 BIRD 与 avahi 的生效在下发之后补做
-[doc('把声明下发到路由器，会改设备；先用同一个 SSH 目标运行 just router::preview')]
+[doc('把声明下发到路由器并检查健康状态；先用同一个 SSH 目标运行 just router::preview')]
 push $host=target:
     #!/usr/bin/env bash
     set -euo pipefail
-    # 热点中继在 LuCI 里开启时，声明里它是关闭的，下发会把它关掉并让路由器断网；
-    # 直接查设备上所有启用中的 sta 段，不依赖声明中的段名（改名或临时段都能拦住）；刚刷完无 wireless 文件视为关闭
-    active_sta=$(ssh -- "$host" 'if [ -f /etc/config/wireless ]; then ubus call uci get '\''{"config":"wireless"}'\''; else echo "{}"; fi' |
-      jq -r '[.values // {} | to_entries[] | select(.value[".type"] == "wifi-iface" and .value.mode == "sta" and (.value.disabled // "0") != "1") | .key] | join(",")')
-    [ -z "$active_sta" ] || { echo "热点中继（$active_sta）已启用，先在 LuCI 关掉再下发" >&2; exit 1; }
-    avahi_before=$(ssh -- "$host" 'md5sum /etc/avahi/avahi-daemon.conf')
-    {{ nuci }}deploy "$tmp/uci.json" --target "$host" 2>&1 | mask
-    ssh -- "$host" 'bird -p -c /etc/bird.conf && birdc configure'
-    [ "$avahi_before" = "$(ssh -- "$host" 'md5sum /etc/avahi/avahi-daemon.conf')" ] || ssh -- "$host" '/etc/init.d/avahi-daemon restart'
+    {{ render_uci }}
+    jq -ej '.files[] | select(.path == "/etc/bird.conf") | .content' "$tmp/uci.json" |
+      ssh -- "$host" 'bird -p -c /dev/stdin >/dev/null'
+    mise exec -- nuci deploy "$tmp/uci.json" --target "$host" 2>&1 | mask
+    ssh -- "$host" sh -s < hosts/router-mine/health.sh
+
+[doc('只读：检查 WAN、DNS、BIRD、Avahi 和防火墙，不跑测速')]
+health host=target:
+    @ssh -- '{{ host }}' sh -s < hosts/router-mine/health.sh
 
 firmware_dir := env('XDG_DATA_HOME', home_directory() / '.local/share') / 'router-firmware/router-mine'
 builder := 'root@homelab-1'
