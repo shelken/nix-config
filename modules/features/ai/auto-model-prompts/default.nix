@@ -11,7 +11,7 @@
 
       matchers = {
         "cn-model" = "cn-model";
-        "deepseek-v4*" = "deepseek-flash";
+        "*deepseek-v4*" = "deepseek-flash";
         "dfmodel" = "deepseek-flash";
         "gemini-3*" = "gemini-3";
         "gemini-4*" = "gemini-4";
