@@ -1,4 +1,4 @@
-{ ... }:
+{ inputs, ... }:
 let
   hmSops =
     { lib, osConfig, ... }:
@@ -23,6 +23,7 @@ in
     }:
     let
       cfg = config.shelken.githubRunner;
+      githubRunnerPkg = inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.github-runner;
       user = "_github-runner";
       uid = 533;
       home = "/private/var/lib/github-runner";
@@ -171,7 +172,7 @@ in
               else
                 authFlag="--token"
               fi
-              ${pkgs.github-runner}/bin/config.sh \
+              ${githubRunnerPkg}/bin/config.sh \
                 --unattended \
                 --disableupdate \
                 --no-default-labels \
@@ -182,7 +183,7 @@ in
                 "$authFlag" "$token"
             fi
 
-            exec ${pkgs.github-runner}/bin/Runner.Listener run --startuptype service
+            exec ${githubRunnerPkg}/bin/Runner.Listener run --startuptype service
           '';
           runnerCmd =
             if cfg.proxy.blockPrivate then
