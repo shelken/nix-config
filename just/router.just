@@ -38,7 +38,7 @@ push $host=target:
 
 [doc('只读：检查 WAN、DNS、BIRD、Avahi 和防火墙，不跑测速')]
 health host=target:
-    @ssh -- "{{ host }}" sh -s < hosts/router-mine/health.sh
+    @ssh -- '{{ host }}' sh -s < hosts/router-mine/health.sh
 
 firmware_dir := env('XDG_DATA_HOME', home_directory() / '.local/share') / 'router-firmware/router-mine'
 builder := 'root@homelab-1'
