@@ -71,12 +71,63 @@
         }
         {
           _type = "rule";
+          dest_ip = myvars.networking.hostAddress."router-mine".address;
+          dest_port = "53";
+          family = "ipv4";
+          name = "Allow-WG-Remote-DNS";
+          proto = [
+            "tcp"
+            "udp"
+          ];
+          src = "wg_remote";
+          src_ip = [
+            "10.99.0.2"
+            "10.42.0.0/16"
+          ];
+          target = "ACCEPT";
+        }
+        {
+          _type = "rule";
           dest = "lan";
           dest_ip = myvars.networking.hostAddress."sakamoto-k8s".address;
           dest_port = "6443";
           family = "ipv4";
           name = "Allow-WG-Remote-K3s-API";
           proto = "tcp";
+          src = "wg_remote";
+          src_ip = [
+            "10.99.0.2"
+            "10.42.0.0/16"
+          ];
+          target = "ACCEPT";
+        }
+        {
+          _type = "rule";
+          dest = "lan";
+          dest_ip = [
+            myvars.networking.hostAddress."sakamoto-k8s".address
+            myvars.networking.hostAddress."homelab-1".address
+            myvars.networking.hostAddress."yuuko-k8s".address
+          ];
+          dest_port = "4240";
+          family = "ipv4";
+          name = "Allow-WG-Remote-Cilium-Health";
+          proto = "tcp";
+          src = "wg_remote";
+          src_ip = "10.99.0.2";
+          target = "ACCEPT";
+        }
+        {
+          _type = "rule";
+          dest = "lan";
+          dest_ip = [
+            myvars.networking.hostAddress."sakamoto-k8s".address
+            myvars.networking.hostAddress."homelab-1".address
+            myvars.networking.hostAddress."yuuko-k8s".address
+          ];
+          family = "ipv4";
+          name = "Allow-WG-Remote-Cilium-Health-ICMP";
+          proto = "icmp";
           src = "wg_remote";
           src_ip = "10.99.0.2";
           target = "ACCEPT";
