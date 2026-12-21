@@ -91,7 +91,12 @@
   };
 
   flake.modules.homeManager.gh-auth =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     {
       config = lib.mkMerge [
         {
@@ -100,6 +105,22 @@
               assertion = config.shelken.secrets.enable;
               message = "gh-auth: 需要主机启用 secrets (shelken.secrets.enable = true)";
             }
+          ];
+          home.packages = [
+            (pkgs.writeShellApplication {
+              name = "gh-admin";
+              runtimeInputs = with pkgs; [
+                gh
+                _1password-cli
+              ];
+              text = ''
+                if ! token=$(env -u OP_SERVICE_ACCOUNT_TOKEN op read "op://Secrets/github-token/credential") || [[ -z "$token" ]]; then
+                  echo "gh-admin: 读取高权 GitHub token 失败" >&2
+                  exit 1
+                fi
+                GH_TOKEN="$token" exec gh "$@"
+              '';
+            })
           ];
         }
         (lib.mkIf config.shelken.secrets.enable {
