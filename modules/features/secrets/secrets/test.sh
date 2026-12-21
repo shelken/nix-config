@@ -76,6 +76,10 @@ printf 'A=op://Agent/ItemA/credential\nB=op://Agent/ItemB/credential\n' >"$base"
 rm -f "$overlay"
 
 check "全部解析" $'A=Agent/ItemA 的值\nB=Agent/ItemB 的值\nrc=0' -- "${P[@]}" A B
+check "解析完成后设置 SEC_RUN_LOADED" $'SEC_RUN_LOADED=1\nrc=0' -- "${P[@]}" SEC_RUN_LOADED
+check "已有 SEC_RUN_LOADED 时跳过 op 直接 exec" \
+  $'op=not-called\nargs=x y  z\nrc=5' \
+  SEC_RUN_LOADED=1 -- sh -c 'test ! -s "$1" && echo "op=not-called"; echo "args=$2 $3"; exit 5' _ "$work/log" x "y  z"
 check "参数与退出码原样传递" $'x y  z\nrc=7' -- sh -c 'echo "$1 $2"; exit 7' _ x "y  z"
 check "token 不进入目标命令" $'OP_SERVICE_ACCOUNT_TOKEN=<unset>\nrc=0' -- "${P[@]}" OP_SERVICE_ACCOUNT_TOKEN
 check "token 交给 op" $'call token=tok-secret\nrc=0' -- cat "$work/log"

@@ -3,6 +3,10 @@ if (( $# == 0 )); then
   exit 1
 fi
 
+if [[ -n "${SEC_RUN_LOADED:-}" ]]; then
+  exec "$@"
+fi
+
 SPECIFIC_ZSH="$HOME/.specific.zsh"
 
 key_names() {
@@ -97,4 +101,5 @@ for _kv in "${(@0)_out}"; do
   [[ -n $_kv ]] && export "$_kv"
 done
 unset _out _kv
+export SEC_RUN_LOADED=1
 exec "$@"

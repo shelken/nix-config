@@ -82,6 +82,25 @@
         ${builtins.readFile ./sec-run.zsh}
       '';
 
+      wrapperLinkDir = "${config.home.homeDirectory}/.local/share/sec-wrappers/bin";
+
+      wrapperNames = lib.unique cfg.wrappers;
+
+      secWrapper = pkgs.writeScript "sec-wrapper" ''
+        #!${pkgs.zsh}/bin/zsh -f
+        cmd=''${0:t}
+        p=(''${''${path:#''${0:h}}:#${lib.escapeShellArg wrapperLinkDir}})
+        real=$(PATH=''${(j.:.)p} whence -p -- "$cmd") || { print -u2 "$cmd: command not found"; exit 127; }
+        exec ${secRun}/bin/sec-run "$real" "$@"
+      '';
+
+      secWrappers = pkgs.runCommand "sec-wrappers" { } ''
+        mkdir -p "$out/bin"
+        ${lib.concatMapStringsSep "\n" (
+          name: "ln -s ${secWrapper} \"$out/bin/\"${lib.escapeShellArg name}"
+        ) wrapperNames}
+      '';
+
       secEnv = pkgs.writeScriptBin "sec-env" ''
         #!${pkgs.zsh}/bin/zsh
         set -e
@@ -183,6 +202,11 @@
           readOnly = true;
           description = "主机是否持有 age 密钥（来自 osConfig.shelken.secrets.enable）";
         };
+        wrappers = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = "经 sec-run 包装并前置到 PATH 的命令名列表";
+        };
       };
       config = mkIf cfg.enable {
         sops.age.keyFile = "${config.home.homeDirectory}/.config/sops/age/keys.txt";
@@ -193,6 +217,32 @@
           secRun
           secEnv
         ];
+
+        home.file = mkIf (wrapperNames != [ ]) {
+          ".local/share/sec-wrappers".source = secWrappers;
+        };
+
+        programs.zsh = mkIf (wrapperNames != [ ] && config.programs.zsh.enable) {
+          envExtra = lib.mkAfter ''
+            path=("${wrapperLinkDir}" ''${path:#"${wrapperLinkDir}"})
+          '';
+          initContent = lib.mkAfter ''
+            path=("${wrapperLinkDir}" ''${path:#"${wrapperLinkDir}"})
+            if (( $+functions[_mise_hook] )); then
+              functions[_mise_hook]="$functions[_mise_hook]
+            path=(\"${wrapperLinkDir}\" \''${path:#\"${wrapperLinkDir}\"})"
+            fi
+          '';
+        };
+
+        programs.bash = mkIf (wrapperNames != [ ] && config.programs.bash.enable) {
+          bashrcExtra = lib.mkAfter ''
+            case ":$PATH:" in
+              *:"${wrapperLinkDir}":*) ;;
+              *) export PATH="${wrapperLinkDir}:$PATH" ;;
+            esac
+          '';
+        };
       };
     };
 

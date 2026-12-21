@@ -41,7 +41,7 @@
     {
       config = {
         shelken.dev.tools.omp.env.MNEMOPI_EMBEDDING_DIM = "3072";
-        home.shellAliases.omp = "sec-run omp";
+        shelken.secrets.wrappers = [ "omp" ];
 
         shelken.dev.sandbox.writableRoots = [ ".omp/agent" ];
 

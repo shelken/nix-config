@@ -58,7 +58,7 @@
     {
       imports = [ ./_theme.nix ];
 
-      home.shellAliases.pi = "sec-run pi";
+      shelken.secrets.wrappers = [ "pi" ];
 
       shelken.dev.sandbox.writableRoots = [ ".pi/agent" ];
 

@@ -89,7 +89,6 @@
       },
       "pi": {
         "command": [
-          "sec-run",
           "pi"
         ]
       }

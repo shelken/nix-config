@@ -89,9 +89,8 @@ export const AGY_RUN_ENV = "SPAWN_SUBAGENT_AGY_RUN"
 export const AGY_HOST_ENV = "ANTIGRAVITY_CONVERSATION_ID"
 export const DEFAULT_WAIT_TIMEOUT_SEC = 300
 
-// EXTERNAL: hc 与 kitty 直接 exec 不经 shell，无法展开交互别名（sec-run pi / sec-run agy）
-export const PI_CMD = ["sec-run", "pi"] as const
-export const AGY_CMD = ["sec-run", "agy"] as const
+export const PI_CMD = ["pi"] as const
+export const AGY_CMD = ["agy"] as const
 
 export const CONFIG_ERROR_RE =
   /(?<![a-z0-9])(?:400|401|403|404|429)(?![a-z0-9])|(?<![a-z])(?:un)?auth(?:entic[a-z]*|oriz[a-z]*)?(?![a-z])|(?<![a-z])(?:forbidden|not_found|resource_exhausted)/i
