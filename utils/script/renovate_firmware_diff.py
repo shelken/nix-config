@@ -6,9 +6,9 @@ import sys
 
 MARKER = "<!-- renovate-firmware-diff -->"
 SHA_RE = re.compile(r"~([0-9a-f]{7,40})(?:$|-)")
-LUCI_COMMITS = "[commits](https://github.com/immortalwrt/luci/commits/{branch})"
+IMMORTALWRT_LUCI = "https://github.com/immortalwrt/luci"
 UPSTREAM_LINKS = {
-    "luci-theme-argon": "[commits](https://github.com/immortalwrt/luci/commits/{branch}/themes/luci-theme-argon)",
+    "luci-theme-argon": f"[commits]({IMMORTALWRT_LUCI}/commits/{{branch}}/themes/luci-theme-argon)",
     "bird2c": "[BIRD upstream](https://gitlab.nic.cz/labs/bird/-/tags)",
     "avahi-nodbus-daemon": "[avahi upstream](https://github.com/avahi/avahi/tags)",
     "prometheus-node-exporter-lua": "[commits](https://github.com/immortalwrt/packages/commits/{branch}/utils/prometheus-node-exporter-lua)",
@@ -16,9 +16,7 @@ UPSTREAM_LINKS = {
 
 
 def markdown_table(headers: list[str], rows: list[list[str]]) -> str:
-    divider = [" :-- "] * len(headers)
-    body = ["| " + " | ".join(row) + " |" for row in rows]
-    return "\n".join(["| " + " | ".join(headers) + " |", "|" + "|".join(divider) + "|", *body])
+    return "\n".join(f"| {' | '.join(row)} |" for row in [headers, [":--"] * len(headers), *rows])
 
 
 def change_link(pkg: str, old: str | None, new: str | None, branch: str) -> str:
@@ -26,35 +24,29 @@ def change_link(pkg: str, old: str | None, new: str | None, branch: str) -> str:
         return "新增"
     if new is None:
         return "移除"
-    old_sha, new_sha = SHA_RE.search(old), SHA_RE.search(new)
     is_luci = pkg.startswith("luci-")
+    old_sha, new_sha = SHA_RE.search(old), SHA_RE.search(new)
     if is_luci and old_sha and new_sha and old_sha.group(1) != new_sha.group(1):
-        return f"[compare](https://github.com/immortalwrt/luci/compare/{old_sha.group(1)}...{new_sha.group(1)})"
-    default = LUCI_COMMITS if is_luci else "-"
+        return f"[compare]({IMMORTALWRT_LUCI}/compare/{old_sha.group(1)}...{new_sha.group(1)})"
+    default = f"[commits]({IMMORTALWRT_LUCI}/commits/{{branch}})" if is_luci else "-"
     return UPSTREAM_LINKS.get(pkg, default).format(branch=branch)
 
 
 def render(base: dict, head: dict) -> str:
     base_m, head_m = base["manifest"], head["manifest"]
     explicit = set(base["request"]["packages"]) | set(head["request"]["packages"])
-    changed = sorted(k for k in base_m.keys() | head_m.keys() if base_m.get(k) != head_m.get(k))
     branch = "openwrt-" + ".".join(head["request"]["version"].split(".")[:2])
 
-    explicit_rows = [
-        [
-            f"`{pkg}`",
-            f"`{base_m.get(pkg, '-')}`",
-            f"`{head_m.get(pkg, '-')}`",
-            change_link(pkg, base_m.get(pkg), head_m.get(pkg), branch),
-        ]
-        for pkg in changed
-        if pkg in explicit
-    ]
-    other_rows = [
-        [f"`{pkg}`", f"`{base_m.get(pkg, '-')}`", f"`{head_m.get(pkg, '-')}`"]
-        for pkg in changed
-        if pkg not in explicit
-    ]
+    explicit_rows, other_rows = [], []
+    for pkg in sorted(base_m.keys() | head_m.keys()):
+        old, new = base_m.get(pkg), head_m.get(pkg)
+        if old == new:
+            continue
+        row = [f"`{pkg}`", f"`{old or '-'}`", f"`{new or '-'}`"]
+        if pkg in explicit:
+            explicit_rows.append([*row, change_link(pkg, old, new, branch)])
+        else:
+            other_rows.append(row)
 
     sections = [
         MARKER,
@@ -71,9 +63,6 @@ def render(base: dict, head: dict) -> str:
             + markdown_table(["软件包", "原版本", "新版本"], other_rows)
             + "\n\n</details>"
         )
-    sections.append(
-        "<sub>合并前可手动触发 `Security Scan` 核对安全公告；合并后本机运行 `just router::firmware-build` → `just router::acceptance` → `just router::upgrade` 刷机。</sub>"
-    )
     return "\n\n".join(sections)
 
 

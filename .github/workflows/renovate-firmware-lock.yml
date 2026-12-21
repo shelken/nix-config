@@ -25,7 +25,7 @@ jobs:
     env:
       LOCK_PATH: hosts/router-mine/firmware.lock.json
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
       PR_NUMBER: ${{ github.event.pull_request.number }}
     steps:
       - name: Checkout PR branch
@@ -44,7 +44,6 @@ jobs:
           echo "synced=$([[ "$last_author" == "github-actions[bot]" ]] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
       - name: Sync firmware lock via ASU
-        id: sync
         if: steps.prep.outputs.synced != 'true'
         run: |
           set -euo pipefail
@@ -53,26 +52,21 @@ jobs:
           printf '{"packages":[]}\n' > "$RUNNER_TEMP/uci.json"
           modules/features/network/openwrt/asu update "$RUNNER_TEMP/firmware.json" "$RUNNER_TEMP/uci.json" "$LOCK_PATH" "$RUNNER_TEMP/router-firmware"
 
-          if git diff --quiet "$LOCK_PATH"; then
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
+          git diff --quiet "$LOCK_PATH" && exit 0
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add "$LOCK_PATH"
           git commit -m "chore(deps): sync firmware.lock.json"
           git -c 'credential.helper=!gh auth git-credential' push
-          echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - name: Update PR comment
-        if: steps.prep.outputs.synced == 'true' || steps.sync.outputs.changed == 'true'
         run: |
           set -euo pipefail
+          cmp -s "$RUNNER_TEMP/base.lock.json" "$LOCK_PATH" && exit 0
           body="$RUNNER_TEMP/comment.md"
           python3 utils/script/renovate_firmware_diff.py "$RUNNER_TEMP/base.lock.json" "$LOCK_PATH" > "$body"
-          comment_id=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
-            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- renovate-firmware-diff -->"))) | .id' | head -n 1)
+          comment_id=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            --jq 'add | map(select(.user.login == "github-actions[bot]" and (.body | contains("<!-- renovate-firmware-diff -->")))) | .[0].id // empty')
           if [[ -n "$comment_id" ]]; then
             gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" -F body=@"$body" >/dev/null
           else
