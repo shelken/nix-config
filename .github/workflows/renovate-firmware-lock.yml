@@ -1,0 +1,83 @@
+name: Sync Firmware Lock for Renovate
+
+on:
+  pull_request:
+    paths:
+      - hosts/router-mine/firmware.lock.json
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  sync-firmware-lock:
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == 'renovate[bot]' &&
+      github.actor_id == format('{0}', github.event.pull_request.user.id)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Rebuild firmware lock via ASU and comment diff
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          for cmd in jq curl shasum python3; do
+            command -v "$cmd" >/dev/null || { echo "missing required command: $cmd" >&2; exit 1; }
+          done
+
+          last_author=$(git log -1 --format=%an "$BASE_SHA..HEAD" -- hosts/router-mine/firmware.lock.json || true)
+          if [[ "$last_author" == "github-actions[bot]" ]]; then
+            echo "firmware.lock.json already synced by github-actions[bot], skipping."
+            exit 0
+          fi
+
+          lock_path="hosts/router-mine/firmware.lock.json"
+          base_lock="$RUNNER_TEMP/base-firmware.lock.json"
+          firmware_json="$RUNNER_TEMP/firmware.json"
+          uci_json="$RUNNER_TEMP/uci.json"
+          git show "$BASE_SHA:$lock_path" > "$base_lock"
+
+          server=$(sed -nE 's/^[[:space:]]*server[[:space:]]*=[[:space:]]*"([^"]+)";.*/\1/p' hosts/router-mine/firmware.nix)
+          [[ -n "$server" ]] || { echo "failed to read server from hosts/router-mine/firmware.nix" >&2; exit 1; }
+
+          jq --arg server "$server" '.request | del(.client) + { server: $server }' "$base_lock" > "$firmware_json"
+          printf '{"packages":[]}\n' > "$uci_json"
+
+          # 复用 base lock 的 request 绕开 CI 无权读取私有 secrets.nix 的限制
+          modules/features/network/openwrt/asu update "$firmware_json" "$uci_json" "$lock_path" "$RUNNER_TEMP/router-firmware"
+
+          if [[ "$(jq -S . "$base_lock")" == "$(jq -S . "$lock_path")" ]]; then
+            msg=$'### router-mine 固件锁文件未同步\n\nASU 当前构建出的 `firmware.lock.json` 与 base 分支完全一致，可能存在软件源索引同步或 ASU 缓存延迟；已中止提交，请稍后重试或检查软件源状态。'
+            python3 utils/script/renovate_firmware_diff.py \
+              --pull-request "$PR_NUMBER" \
+              --message "$msg"
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$lock_path"
+          git commit -m "chore(deps): sync firmware.lock.json"
+          git -c 'credential.helper=!gh auth git-credential' push
+
+          python3 utils/script/renovate_firmware_diff.py \
+            --base-lock "$base_lock" \
+            --head-lock "$lock_path" \
+            --pull-request "$PR_NUMBER"

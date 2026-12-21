@@ -1,0 +1,69 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  description: "router-mine 显式声明的 ImmortalWrt 软件包追踪与分组",
+  customDatasources: {
+    "immortalwrt-luci": {
+      defaultRegistryUrlTemplate: "https://downloads.immortalwrt.org/releases/25.12.2/packages/mipsel_24kc/luci/index.json",
+      format: "json",
+      transformTemplates: [
+        '($v := $lookup(packages, packageName); $chg := packageName = "luci-theme-argon" ? "https://github.com/immortalwrt/luci/commits/openwrt-25.12/themes/luci-theme-argon" : "https://github.com/immortalwrt/luci/commits/openwrt-25.12"; {"sourceUrl": "https://github.com/immortalwrt/luci", "changelogUrl": $chg, "releases": $v ? [{"version": $v}] : []})',
+      ],
+    },
+    "immortalwrt-packages": {
+      defaultRegistryUrlTemplate: "https://downloads.immortalwrt.org/releases/25.12.2/packages/mipsel_24kc/packages/index.json",
+      format: "json",
+      transformTemplates: [
+        '($v := $lookup(packages, packageName); $src := packageName = "avahi-nodbus-daemon" ? "https://github.com/avahi/avahi" : "https://github.com/immortalwrt/packages"; $chg := packageName = "avahi-nodbus-daemon" ? "https://github.com/avahi/avahi/tags" : "https://github.com/immortalwrt/packages/commits/openwrt-25.12/utils/prometheus-node-exporter-lua"; {"sourceUrl": $src, "changelogUrl": $chg, "releases": $v ? [{"version": $v}] : []})',
+      ],
+    },
+    "immortalwrt-routing": {
+      defaultRegistryUrlTemplate: "https://downloads.immortalwrt.org/releases/25.12.2/packages/mipsel_24kc/routing/index.json",
+      format: "json",
+      transformTemplates: [
+        '($v := $lookup(packages, packageName); {"sourceUrl": "https://gitlab.nic.cz/labs/bird", "changelogUrl": "https://gitlab.nic.cz/labs/bird/-/tags", "releases": $v ? [{"version": $v}] : []})',
+      ],
+    },
+  },
+  customManagers: [
+    {
+      customType: "regex",
+      description: "router-mine 显式声明的 luci feed 包",
+      managerFilePatterns: ["/(^|/)hosts/router-mine/firmware\\.lock\\.json$/"],
+      matchStrings: [
+        '"(?<depName>luci-theme-argon|luci-i18n-argon-config-zh-cn|luci-i18n-base-zh-cn|luci-i18n-firewall-zh-cn|luci-i18n-package-manager-zh-cn|luci-i18n-watchcat-zh-cn|luci-i18n-zerotier-zh-cn|luci-proto-wireguard)": "(?<currentValue>[^"]+)"',
+      ],
+      datasourceTemplate: "custom.immortalwrt-luci",
+    },
+    {
+      customType: "regex",
+      description: "router-mine 显式声明的 packages feed 包",
+      managerFilePatterns: ["/(^|/)hosts/router-mine/firmware\\.lock\\.json$/"],
+      matchStrings: [
+        '"(?<depName>avahi-nodbus-daemon|prometheus-node-exporter-lua)": "(?<currentValue>[^"]+)"',
+      ],
+      datasourceTemplate: "custom.immortalwrt-packages",
+    },
+    {
+      customType: "regex",
+      description: "router-mine 显式声明的 routing feed 包",
+      managerFilePatterns: ["/(^|/)hosts/router-mine/firmware\\.lock\\.json$/"],
+      matchStrings: ['"(?<depName>bird2c)": "(?<currentValue>[^"]+)"'],
+      datasourceTemplate: "custom.immortalwrt-routing",
+    },
+  ],
+  packageRules: [
+    {
+      description: "router-mine 显式声明的包：每周一合为一个 PR，由 CI 调 ASU 同步完整锁文件",
+      matchManagers: ["custom.regex"],
+      matchFileNames: ["hosts/router-mine/firmware.lock.json"],
+      groupName: "router-mine packages",
+      schedule: ["* 0-3 * * 1"],
+      automerge: false,
+      versioning: "loose",
+      prBodyNotes: [
+        "合并前请等待 `Sync Firmware Lock for Renovate` 同步完整 `firmware.lock.json` 并查看 PR 评论；合并前可手动触发 `Security Scan` 核对安全公告。",
+        "合并后本机运行 `just router::firmware-build` → `just router::acceptance` → `just router::upgrade` 刷机。",
+      ],
+    },
+  ],
+}

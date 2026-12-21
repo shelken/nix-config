@@ -55,7 +55,7 @@
       description: "路由器固件升级提示",
       matchPackageNames: ["immortalwrt/immortalwrt"],
       prBodyNotes: [
-        "合并前请切到此 PR 分支运行 `just router::firmware-update` 更新 `firmware.lock.json` 并审查 diff；合并后再手动运行 `just router::acceptance` 与 `just router::upgrade` 刷机。",
+        "合并前请同步更新 `.renovate/router-mine.json5` 中的 ImmortalWrt 发行版本号与分支名，并切到此 PR 分支运行 `just router::firmware-update` 更新 `firmware.lock.json` 审查 diff；合并后再手动运行 `just router::acceptance` 与 `just router::upgrade` 刷机。",
       ],
     },
     {

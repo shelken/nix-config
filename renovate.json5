@@ -7,6 +7,7 @@
     "local>shelken/nix-config//.renovate/docker-sources.json5",
     "local>shelken/nix-config//.renovate/ai-plugins.json5",
     "local>shelken/nix-config//.renovate/nix-annotations.json5",
+    "local>shelken/nix-config//.renovate/router-mine.json5",
     "local>shelken/nix-config//.renovate/github-actions.json5",
   ],
   timezone: "Asia/Shanghai",
