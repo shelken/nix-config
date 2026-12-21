@@ -53,8 +53,8 @@ in
           # 项目外的调用会命中孤儿 shim 报 "No version is set for shim"。
           settings.activate_shims = false;
           tools = {
-            # renovate: datasource=github-releases depName=yt-dlp/yt-dlp
-            yt-dlp = "2026.12";
+            # renovate: datasource=pypi depName=yt-dlp
+            "pipx:yt-dlp" = "2026.12";
             rust = {
               version = rustVersion;
               mr_boxington = true;

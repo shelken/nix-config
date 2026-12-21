@@ -19,8 +19,6 @@
     programs.mise.globalConfig.tools = {
       # renovate: datasource=github-releases depName=google-antigravity/antigravity-cli
       antigravity-cli = "1.5.30";
-      # renovate: datasource=github-releases depName=openai/codex
-      codex = "0.177.4";
       # renovate: datasource=npm depName=@anthropic-ai/claude-code
       claude-code = "2.1.346";
     };
