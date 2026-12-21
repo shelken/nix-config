@@ -13,6 +13,8 @@
       '';
     in
     {
+      shelken.secrets.opEnv.WEIXIN_MCP_TOKEN = "Agent/WEIXIN_MCP_TOKEN";
+
       programs.mcp.servers.weixin = {
         url = "https://weixin.int.ooooo.space/mcp";
         headers.Authorization = "Bearer \${WEIXIN_MCP_TOKEN}";
