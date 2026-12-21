@@ -31,8 +31,8 @@
       zone = [
         {
           _type = "zone";
-          forward = "ACCEPT";
-          input = "ACCEPT";
+          forward = "REJECT";
+          input = "REJECT";
           name = "wg_remote";
           network = [ "wg_remote" ];
           output = "ACCEPT";
@@ -45,10 +45,51 @@
           dest = "wg_remote";
           src = "lan";
         }
+      ];
+
+      rule = [
         {
-          _type = "forwarding";
-          dest = "lan";
+          _type = "rule";
+          dest_ip = "10.99.0.1";
+          dest_port = "179";
+          family = "ipv4";
+          name = "Allow-WG-Remote-BGP";
+          proto = "tcp";
           src = "wg_remote";
+          src_ip = "10.99.0.2";
+          target = "ACCEPT";
+        }
+        {
+          _type = "rule";
+          dest_ip = "10.99.0.1";
+          family = "ipv4";
+          name = "Allow-WG-Remote-ICMP";
+          proto = "icmp";
+          src = "wg_remote";
+          src_ip = "10.99.0.2";
+          target = "ACCEPT";
+        }
+        {
+          _type = "rule";
+          dest = "lan";
+          dest_ip = myvars.networking.hostAddress."sakamoto-k8s".address;
+          dest_port = "6443";
+          family = "ipv4";
+          name = "Allow-WG-Remote-K3s-API";
+          proto = "tcp";
+          src = "wg_remote";
+          src_ip = "10.99.0.2";
+          target = "ACCEPT";
+        }
+        {
+          _type = "rule";
+          dest = "lan";
+          dest_ip = "10.42.0.0/16";
+          family = "ipv4";
+          name = "Allow-WG-Remote-PodCIDR";
+          proto = "all";
+          src = "wg_remote";
+          target = "ACCEPT";
         }
       ];
     };
