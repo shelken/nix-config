@@ -78,17 +78,17 @@
     "cursor-plugins": {
       "flake": false,
       "locked": {
-        "lastModified": 1796509554,
-        "narHash": "sha256-tYYR3ui64hmYiXH7XYnkg/TkqXgs2Az7UxGl39gjRyw=",
+        "lastModified": 1797745542,
+        "narHash": "sha256-O73FB11nrMZ6r28NaeiHtgQQuaTsTK2KF097LHSzIpo=",
         "ref": "main",
-        "rev": "ab87fbc2134ca71833bfb23e44ac4cb398960053",
+        "rev": "6e5454d3122958dd6a90e7299668a37cf2440ec3",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cursor/plugins"
       },
       "original": {
         "ref": "main",
-        "rev": "ab87fbc2134ca71833bfb23e44ac4cb398960053",
+        "rev": "6e5454d3122958dd6a90e7299668a37cf2440ec3",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cursor/plugins"
@@ -288,17 +288,17 @@
     "mattpocock-skills": {
       "flake": false,
       "locked": {
-        "lastModified": 1796563800,
-        "narHash": "sha256-nfoE6Ln3GUQe/+L4xl2GcPo+1ARXD05MtlVMKDvfRm8=",
+        "lastModified": 1797670499,
+        "narHash": "sha256-4hKYMz0//J5qbnQK8kNRJ5Vf/4oVByDMbnRZwazRuGM=",
         "ref": "main",
-        "rev": "c31e1691f9d22911b0819d8bf8e4624fdf190a9f",
+        "rev": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/mattpocock/skills"
       },
       "original": {
         "ref": "main",
-        "rev": "c31e1691f9d22911b0819d8bf8e4624fdf190a9f",
+        "rev": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/mattpocock/skills"
@@ -442,17 +442,17 @@
     "security-audit-skill": {
       "flake": false,
       "locked": {
-        "lastModified": 1789414134,
-        "narHash": "sha256-oVVACjotkHvllQGxEP8yWaEt4c3GxT0d909TUM5P3NM=",
+        "lastModified": 1797511839,
+        "narHash": "sha256-Q1M/AmIcco/0g8SUjOsh2ySOx/I0bWPSLvU85pMOVTY=",
         "ref": "main",
-        "rev": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
+        "rev": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cloudflare/security-audit-skill"
       },
       "original": {
         "ref": "main",
-        "rev": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
+        "rev": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cloudflare/security-audit-skill"
@@ -553,17 +553,17 @@
     "waza": {
       "flake": false,
       "locked": {
-        "lastModified": 1796986972,
-        "narHash": "sha256-BtjIbblWdo80lbgmfW2FUgCqFLZCthQIj9k8WmOggig=",
+        "lastModified": 1797856048,
+        "narHash": "sha256-3szQwZ36r5gIBaeJ6C0k8wQyyvib/y2QLyEf5ELSRic=",
         "ref": "main",
-        "rev": "2f8342772cb4bd42625604e75f04d26f94c973d1",
+        "rev": "59f3ee707a24f1bfaa632f4c06c60dac91013278",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/tw93/Waza"
       },
       "original": {
         "ref": "main",
-        "rev": "2f8342772cb4bd42625604e75f04d26f94c973d1",
+        "rev": "59f3ee707a24f1bfaa632f4c06c60dac91013278",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/tw93/Waza"

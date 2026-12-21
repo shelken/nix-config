@@ -143,7 +143,7 @@
       flake = false;
     };
     cursor-plugins = {
-      url = "git+https://github.com/cursor/plugins?ref=main&rev=ab87fbc2134ca71833bfb23e44ac4cb398960053&shallow=1";
+      url = "git+https://github.com/cursor/plugins?ref=main&rev=6e5454d3122958dd6a90e7299668a37cf2440ec3&shallow=1";
       flake = false;
     };
     humanlayer-skills = {
@@ -163,7 +163,7 @@
       flake = false;
     };
     mattpocock-skills = {
-      url = "git+https://github.com/mattpocock/skills?ref=main&rev=c31e1691f9d22911b0819d8bf8e4624fdf190a9f&shallow=1";
+      url = "git+https://github.com/mattpocock/skills?ref=main&rev=6634aff3416b6cd9cc6ac825ab68349096ff35eb&shallow=1";
       flake = false;
     };
     rime-main = {
@@ -171,7 +171,7 @@
       flake = false;
     };
     security-audit-skill = {
-      url = "git+https://github.com/cloudflare/security-audit-skill?ref=main&rev=c1c8a8c1471069fb0e188eeaff69b8e8db6564a8&shallow=1";
+      url = "git+https://github.com/cloudflare/security-audit-skill?ref=main&rev=ff8913ca900023b4b50b7d0db54fb9c321d7d29f&shallow=1";
       flake = false;
     };
     swipt-skills = {
@@ -179,7 +179,7 @@
       flake = false;
     };
     waza = {
-      url = "git+https://github.com/tw93/Waza?ref=main&rev=2f8342772cb4bd42625604e75f04d26f94c973d1&shallow=1";
+      url = "git+https://github.com/tw93/Waza?ref=main&rev=59f3ee707a24f1bfaa632f4c06c60dac91013278&shallow=1";
       flake = false;
     };
   };
