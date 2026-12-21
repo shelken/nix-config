@@ -19,7 +19,7 @@ description: 子代理的派发、审查与规划规范，含 `spawn-subagent` �
 ## 环境说明
 
 - **Paseo**（存在 `PASEO_AGENT_ID`）：走 Paseo 原生 `/mcp/agents` 派发，不依赖 `PI_INTERCOM_SESSION_ID`，完成后由 `notifyOnFinish` 自动唤醒；工具范围（`ro` 与无 `bash`）为 `systemPrompt` 软约束，Pi 自动触发的后台扩展无法靠提示词禁用
-- **普通终端**（Herdr.app `hc` / 旧 Herdr / Kitty）：
+- **普通终端**（Herdr.app `hc` / 旧 Herdr / Tern / Kitty）：
   - `pi` 主代理（存在 `PI_INTERCOM_SESSION_ID`）：派发与 `resume` 立即返回 ID，经 `intercom` 自动唤醒
   - `agy` 主代理（无 `PASEO_AGENT_ID` 与 `PI_INTERCOM_SESSION_ID`，存在 `ANTIGRAVITY_CONVERSATION_ID`）：派发与 `resume` 保持非阻塞返回 ID，后台运行 `spawn-subagent wait`（可带 `--count N`）并结束当前回合，收到回传后 `wait` 退出唤醒主会话
   - `omp` 使用原生子代理控制，仅 `agy` profile（如 `reviewer-agy`、`task-agy`、`scout-agy`）走 `spawn-subagent`
@@ -33,6 +33,6 @@ description: 子代理的派发、审查与规划规范，含 `spawn-subagent` �
 
 1. 运行 `spawn-subagent list` 查看可用 profile、`RUNNER`、权限与默认 `MODEL`/`THINK`；覆盖不确定的型号或档位时先加 `--dry-run` 预检
 2. 派发成功后主代理**立即结束当前回合**（不再调用其他工具、不 sleep、不轮询）：Paseo 等 `notifyOnFinish` 唤醒；普通终端中 `pi` 等 `intercom` 唤醒，`agy` 在后台启动 `spawn-subagent wait` 后立即结束回合
-3. 结论收齐后按需执行 `spawn-subagent close <id>`（或 `close --all`，Paseo 与 `hc` 另支持 `close --finished`）清理
+3. 结论收齐后按需执行 `spawn-subagent close <id>`（或 `close --all`，Paseo、`hc` 与 Tern 另支持 `close --finished`）清理
    - 任务执行中子代理 blocked 或 failed：保留供用户检查，不自动关闭
    - 派发阶段启动校验或健康门失败：脚本自动清理不残留

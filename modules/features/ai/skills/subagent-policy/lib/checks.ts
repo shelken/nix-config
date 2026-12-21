@@ -17,6 +17,7 @@ import {
   validateModelSyntax,
 } from "./profiles.ts"
 import { agyHookEvent, observeHealth } from "./runners.ts"
+import { detectBackend } from "./terminals.ts"
 
 function assert(cond: unknown, msg: string): void {
   if (!cond) throw new Error(msg)
@@ -163,7 +164,43 @@ async function checkInboxSocket(): Promise<void> {
   }
 }
 
+function checkBackendDetection(): void {
+  assert(detectBackend({ KITTY_WINDOW_ID: "7" }) === "kitty", "原生 Kitty 识别失败")
+  assert(
+    detectBackend({ TERM_PROGRAM: "kitty", TERN_PANE: "244813135890", KITTY_WINDOW_ID: "7" }) === "kitty",
+    "Tern 内嵌 Kitty 时应优先识别 Kitty",
+  )
+  assert(
+    detectBackend({ TERM_PROGRAM: "tern", KITTY_WINDOW_ID: "7" }) === "tern",
+    "Tern 存在 KITTY_WINDOW_ID 时不应误判为 Kitty",
+  )
+  assert(
+    detectBackend({ TERN_PANE: "244813135890", KITTY_WINDOW_ID: "7" }) === "tern",
+    "TERN_PANE 存在时应优先于 Kitty",
+  )
+  assert(
+    detectBackend({ PASEO_AGENT_ID: "a1", TERN_PANE: "244813135890", KITTY_WINDOW_ID: "7" }) === "paseo",
+    "Paseo 优先级应高于 Tern",
+  )
+  assert(
+    detectBackend({ HC_TERMINAL_ID: "h1", TERN_PANE: "244813135890" }) === "hc",
+    "Herdr.app(hc) 优先级应高于 Tern",
+  )
+  assert(
+    detectBackend({ HERDR_PANE_ID: "r1", TERN_PANE: "244813135890" }) === "herdr",
+    "旧 Herdr 优先级应高于 Tern",
+  )
+  let threw = false
+  try {
+    detectBackend({})
+  } catch {
+    threw = true
+  }
+  assert(threw, "无后端环境变量时应报 context 错误")
+}
+
 export async function runBuiltinChecks(): Promise<void> {
+  checkBackendDetection()
   checkHealthAndHooks()
   await checkCatalogs()
   await checkInboxSocket()

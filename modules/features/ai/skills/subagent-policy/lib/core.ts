@@ -3,7 +3,7 @@ import { homedir } from "node:os"
 import { dirname, join } from "node:path"
 
 export type Runner = "pi" | "agy"
-export type BackendKind = "paseo" | "hc" | "herdr" | "kitty"
+export type BackendKind = "paseo" | "hc" | "herdr" | "tern" | "kitty"
 export type TerminalBackendKind = Exclude<BackendKind, "paseo">
 export type ErrorCategory = "context" | "config" | "transient" | "launch" | "usage"
 export type Overrides = { model?: string; thinking?: string }

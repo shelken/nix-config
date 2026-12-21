@@ -41,7 +41,7 @@ const entryScript = fileURLToPath(import.meta.url)
 const subCfg = loadSubagentConfig(dirname(entryScript))
 
 function usage(): void {
-  console.log(`spawn-subagent - 在 Paseo、Herdr.app(hc)、旧 Herdr 或 Kitty 中启动与管理 pi / agy 子代理
+  console.log(`spawn-subagent - 在 Paseo、Herdr.app(hc)、旧 Herdr、Tern 或 Kitty 中启动与管理 pi / agy 子代理
 
 用法:
   spawn-subagent <profile> <slug> [--model <id>] [--thinking <level>] [--dry-run] -- <task>
@@ -49,13 +49,13 @@ function usage(): void {
   spawn-subagent batch <manifest.json|-> [--json] [--dry-run]
       按 manifest 文件（或 '-' 从 stdin）并发编排多个子代理
   spawn-subagent resume <id> -- <task>
-      向已有子代理注入新任务（不重启；Paseo、hc 与 Kitty 校验归属当前会话）
+      向已有子代理注入新任务（不重启；Paseo、hc、Tern 与 Kitty 校验归属当前会话）
   spawn-subagent wait [--count <n>] [--timeout <sec>] [--json]
       普通终端 agy 主代理收件（默认 count=1, timeout=${DEFAULT_WAIT_TIMEOUT_SEC}）
   spawn-subagent ps [--json]
-      列出当前会话派发的子代理：ID|PROFILE|SLUG|STATE|AGE（Paseo、hc 与 Kitty）
+      列出当前会话派发的子代理：ID|PROFILE|SLUG|STATE|AGE（Paseo、hc、Tern 与 Kitty）
   spawn-subagent close <id> | --finished | --all
-      关闭或归档子代理；--finished 支持 Paseo 与 hc，--all 支持 Paseo、hc 与 Kitty
+      关闭或归档子代理；--finished 支持 Paseo、hc 与 Tern，--all 支持 Paseo、hc、Tern 与 Kitty
   spawn-subagent list [-v] [--json]
       列出所有 profile（NAME|RUNNER|ACCESS|MODEL|THINK）
   spawn-subagent --check
@@ -89,7 +89,7 @@ batch manifest（JSON 文件或 '-' 从 stdin 读取）:
 
 后端与回传（按环境变量优先级择一，失效即 context-error，不回退）:
   1. Paseo（PASEO_AGENT_ID）: 原生 /mcp/agents 派发，notifyOnFinish 自动唤醒，ro/无 bash 为软约束
-  2. Herdr.app（HC_TERMINAL_ID） / 旧 Herdr（HERDR_PANE_ID） / Kitty（KITTY_WINDOW_ID）:
+  2. Herdr.app（HC_TERMINAL_ID） / 旧 Herdr（HERDR_PANE_ID） / Tern（TERN_PANE） / Kitty（KITTY_WINDOW_ID）:
      - Pi 主代理（PI_INTERCOM_SESSION_ID）: 派发即返回，intercom 自动唤醒
      - agy 主代理（ANTIGRAVITY_CONVERSATION_ID）: 派发与 resume 非阻塞返回，后台运行 wait 收件唤醒
 
@@ -106,7 +106,7 @@ batch manifest（JSON 文件或 '-' 从 stdin 读取）:
   EOF
   spawn-subagent wait
   spawn-subagent resume <id> -- "补充检查错误处理"
-env: PASEO_AGENT_ID (PASEO_HOME) | HC_TERMINAL_ID | HERDR_PANE_ID | KITTY_WINDOW_ID, PI_INTERCOM_SESSION_ID | ANTIGRAVITY_CONVERSATION_ID`)
+env: PASEO_AGENT_ID (PASEO_HOME) | HC_TERMINAL_ID | HERDR_PANE_ID | TERN_PANE | KITTY_WINDOW_ID, PI_INTERCOM_SESSION_ID | ANTIGRAVITY_CONVERSATION_ID`)
 }
 
 function readFlag(argv: readonly string[], i: number, name: string): [string, number] {
@@ -350,7 +350,7 @@ async function cmdWait(argv: readonly string[]): Promise<void> {
 
 async function cmdPs(json: boolean): Promise<void> {
   const backend = await resolveBackend({ requireHost: false, forDispatch: false })
-  if (!backend.list) throw new CliError("context", "ps 仅支持 Paseo、Herdr.app(hc) 与 Kitty")
+  if (!backend.list) throw new CliError("context", "ps 仅支持 Paseo、Herdr.app(hc)、Tern 与 Kitty")
   const agents = await backend.list()
   if (json) {
     console.log(
@@ -389,10 +389,10 @@ async function cmdClose(args: readonly string[]): Promise<void> {
     if (scope === "finished" && !backend.supportsFinished) {
       throw new CliError(
         "context",
-        "close --finished 仅支持 Paseo 与 Herdr.app(hc)（Kitty 窗口退出即关闭，请用 close <id> 或 close --all）",
+        "close --finished 仅支持 Paseo、Herdr.app(hc) 与 Tern（Kitty 窗口退出即关闭，请用 close <id> 或 close --all）",
       )
     }
-    if (!backend.list) throw new CliError("context", `close --${scope} 仅支持 Paseo、Herdr.app(hc) 与 Kitty`)
+    if (!backend.list) throw new CliError("context", `close --${scope} 仅支持 Paseo、Herdr.app(hc)、Tern 与 Kitty`)
     const targets = (await backend.list()).filter((a) => scope === "all" || a.state !== "running")
     let failed = 0
     for (const a of targets) {

@@ -1,11 +1,16 @@
 import { execFileSync } from "node:child_process"
+import { existsSync, readdirSync, rmSync } from "node:fs"
+import { join } from "node:path"
 import {
   AGY_RUN_ENV,
   CliError,
+  SUB_HOME,
   cliError,
   dispatchResult,
+  readJson,
   shellQuote,
   sleep,
+  writeFileAtomic,
   type Backend,
   type BackendKind,
   type ManagedSubagent,
@@ -47,13 +52,15 @@ type TermDriver = {
 
 type KittyWindow = { id: number; lines: number; user_vars?: Record<string, string> }
 type KittyTab = { layout: string; windows: KittyWindow[] }
+type TernBlock = { live: boolean; exited: number | null; tabId: number }
+type TernChildMeta = {
+  name: string
+  profile: string
+  slug: string
+  runner: Runner
+  createdMs: number
+}
 
-const BACKEND_ENVS: readonly (readonly [string, BackendKind])[] = [
-  ["PASEO_AGENT_ID", "paseo"],
-  ["HC_TERMINAL_ID", "hc"],
-  ["HERDR_PANE_ID", "herdr"],
-  ["KITTY_WINDOW_ID", "kitty"],
-]
 const HERDR_START_READY_MS = 10_000
 const HC_SPAWN_LABEL = "spawned-by=spawn-subagent"
 
@@ -477,13 +484,204 @@ const hcTerm: TermDriver = {
   getRunner: (pane) => parseRunner(hcGet(pane)?.labels?.runner),
 }
 
-export function detectBackend(): BackendKind {
-  for (const [envKey, kind] of BACKEND_ENVS) {
-    if (process.env[envKey]?.trim()) return kind
+const ternBin = () => process.env.TERN_EXE?.trim() || "tern"
+const ternRun = (args: string[]) =>
+  execFileSync(ternBin(), args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })
+const ternJson = (args: string[]) => JSON.parse(ternRun(args))
+const ternAlive = (b: TernBlock) => b.live && b.exited === null
+
+function ternMainPane(): string {
+  const main = process.env.TERN_PANE?.trim()
+  if (!main) {
+    throw new CliError(
+      "context",
+      "检测到 Tern 环境但缺少 TERN_PANE；请在 Tern 窗格内运行，并确保子进程保留 TERN_PANE 与 TERN_PANE_SOCKET",
+    )
   }
+  return main
+}
+
+function ternBlocks(): Map<string, TernBlock> {
+  const data = ternJson(["ls", "--json"])
+  const blocks = new Map<string, TernBlock>()
+  for (const session of data.sessions ?? []) {
+    for (const tab of session.tabs ?? []) {
+      for (const b of tab.blocks ?? []) {
+        blocks.set(String(b.id), { live: Boolean(b.live), exited: b.exited ?? null, tabId: tab.id })
+      }
+    }
+  }
+  return blocks
+}
+
+const ternChildDir = (main: string) =>
+  join(SUB_HOME, "tmp", "tern", main.replace(/[^A-Za-z0-9._-]/g, "_"))
+const ternChildFile = (main: string, pane: string) => join(ternChildDir(main), `${pane}.json`)
+
+function listTernChildren(main: string): [string, TernChildMeta][] {
+  const dir = ternChildDir(main)
+  if (!existsSync(dir)) return []
+  const entries: [string, TernChildMeta][] = []
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith(".json")) continue
+    const meta = readJson<TernChildMeta>(join(dir, file))
+    if (meta) entries.push([file.slice(0, -5), meta])
+  }
+  return entries
+}
+
+function requireTernChild(pane: string) {
+  const main = ternMainPane()
+  const file = ternChildFile(main, pane)
+  const meta = readJson<TernChildMeta>(file)
+  if (!meta) {
+    throw new CliError("context", `Tern block ${pane} 不是当前主窗格 ${main} 通过 spawn-subagent 启动的子窗格`)
+  }
+  const block = ternBlocks().get(pane)
+  if (!block) {
+    rmSync(file, { force: true })
+    throw new CliError("transient", `Tern block ${pane} 不存在`)
+  }
+  return { file, meta, block }
+}
+
+const ternTerm: TermDriver = {
+  kind: "tern",
+  supportsFinished: true,
+  validate() {
+    const main = ternMainPane()
+    let blocks: Map<string, TernBlock>
+    try {
+      blocks = ternBlocks()
+    } catch (e: any) {
+      throw new CliError(
+        "context",
+        `Tern 控制通道不可用（${cliError(e)}）；请确认 Tern 正在运行、CLI 可用，且环境保留 TERN_PANE 与 TERN_PANE_SOCKET`,
+      )
+    }
+    if (!blocks.has(main)) {
+      throw new CliError("context", `TERN_PANE='${main}' 在当前 Tern 会话中不存在`)
+    }
+  },
+  async start({ agentName, profile, slug, launch, prompt }) {
+    const main = ternMainPane()
+    const blocks = ternBlocks()
+    const mainTab = blocks.get(main)?.tabId
+    const anchor = listTernChildren(main)
+      .filter(([id]) => blocks.get(id)?.tabId === mainTab)
+      .sort((a, b) => a[1].createdMs - b[1].createdMs)
+      .at(-1)?.[0]
+
+    let pane: string
+    try {
+      const out = ternJson([
+        "split",
+        anchor ?? main,
+        anchor ? "down" : "right",
+        "--cwd",
+        process.cwd(),
+        "--keep-open",
+        "--json",
+        "--",
+        "env",
+        ...stripEnvs().flatMap((name) => ["-u", name]),
+        ...envPairs(launch.env),
+        ...(process.env.PATH ? [`PATH=${process.env.PATH}`] : []),
+        ...launch.cmd,
+        ...launch.args,
+        ...launch.promptArgs(prompt),
+      ])
+      if (typeof out?.block !== "number") throw new Error("tern split 未返回 block ID")
+      pane = String(out.block)
+    } catch (e: any) {
+      throw new Error(`启动失败: ${cliError(e)}`)
+    }
+
+    try {
+      const meta: TernChildMeta = {
+        name: agentName,
+        profile,
+        slug,
+        runner: launch.kind,
+        createdMs: Date.now(),
+      }
+      writeFileAtomic(ternChildFile(main, pane), `${JSON.stringify(meta, null, 2)}\n`, true)
+    } catch (e: any) {
+      try {
+        ternRun(["close", pane])
+      } catch {}
+      throw new Error(`写入子窗格元数据失败: ${String(e?.message ?? e)}`)
+    }
+
+    return {
+      pane,
+      alive: () => {
+        try {
+          const b = ternBlocks().get(pane)
+          return b !== undefined && ternAlive(b)
+        } catch {
+          return true
+        }
+      },
+    }
+  },
+  async send(pane, text) {
+    const { block } = requireTernChild(pane)
+    if (!ternAlive(block)) return false
+    ternRun(["send", pane, "paste", "--", text])
+    await sleep(1_000)
+    ternRun(["send", pane, "keys", "enter"])
+    return true
+  },
+  close(pane) {
+    const { file } = requireTernChild(pane)
+    ternRun(["close", pane])
+    rmSync(file, { force: true })
+  },
+  list() {
+    const main = ternMainPane()
+    const blocks = ternBlocks()
+    const now = Date.now()
+    const items: (ManagedSubagent & { createdMs: number })[] = []
+    for (const [id, meta] of listTernChildren(main)) {
+      const b = blocks.get(id)
+      if (!b) {
+        rmSync(ternChildFile(main, id), { force: true })
+        continue
+      }
+      items.push({
+        id,
+        name: meta.name,
+        profile: meta.profile,
+        slug: meta.slug,
+        state: ternAlive(b) ? "running" : "finished",
+        ageMs: Math.max(0, now - meta.createdMs),
+        createdMs: meta.createdMs,
+      })
+    }
+    return items.sort((a, b) => a.createdMs - b.createdMs).map(({ createdMs: _, ...item }) => item)
+  },
+  getRunner: (pane) => parseRunner(readJson<TernChildMeta>(ternChildFile(ternMainPane(), pane))?.runner),
+}
+
+const TERM_DRIVERS: Record<TerminalBackendKind, TermDriver> = {
+  hc: hcTerm,
+  herdr: herdrTerm,
+  tern: ternTerm,
+  kitty: kittyTerm,
+}
+
+export function detectBackend(env: Record<string, string | undefined> = process.env): BackendKind {
+  if (env.PASEO_AGENT_ID?.trim()) return "paseo"
+  if (env.HC_TERMINAL_ID?.trim()) return "hc"
+  if (env.HERDR_PANE_ID?.trim()) return "herdr"
+  const termProgram = env.TERM_PROGRAM?.trim()
+  if (termProgram === "kitty" && env.KITTY_WINDOW_ID?.trim()) return "kitty"
+  if (env.TERN_PANE?.trim() || termProgram === "tern") return "tern"
+  if (env.KITTY_WINDOW_ID?.trim()) return "kitty"
   throw new CliError(
     "context",
-    "需要在 Paseo（PASEO_AGENT_ID）、Herdr.app（HC_TERMINAL_ID）、旧 Herdr（HERDR_PANE_ID）或 Kitty（KITTY_WINDOW_ID）中运行",
+    "需要在 Paseo（PASEO_AGENT_ID）、Herdr.app（HC_TERMINAL_ID）、旧 Herdr（HERDR_PANE_ID）、Tern（TERN_PANE）或 Kitty（KITTY_WINDOW_ID）中运行",
   )
 }
 
@@ -491,7 +689,7 @@ export function createTerminalBackend(
   kind: TerminalBackendKind,
   opts: { entryScript: string; exclude: readonly string[]; requireHost: boolean; forDispatch: boolean },
 ): Backend {
-  const term = kind === "hc" ? hcTerm : kind === "herdr" ? herdrTerm : kittyTerm
+  const term = TERM_DRIVERS[kind]
   term.validate(opts.forDispatch)
   const host = opts.requireHost ? resolveTerminalHost() : null
   const ensureMailbox = async () => {
