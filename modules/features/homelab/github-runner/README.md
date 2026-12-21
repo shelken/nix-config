@@ -4,7 +4,13 @@
 
 ## 首次部署与注册
 
-1. 在数据卷所在 APFS 容器准备独立 CI 卷，挂载点见 [default.nix](default.nix)，配额见 [volume.sh](volume.sh)。安装 Xcode，完成首次启动
+1. 在数据卷所在 APFS 容器准备独立 CI 卷，配额必须按二进制 `150GiB` 创建（勿用十进制 `150g`，见 [volume.sh](volume.sh) 校验）。安装 Xcode，完成首次启动
+
+   ```bash
+   container=$(diskutil info -plist /Volumes/sakamoto-data | plutil -extract APFSContainerReference raw -)
+   diskutil apfs addVolume "$container" APFS sakamoto-ci -quota 150GiB
+   ```
+
 2. 部署主机配置。launchd 创建服务目录，核对两卷后启用 CI 卷所有权，关闭该卷索引，在本机记录 UUID。未注册时服务正常退出
 3. 在主机上用有仓库管理权限的账号运行下列命令。只向服务用户传一次性注册令牌，勿开启命令跟踪
 

@@ -15,12 +15,18 @@ if ! /sbin/pfctl -sr | /usr/bin/grep -F 'anchor "com.apple/*"' >/dev/null; then
 fi
 
 token=""
-if [[ -s "$tokenFile" ]]; then
+if [[ -f "$tokenFile" ]]; then
   token=$(<"$tokenFile")
-  [[ "$token" =~ ^[0-9]+$ ]]
-  references=$(/sbin/pfctl -s References)
-  if ! /usr/bin/grep -Eq "[[:space:]]pfctl[[:space:]]+${token}[[:space:]]" <<< "$references"; then
+  if [[ "$token" =~ ^[0-9]+$ ]]; then
+    references=$(/sbin/pfctl -s References)
+    if ! /usr/bin/grep -Eq "[[:space:]]pfctl[[:space:]]+${token}[[:space:]]" <<< "$references"; then
+      token=""
+    fi
+  else
     token=""
+  fi
+  if [[ -z "$token" ]]; then
+    /bin/rm -f "$tokenFile"
   fi
 fi
 if [[ -z "$token" ]]; then
