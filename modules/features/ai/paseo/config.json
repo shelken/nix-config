@@ -2,6 +2,11 @@
   "version": 1,
   "daemon": {
     "listen": "0.0.0.0:6767",
+    "tools": {
+      "groups": {
+        "changeRequests": false
+      }
+    },
     "autoArchiveAfterMerge": false,
     "agentProfiles": [
       {
@@ -30,7 +35,7 @@
         "id": "agent_profile_mxngqjfa_10t7t6kw226",
         "name": "GPT-6.3 Astra",
         "provider": "pi",
-        "model": "openai/gpt-6.3-astra",
+        "model": "mp/codex/gpt-6.3-astra",
         "thinkingOptionId": "medium"
       },
       {
