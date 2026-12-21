@@ -31,7 +31,7 @@
       versioning: "loose",
       sourceUrl: "https://github.com/immortalwrt/packages",
       prBodyNotes: [
-        "合并前请等待 `Sync Firmware Lock for Renovate` 同步完整 `firmware.lock.json` 并查看 PR 评论；合并前可手动触发 `Security Scan` 核对安全公告。",
+        "合并前请等待 `Sync Firmware Lock for Renovate` 同步完整 `firmware.lock.json`，并查看 PR 评论与自动重跑的 `Security Scan` 核对安全公告。",
         "合并后本机运行 `just router::firmware-build` → `just router::acceptance` → `just router::upgrade` 刷机。",
       ],
     },
