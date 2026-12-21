@@ -219,7 +219,7 @@ let
             // proxyEnv
             // inst.extraEnvironment
             // {
-              ACTIONS_RUNNER_HOOK_JOB_STARTED = toString jobStartedHook;
+              ACTIONS_RUNNER_HOOK_JOB_STARTED = "${jobStartedHook}";
               RUNNER_ROOT = stateDir;
               SHELL = "${pkgs.bash}/bin/bash";
               PATH = "${lib.makeBinPath (basePackages ++ cfg.extraPackages)}:/usr/bin:/bin:/usr/sbin:/sbin";
@@ -309,9 +309,9 @@ let
         stamp="$app_dir/Contents/.launcher-sha256"
         mkdir -p "$app_dir/Contents/MacOS" ${lib.escapeShellArg logDir} ${lib.escapeShellArg stateRoot}
         if [[ ! -x "$app_bin" || "$(cat "$stamp" 2>/dev/null || true)" != ${lib.escapeShellArg launcherHash} ]]; then
-          /bin/cp -f ${lib.escapeShellArg (toString infoPlist)} "$app_dir/Contents/Info.plist"
+          /bin/cp -f ${lib.escapeShellArg "${infoPlist}"} "$app_dir/Contents/Info.plist"
           /bin/chmod 644 "$app_dir/Contents/Info.plist"
-          /usr/bin/swiftc -O ${lib.escapeShellArg (toString launcherSrc)} -o "$app_bin"
+          /usr/bin/swiftc -O ${lib.escapeShellArg "${launcherSrc}"} -o "$app_bin"
           /usr/bin/codesign --force --sign - --identifier space.ooooo.github-runner "$app_dir"
           printf '%s\n' ${lib.escapeShellArg launcherHash} > "$stamp"
         fi
@@ -322,7 +322,7 @@ let
           enable = true;
           config = {
             Label = "space.ooooo.github-runner-proxy";
-            ProgramArguments = [ (toString proxyStart) ];
+            ProgramArguments = [ "${proxyStart}" ];
             RunAtLoad = true;
             KeepAlive = true;
             StandardOutPath = "${logDir}/proxy.log";
