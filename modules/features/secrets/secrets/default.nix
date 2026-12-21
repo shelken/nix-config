@@ -82,22 +82,21 @@
         ${builtins.readFile ./sec-run.zsh}
       '';
 
-      wrapperLinkDir = "${config.home.homeDirectory}/.local/share/sec-wrappers/bin";
+      wrapperDir = "${config.home.homeDirectory}/.local/share/sec-wrappers";
 
       wrapperNames = lib.unique cfg.wrappers;
 
       secWrapper = pkgs.writeScript "sec-wrapper" ''
         #!${pkgs.zsh}/bin/zsh -f
-        cmd=''${0:t}
-        p=(''${''${path:#''${0:h}}:#${lib.escapeShellArg wrapperLinkDir}})
-        real=$(PATH=''${(j.:.)p} whence -p -- "$cmd") || { print -u2 "$cmd: command not found"; exit 127; }
-        exec ${secRun}/bin/sec-run "$real" "$@"
+        SEC_WRAPPER_DIR=${lib.escapeShellArg wrapperDir}
+        SEC_RUN_BIN=${lib.escapeShellArg "${secRun}/bin/sec-run"}
+        ${builtins.readFile ./sec-wrapper.zsh}
       '';
 
       secWrappers = pkgs.runCommand "sec-wrappers" { } ''
-        mkdir -p "$out/bin"
+        mkdir -p "$out"
         ${lib.concatMapStringsSep "\n" (
-          name: "ln -s ${secWrapper} \"$out/bin/\"${lib.escapeShellArg name}"
+          name: "ln -s ${secWrapper} \"$out/\"${lib.escapeShellArg name}"
         ) wrapperNames}
       '';
 
@@ -222,27 +221,24 @@
           ".local/share/sec-wrappers".source = secWrappers;
         };
 
-        programs.zsh = mkIf (wrapperNames != [ ] && config.programs.zsh.enable) {
-          envExtra = lib.mkAfter ''
-            path=("${wrapperLinkDir}" ''${path:#"${wrapperLinkDir}"})
-          '';
-          initContent = lib.mkAfter ''
-            path=("${wrapperLinkDir}" ''${path:#"${wrapperLinkDir}"})
-            if (( $+functions[_mise_hook] )); then
-              functions[_mise_hook]="$functions[_mise_hook]
-            path=(\"${wrapperLinkDir}\" \''${path:#\"${wrapperLinkDir}\"})"
-            fi
-          '';
-        };
+        programs.mise.globalConfig.env._.path = mkIf (wrapperNames != [ ] && config.programs.mise.enable) [
+          wrapperDir
+        ];
 
-        programs.bash = mkIf (wrapperNames != [ ] && config.programs.bash.enable) {
-          bashrcExtra = lib.mkAfter ''
+        programs.zsh.envExtra = mkIf (wrapperNames != [ ] && config.programs.zsh.enable) (
+          lib.mkAfter ''
+            path=("${wrapperDir}" ''${path:#"${wrapperDir}"})
+          ''
+        );
+
+        programs.bash.bashrcExtra = mkIf (wrapperNames != [ ] && config.programs.bash.enable) (
+          lib.mkAfter ''
             case ":$PATH:" in
-              *:"${wrapperLinkDir}":*) ;;
-              *) export PATH="${wrapperLinkDir}:$PATH" ;;
+              *:"${wrapperDir}":*) ;;
+              *) export PATH="${wrapperDir}:$PATH" ;;
             esac
-          '';
-        };
+          ''
+        );
       };
     };
 

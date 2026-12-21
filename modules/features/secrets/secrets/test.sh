@@ -117,5 +117,54 @@ check "覆盖层条目不存在：回落到基座" \
 rm -f "$overlay"
 check "无参数：用法" $'Usage: sec-run <command> [args...]\nrc=1' --
 
+mkdir -p "$work/wrap-store" "$work/wrap-real"
+ln -s "$work/wrap-store" "$work/wrap-link"
+cat >"$work/wrap-real/demo" <<'EOF'
+#!/bin/sh
+echo "real:$1:$2"
+exit 9
+EOF
+chmod +x "$work/wrap-real/demo"
+cat >"$work/fake-sec-run" <<'EOF'
+#!/bin/sh
+echo "sec-run"
+exec "$@"
+EOF
+chmod +x "$work/fake-sec-run"
+cat >"$work/sec-wrapper" <<EOF
+#!$(command -v zsh) -f
+SEC_WRAPPER_DIR='$work/wrap-link'
+SEC_RUN_BIN='$work/fake-sec-run'
+$(cat "$here/sec-wrapper.zsh")
+EOF
+chmod +x "$work/sec-wrapper"
+ln -s "$work/sec-wrapper" "$work/wrap-store/demo"
+
+check_wrapper() {
+  local name=$1 want=$2 path_val=$3 got rc=0
+  shift 3
+  got=$(env -i PATH="$path_val" "$@" 2>&1) || rc=$?
+  got+=$'\n'"rc=$rc"
+  if [[ $got == "$want" ]]; then
+    pass=$((pass + 1))
+  else
+    fail=$((fail + 1))
+    printf 'FAIL %s\n  want: %s\n  got:  %s\n' "$name" "${want//$'\n'/$'\n'        }" "${got//$'\n'/$'\n'        }"
+  fi
+}
+
+check_wrapper "wrapper 通过软链转发真实命令与参数" \
+  $'sec-run\nreal:a b:c\nrc=9' \
+  "$work/wrap-link:$work/wrap-real" \
+  "$work/wrap-link/demo" "a b" c
+check_wrapper "wrapper 通过 store 目录调用不递归回软链目录" \
+  $'sec-run\nreal:x y:z\nrc=9' \
+  "$work/wrap-link:$work/wrap-store:$work/wrap-real" \
+  "$work/wrap-store/demo" "x y" z
+check_wrapper "wrapper 找不到真实命令返回 127" \
+  $'demo: command not found\nrc=127' \
+  "$work/wrap-link" \
+  "$work/wrap-link/demo"
+
 echo "pass=$pass fail=$fail"
 ((fail == 0))
