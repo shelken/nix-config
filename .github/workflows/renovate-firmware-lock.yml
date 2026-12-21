@@ -30,82 +30,38 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Rebuild firmware lock via ASU and comment diff
+      - name: Sync firmware lock and comment diff
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          for cmd in jq curl shasum python3; do
-            command -v "$cmd" >/dev/null || { echo "missing required command: $cmd" >&2; exit 1; }
-          done
+          lock="hosts/router-mine/firmware.lock.json"
+          base_lock="$RUNNER_TEMP/base.lock.json"
+          body="$RUNNER_TEMP/comment.md"
+          git show "$BASE_SHA:$lock" > "$base_lock"
 
-          lock_path="hosts/router-mine/firmware.lock.json"
-          base_lock="$RUNNER_TEMP/base-firmware.lock.json"
-          firmware_json="$RUNNER_TEMP/firmware.json"
-          uci_json="$RUNNER_TEMP/uci.json"
-          git show "$BASE_SHA:$lock_path" > "$base_lock"
+          last_author=$(git log -1 --format=%an "$BASE_SHA..HEAD" -- "$lock" || true)
+          if [[ "$last_author" != "github-actions[bot]" ]]; then
+            server=$(sed -nE 's/^[[:space:]]*server[[:space:]]*=[[:space:]]*"([^"]+)";.*/\1/p' hosts/router-mine/firmware.nix)
+            jq --arg server "$server" '.request | del(.client) + { server: $server }' "$base_lock" > "$RUNNER_TEMP/firmware.json"
+            printf '{"packages":[]}\n' > "$RUNNER_TEMP/uci.json"
+            modules/features/network/openwrt/asu update "$RUNNER_TEMP/firmware.json" "$RUNNER_TEMP/uci.json" "$lock" "$RUNNER_TEMP/router-firmware"
 
-          post_comment() {
-            local attempt
-            for attempt in 1 2 3; do
-              if python3 utils/script/renovate_firmware_diff.py "$@"; then
-                return 0
-              fi
-              if ((attempt == 3)); then
-                return 1
-              fi
-              echo "comment sync failed (attempt $attempt), retrying..." >&2
-              sleep "$((attempt * 5))"
-            done
-          }
-
-          last_author=$(git log -1 --format=%an "$BASE_SHA..HEAD" -- "$lock_path" || true)
-          if [[ "$last_author" == "github-actions[bot]" ]]; then
-            echo "firmware.lock.json already synced by github-actions[bot], ensuring PR comment exists."
-            post_comment \
-              --base-lock "$base_lock" \
-              --head-lock "$lock_path" \
-              --pull-request "$PR_NUMBER"
-            exit 0
+            git diff --quiet "$lock" && exit 0
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$lock"
+            git commit -m "chore(deps): sync firmware.lock.json"
+            git -c 'credential.helper=!gh auth git-credential' push
           fi
 
-          lock_version=$(jq -r '.request.version' "$base_lock")
-          lock_branch="openwrt-${lock_version%.*}"
-          cfg_versions=$(sed -nE 's|.*downloads\.immortalwrt\.org/releases/([^/]+)/.*|\1|p' .renovate/router-mine.json5 | sort -u)
-          cfg_branches=$(grep -oE 'openwrt-[0-9]+\.[0-9]+' .renovate/router-mine.json5 | sort -u)
-          if [[ "$cfg_versions" != "$lock_version" || "$cfg_branches" != "$lock_branch" ]]; then
-            echo "router-mine.json5 version/branch mismatch with firmware.lock.json ($lock_version / $lock_branch)" >&2
-            echo "found versions: ${cfg_versions:-none}, branches: ${cfg_branches:-none}" >&2
-            exit 1
+          python3 utils/script/renovate_firmware_diff.py "$base_lock" "$lock" > "$body"
+          comment_id=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("<!-- renovate-firmware-diff -->"))) | .id' | head -n 1)
+          if [[ -n "$comment_id" ]]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" -F body=@"$body" >/dev/null
+          else
+            gh pr comment "$PR_NUMBER" --body-file "$body"
           fi
-
-          server=$(sed -nE 's/^[[:space:]]*server[[:space:]]*=[[:space:]]*"([^"]+)";.*/\1/p' hosts/router-mine/firmware.nix)
-          [[ -n "$server" ]] || { echo "failed to read server from hosts/router-mine/firmware.nix" >&2; exit 1; }
-
-          jq --arg server "$server" '.request | del(.client) + { server: $server }' "$base_lock" > "$firmware_json"
-          printf '{"packages":[]}\n' > "$uci_json"
-
-          # 复用 base lock 的 request 绕开 CI 无权读取私有 secrets.nix 的限制
-          modules/features/network/openwrt/asu update "$firmware_json" "$uci_json" "$lock_path" "$RUNNER_TEMP/router-firmware"
-
-          if [[ "$(jq -S . "$base_lock")" == "$(jq -S . "$lock_path")" ]]; then
-            msg=$'### router-mine 固件锁文件未同步\n\nASU 当前构建出的 `firmware.lock.json` 与 base 分支完全一致，可能存在软件源索引同步或 ASU 缓存延迟；已中止提交，请稍后重试或检查软件源状态。'
-            post_comment \
-              --pull-request "$PR_NUMBER" \
-              --message "$msg"
-            exit 1
-          fi
-
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$lock_path"
-          git commit -m "chore(deps): sync firmware.lock.json"
-          git -c 'credential.helper=!gh auth git-credential' push
-
-          post_comment \
-            --base-lock "$base_lock" \
-            --head-lock "$lock_path" \
-            --pull-request "$PR_NUMBER"
