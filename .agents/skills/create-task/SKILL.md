@@ -9,9 +9,9 @@ description: 当需要在特定机器（如 mio）或全部机器上创建、修
 
 ## 任务规范
 
-- **机器专属任务**：存放于 `hosts/<host>/tasks/<name>.nix`
-- **全设备通用任务**：写在所属功能的模块里（`shelken.tasks.<name>`），功能进入哪个角色就在哪些机器生效；root 任务必须写在 darwin 模块，参考 `modules/features/nix/nix-gc.nix`
-- **零接线约定**：机器专属任务放进 tasks 目录即自动注册，无需在 host 主配置中添加任何引用代码
+- 在所属功能模块声明 `shelken.tasks.<name>`。主机通过功能选项选择策略，参考 `modules/features/virt/docker.nix`
+- 仅一台主机使用的功能也放在 `modules/features/`。由主机的 `default.nix` 导入同名系统模块，参考 `modules/features/dev/github-profile.nix` 与 `hosts/mio/default.nix`
+- Home Manager 模块声明用户任务，Darwin 模块声明 root 任务，参考 `modules/features/nix/nix-gc.nix`
 
 ## 字段定义与规则
 
@@ -25,28 +25,18 @@ description: 当需要在特定机器（如 mio）或全部机器上创建、修
 
 ### 1. 编写任务文件
 
-在对应主机的 tasks 目录下新建 「<name>.nix」:
+在所属模块中声明：
 
 ```nix
-{ pkgs, ... }:
-{
+shelken.tasks.example = {
   when = "3:15";
-  user = true;
-  packages = with pkgs; [ jq curl ];
-  script = ''
-    echo "task triggered"
-  '';
-}
+  script = ''echo "task triggered"'';
+};
 ```
 
-### 2. Flake 暂存与构建
+### 2. 验证声明
 
-新增文件必须被 git 追踪, 否则 Flake 无法识别:
-
-```bash
-git add hosts/<host>/tasks/<name>.nix
-just bd
-```
+用 `git add` 跟踪新增文件。用 `nix eval` 检查目标主机对应层的 `shelken.tasks.<name>` 调度字段。构建或应用前先取得用户授权
 
 ### 3. 查看调度表
 
@@ -79,8 +69,8 @@ ntask log <name> -f
 
 ## 常见排坑指南
 
-- 新建任务在 `ntask ls` 中未列出：新建文件未执行 `git add`，Flake 处于未追踪状态忽略了该文件
+- 任务在 `ntask ls` 中未列出：检查主机是否导入所属功能、任务是否启用、模块变更是否已应用。新增模块或文件还要检查是否已执行 `git add`
 - 调用 omp/pi 的任务报 `API key ending in _KEY`：任务不经 sec-run，环境里没有 provider 要的变量，变量名被当成字面量发出。在 `secrets` 里声明对应的 `op://` 引用
 - 脚本内命令报 `command not found`：在任务文件的 `packages` 列表中声明该工具包，避免硬编码 store 绝对路径；若任务调用外部项目且项目已有 `mise.toml`，优先只声明 `mise`（加必要基础工具如 `git`），脚本内 `cd` 进项目目录后经 `mise exec --` 执行
 - 时间格式解析报错：`when` 必须为 `"H:M"` 格式，不支持标准 cron 表达式
-- root 任务清理日志失败：检查日志目录权限，确认 `user = false`，并在手动测试时使用 `sudo task-<name>`
+- root 任务清理日志失败：检查日志目录权限，确认任务声明在 Darwin 模块，并在手动测试时使用 `sudo task-<name>`
