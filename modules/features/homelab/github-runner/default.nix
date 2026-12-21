@@ -138,7 +138,7 @@ let
         no_proxy = "localhost,127.0.0.1,::1";
       };
 
-      jobStartedHook = pkgs.writeShellScript "github-runner-job-started" ''
+      jobStartedHook = pkgs.writeShellScript "github-runner-job-started.sh" ''
         set -euo pipefail
         allowed_owners=( ${lib.escapeShellArgs cfg.allowedOwners} )
         allowed_actors=( ${lib.escapeShellArgs cfg.allowedActors} )
