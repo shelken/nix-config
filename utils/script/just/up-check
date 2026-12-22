@@ -1,0 +1,251 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+count=6
+use_local=false
+apply_mode=false
+runner=""
+apply_args=()
+while (($#)); do
+  case "$1" in
+    -n) count=$2; shift 2 ;;
+    --local) use_local=true; shift ;;
+    --runner) runner=$2; shift 2 ;;
+    --apply) apply_mode=true; shift ;;
+    -h|--help)
+      echo "用法: just up-check [-n 数量] [--local] [--runner 主机] | just up-check --apply <linux_rev> <darwin_rev>"
+      exit 0 ;;
+    *) apply_args+=("$1"); shift ;;
+  esac
+done
+
+if $apply_mode; then
+  ((${#apply_args[@]} == 2)) || { echo "需要 2 个参数: <linux_rev> <darwin_rev>" >&2; exit 2; }
+  exec nix flake lock \
+    --override-input nixpkgs "github:NixOS/nixpkgs/${apply_args[0]}" \
+    --override-input nixpkgs-darwin "github:NixOS/nixpkgs/${apply_args[1]}"
+fi
+
+cur_nx=$(jq -r '.nodes.nixpkgs.locked.rev' flake.lock)
+cur_np=$(jq -r '.nodes."nixpkgs-darwin".locked.rev' flake.lock)
+hosts_json=$(nix eval --impure --json --expr 'builtins.mapAttrs (_: h: h.type) (import ./hosts)')
+self_host=$(hostname -s)
+probe_dir=$(mktemp -d)
+trap 'rm -rf "$probe_dir"' EXIT
+
+collect_paths() {
+  mkdir -p "$probe_dir/d" "$probe_dir/l"
+  if [[ $(uname -s) == Darwin ]]; then
+    hm=$(readlink -f "$HOME/.local/state/nix/profiles/home-manager" 2>/dev/null || true)
+    nix path-info -rs /run/current-system ${hm:+"$hm"} > "$probe_dir/d/_self" 2>/dev/null &
+  elif [ -e /run/current-system ]; then
+    nix path-info -rs /run/current-system > "$probe_dir/l/_self" 2>/dev/null &
+  fi
+  while IFS= read -r h; do
+    [ -z "$h" ] || [ "$h" = "$self_host" ] && continue
+    ssh -n -o BatchMode=yes -o ConnectTimeout=2 "$h" 'nix path-info -rs /run/current-system' > "$probe_dir/d/$h" 2>/dev/null &
+  done < <(echo "$hosts_json" | jq -r 'to_entries[] | select(.value=="darwin") | .key')
+  while IFS= read -r h; do
+    [ -z "$h" ] || [ "$h" = "$self_host" ] && continue
+    ssh -n -o BatchMode=yes -o ConnectTimeout=2 "$h" \
+      'command -v xz >/dev/null && awk "/MemTotal:/{printf \"#MEM\t%s\n\",\$2}" /proc/meminfo; nix path-info -rs /run/current-system' \
+      > "$probe_dir/l/$h" 2>/dev/null &
+  done < <(echo "$hosts_json" | jq -r 'to_entries[] | select(.value=="nixos") | .key')
+  wait
+}
+
+collect_paths
+
+if ! $use_local && [ -z "$runner" ]; then
+  for f in "$probe_dir"/l/*; do
+    [ -f "$f" ] || continue
+    h=$(basename "$f")
+    [ "$h" = "_self" ] && continue
+    mem=$(awk -F'\t' '$1=="#MEM"{print $2; exit}' "$f" 2>/dev/null || echo 0)
+    [[ $mem =~ ^[0-9]+$ ]] && (( mem > 0 )) && printf '%s\t%s\n' "$mem" "$h" >> "$probe_dir/mems"
+  done
+  [ -f "$probe_dir/mems" ] && runner=$(sort -rn "$probe_dir/mems" | head -n1 | cut -f2 || true)
+fi
+
+n_darwin=$(grep -l '^/nix/store/' "$probe_dir"/d/* 2>/dev/null | wc -l | tr -d ' ')
+n_linux=$(grep -l '^/nix/store/' "$probe_dir"/l/* 2>/dev/null | wc -l | tr -d ' ')
+
+remote_script='
+set -euo pipefail
+export LC_ALL=C
+cur_nx=$1 cur_np=$2 count=$3 n_linux=$4 n_darwin=$5
+tmp=$(mktemp -d)
+cache="/tmp/up-check-cache"
+mkdir -p "$cache"
+trap "rm -rf \"$tmp\"" EXIT
+touch "$tmp/darwin.tsv" "$tmp/linux.tsv"
+awk -v d="$tmp" "
+  /^===DARWIN===\$/ { f=d\"/darwin.tsv\"; next }
+  /^===LINUX===\$/  { f=d\"/linux.tsv\"; next }
+  /^\/nix\/store\// && NF>=2 && f!=\"\" { print \$1 \"\t\" \$2 > f }
+"
+sort -u -k1,1 "$tmp/darwin.tsv" -o "$tmp/darwin.tsv"
+sort -u -k1,1 "$tmp/linux.tsv"  -o "$tmp/linux.tsv"
+cut -f1 "$tmp/darwin.tsv" > "$tmp/darwin_paths"
+cut -f1 "$tmp/linux.tsv"  > "$tmp/linux_paths"
+
+to_pnames() { sed -E "s|^/nix/store/[0-9a-z]{32}-||; s|-[0-9].*$||" | sort -u; }
+cur_prefix() {
+  curl -sI "https://channels.nixos.org/$1/store-paths.xz" | grep -i "^location:" | tr -d "\r" \
+    | sed -E "s|.*releases\.nixos\.org/||; s|pre[0-9]+.*|pre|"
+}
+list_recent() {
+  curl -sS "https://nix-releases.s3.amazonaws.com/?list-type=2&prefix=$1&delimiter=/" \
+    | grep -o "<Prefix>[^<]*</Prefix>" | sed "s|<Prefix>||;s|</Prefix>||" \
+    | grep -E "pre[0-9]+\.[0-9a-f]+/$" | sort -V | tail -n "$2"
+}
+find_base() {
+  local dir=$1 rev=${2:0:8} cur_ver=$3
+  local prev_ver=$(awk -v v="$cur_ver" "BEGIN{split(v,a,\".\"); if(a[2]==\"05\") printf \"%d.11\",a[1]-1; else printf \"%d.05\",a[1]}")
+  for v in "$cur_ver" "$prev_ver"; do
+    local p=$(curl -sS "https://nix-releases.s3.amazonaws.com/?list-type=2&prefix=${dir}${v}pre&delimiter=/" \
+      | grep -o "<Prefix>[^<]*${rev}[^<]*</Prefix>" | head -n1 | sed "s|<Prefix>||;s|</Prefix>||" || true)
+    [ -n "$p" ] && { echo "$p"; return 0; }
+  done
+  return 1
+}
+fetch_release() {
+  local rel=$1 out=$2 pn_out=$3 rev_out=$4 dt_out=$5
+  local key=$(echo "$rel" | tr "/" "_")
+  if [ ! -f "$cache/${key}.paths" ] || [ ! -f "$cache/${key}.pnames" ] || [ ! -f "$cache/${key}.rev" ] || [ ! -f "$cache/${key}.dt" ]; then
+    local hdr=$(mktemp "$tmp/hdr.XXXXXX")
+    local tp=$(mktemp "$cache/${key}.paths.XXXXXX")
+    local tn=$(mktemp "$cache/${key}.pnames.XXXXXX")
+    local tr=$(mktemp "$cache/${key}.rev.XXXXXX")
+    local td=$(mktemp "$cache/${key}.dt.XXXXXX")
+    curl -sSL --retry 2 -D "$hdr" "https://releases.nixos.org/${rel}store-paths.xz" | xz -dc > "$tp"
+    to_pnames < "$tp" > "$tn"
+    mv "$tp" "$cache/${key}.paths"
+    mv "$tn" "$cache/${key}.pnames"
+    curl -sSL --retry 2 "https://releases.nixos.org/${rel}git-revision" > "$tr"
+    mv "$tr" "$cache/${key}.rev"
+    local lm=$(grep -i "^last-modified:" "$hdr" | tail -n1 | sed "s/^[^:]*: //" | tr -d "\r" || true)
+    if [ -n "$lm" ]; then
+      date -d "$lm" "+%m-%d" > "$td" 2>/dev/null \
+        || date -j -f "%a, %d %b %Y %H:%M:%S %Z" "$lm" "+%m-%d" > "$td" 2>/dev/null \
+        || echo "??-??" > "$td"
+    else
+      echo "??-??" > "$td"
+    fi
+    mv "$td" "$cache/${key}.dt"
+  fi
+  ln -sf "$cache/${key}.paths" "$out"
+  [ -n "$pn_out" ]  && ln -sf "$cache/${key}.pnames" "$pn_out"
+  [ -n "$rev_out" ] && cp "$cache/${key}.rev" "$rev_out"
+  [ -n "$dt_out" ]  && cp "$cache/${key}.dt" "$dt_out"
+}
+
+cur_prefix nixos-unstable > "$tmp/nx_pref" &
+cur_prefix nixpkgs-unstable > "$tmp/np_pref" &
+wait
+nx_pref=$(cat "$tmp/nx_pref")
+np_pref=$(cat "$tmp/np_pref")
+ver=$(echo "$nx_pref" | sed -E "s|.*nixos-([0-9]+\.[0-9]+)pre|\1|")
+
+list_recent "$nx_pref" "$count" > "$tmp/nx_list" &
+list_recent "$np_pref" "$count" > "$tmp/np_list" &
+(find_base "nixos/unstable/nixos-" "$cur_nx" "$ver" || true) > "$tmp/base_nx_rel" &
+(find_base "nixpkgs/nixpkgs-" "$cur_np" "$ver" || true) > "$tmp/base_np_rel" &
+wait
+mapfile -t nx_list < "$tmp/nx_list"
+mapfile -t np_list < "$tmp/np_list"
+base_nx=$(cat "$tmp/base_nx_rel")
+base_np=$(cat "$tmp/base_np_rel")
+
+mkdir -p "$tmp/nx" "$tmp/nx_pn" "$tmp/np" "$tmp/darwin_pn" "$tmp/meta"
+[ -n "$base_nx" ] && fetch_release "$base_nx" "$tmp/base_nx" "" "" "" &
+[ -n "$base_np" ] && fetch_release "$base_np" "$tmp/base_np" "" "" "" &
+for i in "${!nx_list[@]}"; do
+  fetch_release "${nx_list[$i]}" "$tmp/nx/$i" "$tmp/nx_pn/$i" "$tmp/meta/nx_rev_$i" "$tmp/meta/nx_dt_$i" &
+done
+for i in "${!np_list[@]}"; do
+  fetch_release "${np_list[$i]}" "$tmp/np/$i" "" "$tmp/meta/np_rev_$i" "$tmp/meta/np_dt_$i" &
+done
+wait
+
+[ -e "$tmp/base_nx" ] || cp "$tmp/nx/0" "$tmp/base_nx"
+[ -e "$tmp/base_np" ] || cp "$tmp/np/0" "$tmp/base_np"
+comm -13 "$tmp/base_nx" "$tmp/base_np" > "$tmp/base_darwin"
+comm -12 "$tmp/darwin_paths" "$tmp/base_darwin" | to_pnames > "$tmp/my_darwin" &
+comm -12 "$tmp/linux_paths"  "$tmp/base_nx"     | to_pnames > "$tmp/my_linux" &
+
+for i in "${!np_list[@]}"; do
+  np_pre=$(echo "${np_list[$i]}" | sed -E "s|.*pre([0-9]+)\..*|\1|")
+  best_j=0 best_diff=999999999
+  for j in "${!nx_list[@]}"; do
+    nx_pre=$(echo "${nx_list[$j]}" | sed -E "s|.*pre([0-9]+)\..*|\1|")
+    diff=$(( np_pre > nx_pre ? np_pre - nx_pre : nx_pre - np_pre ))
+    (( diff < best_diff )) && { best_diff=$diff; best_j=$j; }
+  done
+  (
+    ck="$cache/dpn_$(basename "$(readlink -f "$tmp/nx/$best_j")" .paths)__$(basename "$(readlink -f "$tmp/np/$i")" .paths)"
+    if [ ! -f "$ck" ]; then
+      tc=$(mktemp "${ck}.XXXXXX")
+      comm -13 "$tmp/nx/$best_j" "$tmp/np/$i" | to_pnames > "$tc"
+      mv "$tc" "$ck"
+    fi
+    ln -sf "$ck" "$tmp/darwin_pn/$i"
+  ) &
+done
+wait
+
+overlap() {
+  awk -v t="$1" "BEGIN{while((getline l<t)>0){split(l,a,\"\t\");s[a[1]]=a[2];tb+=a[2]}} (\$0 in s){hb+=s[\$0]} END{printf \"%3.0f%%\", (tb>0?hb*100/tb:0)}" "$2"
+}
+
+best_nx="" best_np=""
+echo "Linux（${n_linux} 台，覆盖 $(wc -l < "$tmp/my_linux" | tr -d " ") 个上游包）"
+for i in "${!nx_list[@]}"; do
+  rev=$(cat "$tmp/meta/nx_rev_$i")
+  dt=$(cat "$tmp/meta/nx_dt_$i")
+  pct=$(overlap "$tmp/linux.tsv" "$tmp/nx/$i")
+  miss=$(comm -23 "$tmp/my_linux" "$tmp/nx_pn/$i" | tr "\n" " " | sed "s/ *$//")
+  if [ -z "$miss" ]; then
+    best_nx=$rev
+    printf "  %s  %-10s  复用 %s  ✅ 全部有缓存\n" "$dt" "${rev:0:10}" "$pct"
+  else
+    printf "  %s  %-10s  复用 %s  ❌ 缺: %s\n" "$dt" "${rev:0:10}" "$pct" "$miss"
+  fi
+done
+
+echo ""
+echo "Mac（${n_darwin} 台，覆盖 $(wc -l < "$tmp/my_darwin" | tr -d " ") 个上游包）"
+for i in "${!np_list[@]}"; do
+  rev=$(cat "$tmp/meta/np_rev_$i")
+  dt=$(cat "$tmp/meta/np_dt_$i")
+  pct=$(overlap "$tmp/darwin.tsv" "$tmp/np/$i")
+  miss=$(comm -23 "$tmp/my_darwin" "$tmp/darwin_pn/$i" | tr "\n" " " | sed "s/ *$//")
+  if [ -z "$miss" ]; then
+    best_np=$rev
+    printf "  %s  %-10s  复用 %s  ✅ 全部有缓存\n" "$dt" "${rev:0:10}" "$pct"
+  else
+    printf "  %s  %-10s  复用 %s  ❌ 缺: %s\n" "$dt" "${rev:0:10}" "$pct" "$miss"
+  fi
+done
+
+echo ""
+[ -z "$best_nx" ] && best_nx=$(cat "$tmp/meta/nx_rev_$((${#nx_list[@]}-1))")
+[ -z "$best_np" ] && best_np=$(cat "$tmp/meta/np_rev_$((${#np_list[@]}-1))")
+echo "锁定命令:"
+echo "  just up-check --apply $best_nx $best_np"
+'
+
+emit_paths() {
+  echo "===DARWIN==="
+  cat "$probe_dir"/d/* 2>/dev/null || true
+  echo "===LINUX==="
+  cat "$probe_dir"/l/* 2>/dev/null || true
+}
+
+if [ -n "$runner" ]; then
+  echo "扫描节点: $runner（0 本机流量）"
+  emit_paths | ssh -o BatchMode=yes "$runner" "bash -c $(printf %q "$remote_script") _ $cur_nx $cur_np $count $n_linux $n_darwin"
+else
+  echo "扫描节点: 本机"
+  emit_paths | bash -c "$remote_script" _ "$cur_nx" "$cur_np" "$count" "$n_linux" "$n_darwin"
+fi
