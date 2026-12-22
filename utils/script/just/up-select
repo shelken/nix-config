@@ -1,0 +1,962 @@
+#!/usr/bin/env python3
+"""轻量交互式挑选 nixpkgs / nixpkgs-darwin 低下载量推进点。"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+PROM_URL = "https://prometheus.nixos.org/api/v1/query_range"
+SUFFIX_RE = re.compile(
+    r"-(bin|lib|dev|man|doc|info|out|data|static|debug|include|share|unwrapped|wrapper)$"
+)
+VER_RE = re.compile(r"^(.+?)-([0-9][0-9A-Za-z._+~-]*)$")
+IGNORE_EXTS = (
+    ".drv",
+    ".patch",
+    ".json",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".sh",
+    ".zsh",
+    ".conf",
+    ".service",
+    ".plist",
+    ".txt",
+    ".md",
+)
+IGNORED_DIRS = {
+    "pkgs/top-level",
+    "pkgs/build-support",
+    "pkgs/pkgs-lib",
+    "pkgs/os-specific/darwin",
+}
+
+
+@dataclass(frozen=True)
+class WatchTarget:
+    name: str
+    path: str
+    unfree: bool
+    size_bytes: int
+
+
+@dataclass(frozen=True)
+class ChannelRev:
+    channel: str
+    rev: str
+    observed_first: int
+    observed_last: int
+    committed_ts: int = 0
+
+
+@dataclass(frozen=True)
+class RebuildEvent:
+    number: int
+    title: str
+    merged_ts: int
+    severity: str
+
+
+@dataclass(frozen=True)
+class Candidate:
+    mode: str
+    epoch: int
+    nixos_rev: str
+    nixos_ts: int
+    darwin_rev: str
+    darwin_ts: int
+    walls: tuple[RebuildEvent, ...]
+    mids: tuple[RebuildEvent, ...]
+    hit_unfree: tuple[str, ...]
+    hit_heavy: tuple[str, ...]
+    risk: str
+    note: str
+
+
+def display_width(text: str) -> int:
+    return sum(2 if unicodedata.east_asian_width(ch) in ("W", "F") else 1 for ch in text)
+
+
+def pad_left(text: str, width: int) -> str:
+    return text + " " * max(0, width - display_width(text))
+
+
+def truncate_text(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def parse_iso(value: str) -> int:
+    return int(dt.datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp())
+
+
+def fmt_date(ts: int) -> str:
+    if ts <= 0:
+        return "unknown"
+    return dt.datetime.fromtimestamp(ts, dt.timezone.utc).strftime("%m-%d")
+
+
+def fmt_iso_date(ts: int) -> str:
+    return dt.datetime.fromtimestamp(ts, dt.timezone.utc).strftime("%Y-%m-%d")
+
+
+def fmt_iso_utc(ts: int) -> str:
+    return dt.datetime.fromtimestamp(ts, dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def fmt_bytes(num: int) -> str:
+    if num >= 1048576:
+        return f"{num / 1048576:.1f} MiB"
+    return f"{num / 1024:.1f} KiB"
+
+
+def repo_root() -> Path:
+    res = subprocess.run(
+        ["git", "rev-parse", "--show-toplevel"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return Path(res.stdout.strip())
+
+
+def detect_host(root: Path, explicit: str | None) -> str:
+    if explicit:
+        return explicit
+    if env_host := os.environ.get("PROFILE", "").strip():
+        return env_host
+
+    candidates = [root / ".host-profile"]
+    common = subprocess.run(
+        ["git", "rev-parse", "--git-common-dir"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    if common.returncode == 0 and common.stdout.strip():
+        common_path = Path(common.stdout.strip())
+        if not common_path.is_absolute():
+            common_path = (root / common_path).resolve()
+        candidates.append(common_path.parent / ".host-profile")
+
+    for path in candidates:
+        if not path.is_file():
+            continue
+        for line in path.read_text().splitlines():
+            stripped = line.strip()
+            if stripped.startswith("PROFILE="):
+                val = stripped.split("=", 1)[1].strip().strip('"').strip("'")
+                if val:
+                    return val
+
+    return socket.gethostname().split(".")[0]
+
+
+def read_flake_lock(root: Path) -> dict[str, tuple[str, int]]:
+    data = json.loads((root / "flake.lock").read_text())
+    nodes = data.get("nodes", {})
+    out: dict[str, tuple[str, int]] = {}
+    for key in ("nixpkgs", "nixpkgs-darwin"):
+        locked = nodes.get(key, {}).get("locked", {})
+        rev = locked.get("rev", "")
+        ts = int(locked.get("lastModified", 0))
+        if rev:
+            out[key] = (rev, ts)
+    if "nixpkgs" not in out:
+        raise RuntimeError("flake.lock 缺少 nixpkgs 节点")
+    return out
+
+
+def normalize_pkg_dir(position: str | None) -> str | None:
+    if not position or "/pkgs/" not in position:
+        return None
+    rel = "pkgs/" + position.split("/pkgs/", 1)[1].split(":", 1)[0]
+    parent = str(Path(rel).parent)
+    if parent in IGNORED_DIRS or parent == "pkgs":
+        return None
+    return parent
+
+
+def scan_local_store_top(limit: int = 30) -> list[tuple[str, int]]:
+    profiles = [
+        p
+        for p in (
+            "/run/current-system",
+            os.path.expanduser("~/.local/state/nix/profiles/home-manager"),
+        )
+        if os.path.exists(p)
+    ]
+    if not profiles:
+        return []
+    res = subprocess.run(
+        ["nix", "path-info", "-r", "--json", "--json-format", "1", *profiles],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        return []
+    info = json.loads(res.stdout)
+    if not isinstance(info, dict):
+        return []
+
+    by_pname: dict[str, int] = {}
+    for path, entry in info.items():
+        if not isinstance(entry, dict):
+            continue
+        base = path.rsplit("/", 1)[-1][33:]
+        if any(base.endswith(ext) for ext in IGNORE_EXTS):
+            continue
+        base = SUFFIX_RE.sub("", base)
+        m = VER_RE.match(base)
+        if not m:
+            continue
+        pname = SUFFIX_RE.sub("", m.group(1))
+        size = int(entry.get("narSize") or 0)
+        if size > by_pname.get(pname, 0):
+            by_pname[pname] = size
+
+    return sorted(by_pname.items(), key=lambda item: item[1], reverse=True)[:limit]
+
+
+def extract_local_watch_targets(
+    root: Path, host: str, top_limit: int = 15
+) -> tuple[list[WatchTarget], bool]:
+    store_top = scan_local_store_top(limit=30)
+    size_map = dict(store_top)
+    top_names_json = json.dumps([name for name, _ in store_top])
+
+    nix_expr = (
+        "let\n"
+        f"  f = builtins.getFlake {json.dumps(str(root))};\n"
+        f"  host = {json.dumps(host)};\n"
+        "  isDarwin = builtins.hasAttr host (f.darwinConfigurations or {});\n"
+        "  isNixos = builtins.hasAttr host (f.nixosConfigurations or {});\n"
+        "  hasHome = builtins.hasAttr host (f.homeConfigurations or {});\n"
+        "  sysNode = if isDarwin then f.darwinConfigurations.${host}\n"
+        "            else if isNixos then f.nixosConfigurations.${host}\n"
+        "            else null;\n"
+        "  sysPkgs = if sysNode != null then (sysNode.config.environment.systemPackages or []) else [];\n"
+        "  hmPkgs = if hasHome then (f.homeConfigurations.${host}.config.home.packages or []) else [];\n"
+        "  allPkgs = sysPkgs ++ hmPkgs;\n"
+        "  extract = p:\n"
+        "    let\n"
+        "      ok = builtins.tryEval (builtins.isAttrs p && p ? meta);\n"
+        "      pos = if ok.success && ok.value then (builtins.tryEval (p.meta.position or null)) else { success = false; value = null; };\n"
+        "      unfree = if ok.success && ok.value then (builtins.tryEval (p.meta.unfree or false)) else { success = false; value = false; };\n"
+        "      pname = if ok.success && ok.value then (builtins.tryEval (p.pname or (p.name or null))) else { success = false; value = null; };\n"
+        "    in {\n"
+        "      pname = if pname.success then pname.value else null;\n"
+        "      unfree = if unfree.success then unfree.value else false;\n"
+        "      pos = if pos.success then pos.value else null;\n"
+        "    };\n"
+        "  extracted = map extract allPkgs;\n"
+        "  unfreeList = builtins.filter (x: x.unfree && x.pos != null) extracted;\n"
+        "  pkgsAttr = if sysNode != null then sysNode.pkgs\n"
+        "             else if hasHome then f.homeConfigurations.${host}.pkgs\n"
+        "             else null;\n"
+        f"  topNames = builtins.fromJSON {json.dumps(top_names_json)};\n"
+        "  resolveTop = name:\n"
+        "    let\n"
+        '      parts = builtins.filter builtins.isString (builtins.split "-" name);\n'
+        "      headPart = if parts != [] then builtins.head parts else name;\n"
+        "      tailPart = if builtins.length parts > 1 then builtins.elemAt parts (builtins.length parts - 1) else name;\n"
+        '      candidates = [ name (builtins.replaceStrings ["."] ["_"] name) ("_" + name) headPart tailPart ];\n'
+        "      hit = if pkgsAttr != null then builtins.filter (c: builtins.hasAttr c pkgsAttr) candidates else [];\n"
+        "      e = if hit != [] then extract pkgsAttr.${builtins.head hit} else { pname = name; unfree = false; pos = null; };\n"
+        "    in e // { query = name; };\n"
+        "in {\n"
+        "  inherit hasHome;\n"
+        "  unfree = unfreeList;\n"
+        "  top = map resolveTop topNames;\n"
+        "}\n"
+    )
+
+    res = subprocess.run(
+        ["nix", "eval", "--impure", "--json", "--expr", nix_expr],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        return [], False
+
+    parsed = json.loads(res.stdout)
+    has_home = bool(parsed.get("hasHome", False))
+    by_path: dict[str, WatchTarget] = {}
+
+    for item in parsed.get("unfree", []):
+        path = normalize_pkg_dir(item.get("pos"))
+        name = item.get("pname") or ""
+        if path and name:
+            by_path[path] = WatchTarget(
+                name=name,
+                path=path,
+                unfree=True,
+                size_bytes=size_map.get(name, 0),
+            )
+
+    heavy_added = 0
+    for item in parsed.get("top", []):
+        if heavy_added >= top_limit:
+            break
+        path = normalize_pkg_dir(item.get("pos"))
+        if not path:
+            continue
+        name = item.get("query") or item.get("pname") or ""
+        is_unfree = bool(item.get("unfree", False))
+        size = size_map.get(name, 0)
+        if path in by_path:
+            existing = by_path[path]
+            by_path[path] = WatchTarget(
+                name=existing.name,
+                path=path,
+                unfree=existing.unfree or is_unfree,
+                size_bytes=max(existing.size_bytes, size),
+            )
+            continue
+        by_path[path] = WatchTarget(name=name, path=path, unfree=is_unfree, size_bytes=size)
+        heavy_added += 1
+
+    targets = sorted(by_path.values(), key=lambda t: (not t.unfree, -t.size_bytes, t.name))
+    return targets, has_home
+
+
+def fetch_prometheus_revs(start_ts: int, end_ts: int) -> tuple[dict[str, list[ChannelRev]], int, str]:
+    params = urllib.parse.urlencode(
+        {
+            "query": 'channel_revision{channel=~"nixos-unstable|nixpkgs-unstable"}',
+            "start": str(start_ts),
+            "end": str(end_ts),
+            "step": "21600",
+        }
+    )
+    url = f"{PROM_URL}?{params}"
+    req = urllib.request.Request(url, headers={"User-Agent": "nix-config-up-select/1"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            raw = resp.read()
+        payload = json.loads(raw)
+        if payload.get("status") != "success":
+            raise RuntimeError("prometheus status != success")
+        grouped: dict[str, list[ChannelRev]] = {"nixos-unstable": [], "nixpkgs-unstable": []}
+        for item in payload.get("data", {}).get("result", []):
+            metric = item.get("metric", {})
+            ch = metric.get("channel")
+            rev = metric.get("revision")
+            values = item.get("values") or []
+            if ch in grouped and rev and values:
+                grouped[ch].append(
+                    ChannelRev(
+                        channel=ch,
+                        rev=rev,
+                        observed_first=int(values[0][0]),
+                        observed_last=int(values[-1][0]),
+                    )
+                )
+        for ch in grouped:
+            grouped[ch].sort(key=lambda r: r.observed_first)
+        if grouped["nixos-unstable"] or grouped["nixpkgs-unstable"]:
+            return grouped, len(raw), "prometheus"
+    except (urllib.error.URLError, TimeoutError, ValueError, RuntimeError):
+        pass
+
+    return fetch_github_channel_fallback()
+
+
+def fetch_github_channel_fallback() -> tuple[dict[str, list[ChannelRev]], int, str]:
+    grouped: dict[str, list[ChannelRev]] = {"nixos-unstable": [], "nixpkgs-unstable": []}
+    total_bytes = 0
+    for ch in ("nixos-unstable", "nixpkgs-unstable"):
+        res = subprocess.run(
+            ["gh", "api", f"repos/NixOS/nixpkgs/commits?sha={ch}&per_page=20"],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        total_bytes += len(res.stdout.encode())
+        commits = json.loads(res.stdout)
+        seen: set[str] = set()
+        for c in reversed(commits):
+            sha = c["sha"]
+            if sha in seen:
+                continue
+            seen.add(sha)
+            ts = parse_iso(c["commit"]["committer"]["date"])
+            grouped[ch].append(
+                ChannelRev(channel=ch, rev=sha, observed_first=ts, observed_last=ts, committed_ts=ts)
+            )
+    return grouped, total_bytes, "gh-fallback"
+
+
+def fetch_rebuild_events(since_ts: int) -> tuple[list[RebuildEvent], int]:
+    since_date = fmt_iso_date(since_ts)
+    queries = [
+        ("wall", f'repo:NixOS/nixpkgs is:pr is:merged base:master label:"10.rebuild-darwin-stdenv" merged:>={since_date}'),
+        ("wall", f'repo:NixOS/nixpkgs is:pr is:merged base:master label:"10.rebuild-linux-stdenv" merged:>={since_date}'),
+        ("wall", f'repo:NixOS/nixpkgs is:pr is:merged base:master label:"10.rebuild-darwin: 5001+" merged:>={since_date}'),
+        ("wall", f'repo:NixOS/nixpkgs is:pr is:merged base:master label:"10.rebuild-linux: 5001+" merged:>={since_date}'),
+        ("mid", f'repo:NixOS/nixpkgs is:pr is:merged base:master label:"10.rebuild-darwin: 101-500" merged:>={since_date}'),
+        ("mid", f'repo:NixOS/nixpkgs is:pr is:merged base:master label:"10.rebuild-linux: 101-500" merged:>={since_date}'),
+    ]
+    blocks = "\n".join(
+        f'  q{i}: search(query: {json.dumps(q)}, type: ISSUE, first: 30) {{ nodes {{ ... on PullRequest {{ number title mergedAt }} }} }}'
+        for i, (_, q) in enumerate(queries)
+    )
+    res = subprocess.run(
+        ["gh", "api", "graphql", "-f", f"query={{\n{blocks}\n}}"],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        return [], 0
+
+    raw = res.stdout
+    data = json.loads(raw).get("data", {})
+    by_num: dict[int, RebuildEvent] = {}
+    for i, (sev, _) in enumerate(queries):
+        nodes = (data.get(f"q{i}") or {}).get("nodes") or []
+        for item in nodes:
+            if not isinstance(item, dict) or not item.get("mergedAt"):
+                continue
+            num = int(item["number"])
+            ev = RebuildEvent(
+                number=num,
+                title=item.get("title", ""),
+                merged_ts=parse_iso(item["mergedAt"]),
+                severity=sev,
+            )
+            prev = by_num.get(num)
+            if prev is None or (prev.severity != "wall" and sev == "wall"):
+                by_num[num] = ev
+
+    events = sorted(by_num.values(), key=lambda e: e.merged_ts)
+    return events, len(raw.encode())
+
+
+def fetch_graphql_details(
+    revs: list[str],
+    latest_ref: str,
+    since_ts: int,
+    targets: list[WatchTarget],
+) -> tuple[dict[str, int], dict[str, list[int]], int]:
+    unique_revs = list(dict.fromkeys(r for r in revs if r))
+    rev_fields = "\n".join(
+        f'    r{i}: object(oid: "{rev}") {{ ... on Commit {{ committedDate }} }}'
+        for i, rev in enumerate(unique_revs)
+    )
+    since_iso = fmt_iso_utc(since_ts)
+    path_fields = "\n".join(
+        f'        p{i}: history(first: 10, since: "{since_iso}", path: "{t.path}") {{ nodes {{ committedDate }} }}'
+        for i, t in enumerate(targets)
+    )
+
+    latest_block = ""
+    if latest_ref and targets:
+        latest_block = (
+            f'    latest: object(oid: "{latest_ref}") {{\n'
+            "      ... on Commit {\n"
+            f"{path_fields}\n"
+            "      }\n"
+            "    }"
+        )
+
+    query = (
+        "{\n"
+        '  repository(owner: "NixOS", name: "nixpkgs") {\n'
+        f"{rev_fields}\n"
+        f"{latest_block}\n"
+        "  }\n"
+        "}"
+    )
+
+    res = subprocess.run(
+        ["gh", "api", "graphql", "-f", f"query={query}"],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        return {}, {}, 0
+
+    raw = res.stdout
+    repo_data = json.loads(raw).get("data", {}).get("repository", {})
+
+    rev_ts: dict[str, int] = {}
+    for i, rev in enumerate(unique_revs):
+        node = repo_data.get(f"r{i}") or {}
+        if cdate := node.get("committedDate"):
+            rev_ts[rev] = parse_iso(cdate)
+
+    path_hits: dict[str, list[int]] = {}
+    latest_data = repo_data.get("latest") or {}
+    for i, t in enumerate(targets):
+        nodes = (latest_data.get(f"p{i}") or {}).get("nodes") or []
+        ts_list = sorted(parse_iso(n["committedDate"]) for n in nodes if n.get("committedDate"))
+        if ts_list:
+            path_hits[t.path] = ts_list
+
+    return rev_ts, path_hits, len(raw.encode())
+
+
+def epoch_index(ts: int, walls: list[RebuildEvent]) -> int:
+    return sum(1 for w in walls if w.merged_ts <= ts)
+
+
+def build_candidates(
+    lock: dict[str, tuple[str, int]],
+    channels: dict[str, list[ChannelRev]],
+    rev_ts: dict[str, int],
+    events: list[RebuildEvent],
+    targets: list[WatchTarget],
+    path_hits: dict[str, list[int]],
+    mode: str,
+) -> list[Candidate]:
+    cur_nixos_rev, cur_nixos_fallback = lock["nixpkgs"]
+    cur_nixos_ts = rev_ts.get(cur_nixos_rev, cur_nixos_fallback)
+
+    has_darwin = "nixpkgs-darwin" in lock
+    if has_darwin:
+        cur_darwin_rev, cur_darwin_fallback = lock["nixpkgs-darwin"]
+        cur_darwin_ts = rev_ts.get(cur_darwin_rev, cur_darwin_fallback)
+    else:
+        cur_darwin_rev, cur_darwin_ts = cur_nixos_rev, cur_nixos_ts
+
+    base_ts = min(cur_nixos_ts, cur_darwin_ts)
+    all_walls = [e for e in events if e.severity == "wall" and e.merged_ts > base_ts]
+    all_mids = [e for e in events if e.severity == "mid" and e.merged_ts > base_ts]
+
+    nixos_pts = sorted(
+        [
+            ChannelRev(
+                r.channel,
+                r.rev,
+                r.observed_first,
+                r.observed_last,
+                rev_ts.get(r.rev, r.observed_first),
+            )
+            for r in channels.get("nixos-unstable", [])
+            if rev_ts.get(r.rev, r.observed_first) >= cur_nixos_ts
+        ],
+        key=lambda r: r.committed_ts,
+    )
+    darwin_pts = sorted(
+        [
+            ChannelRev(
+                r.channel,
+                r.rev,
+                r.observed_first,
+                r.observed_last,
+                rev_ts.get(r.rev, r.observed_first),
+            )
+            for r in channels.get("nixpkgs-unstable", [])
+            if rev_ts.get(r.rev, r.observed_first) >= cur_darwin_ts
+        ],
+        key=lambda r: r.committed_ts,
+    )
+
+    if not any(r.rev == cur_nixos_rev for r in nixos_pts):
+        nixos_pts.insert(0, ChannelRev("nixos-unstable", cur_nixos_rev, cur_nixos_ts, cur_nixos_ts, cur_nixos_ts))
+    if has_darwin and not any(r.rev == cur_darwin_rev for r in darwin_pts):
+        darwin_pts.insert(0, ChannelRev("nixpkgs-unstable", cur_darwin_rev, cur_darwin_ts, cur_darwin_ts, cur_darwin_ts))
+
+    def make_candidate(
+        cand_mode: str, n_rev: str, n_ts: int, d_rev: str, d_ts: int, note: str
+    ) -> Candidate:
+        is_baseline = n_rev == cur_nixos_rev and d_rev == cur_darwin_rev
+        if is_baseline:
+            return Candidate(
+                mode=cand_mode,
+                epoch=0,
+                nixos_rev=n_rev,
+                nixos_ts=n_ts,
+                darwin_rev=d_rev,
+                darwin_ts=d_ts,
+                walls=(),
+                mids=(),
+                hit_unfree=(),
+                hit_heavy=(),
+                risk="基准",
+                note=note,
+            )
+
+        max_ts = max(n_ts if n_rev != cur_nixos_rev else cur_nixos_ts, d_ts if d_rev != cur_darwin_rev else cur_darwin_ts)
+        n_walls = [w for w in all_walls if cur_nixos_ts < w.merged_ts <= n_ts] if n_rev != cur_nixos_rev else []
+        d_walls = [w for w in all_walls if cur_darwin_ts < w.merged_ts <= d_ts] if (has_darwin and d_rev != cur_darwin_rev) else []
+        crossed_walls = tuple({w.number: w for w in (n_walls + d_walls)}.values())
+
+        n_mids = [m for m in all_mids if cur_nixos_ts < m.merged_ts <= n_ts] if n_rev != cur_nixos_rev else []
+        d_mids = [m for m in all_mids if cur_darwin_ts < m.merged_ts <= d_ts] if (has_darwin and d_rev != cur_darwin_rev) else []
+        crossed_mids = tuple({m.number: m for m in (n_mids + d_mids)}.values())
+
+        ref_base_ts = max(cur_nixos_ts, cur_darwin_ts) if (n_rev != cur_nixos_rev and d_rev != cur_darwin_rev) else (
+            cur_nixos_ts if n_rev != cur_nixos_rev else cur_darwin_ts
+        )
+        hit_unfree: list[str] = []
+        hit_heavy: list[str] = []
+        for t in targets:
+            hits = path_hits.get(t.path, [])
+            touched = any(ref_base_ts < ts <= max_ts for ts in hits)
+            if t.unfree and (touched or bool(crossed_walls)):
+                hit_unfree.append(t.name)
+            elif touched and not t.unfree:
+                hit_heavy.append(t.name)
+
+        ep = epoch_index(max_ts, all_walls)
+        if len(crossed_walls) >= 2:
+            risk = "极高"
+        elif crossed_walls or hit_unfree:
+            risk = "高"
+        elif crossed_mids or hit_heavy:
+            risk = "中"
+        else:
+            risk = "低"
+
+        return Candidate(
+            mode=cand_mode,
+            epoch=ep,
+            nixos_rev=n_rev,
+            nixos_ts=n_ts,
+            darwin_rev=d_rev,
+            darwin_ts=d_ts,
+            walls=crossed_walls,
+            mids=crossed_mids,
+            hit_unfree=tuple(hit_unfree),
+            hit_heavy=tuple(hit_heavy),
+            risk=risk,
+            note=note,
+        )
+
+    pairs: list[tuple[str, str, int, str, int, str]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+
+    def add_pair(m: str, nr: str, nt: int, dr: str, dt_val: int, note: str) -> None:
+        key = (nr, dr)
+        if key in seen_pairs:
+            return
+        seen_pairs.add(key)
+        pairs.append((m, nr, nt, dr, dt_val, note))
+
+    add_pair("当前", cur_nixos_rev, cur_nixos_ts, cur_darwin_rev, cur_darwin_ts, "当前 flake.lock")
+
+    if mode == "nixpkgs":
+        for n in nixos_pts:
+            if n.rev == cur_nixos_rev:
+                continue
+            add_pair("仅nixos", n.rev, n.committed_ts, cur_darwin_rev, cur_darwin_ts, "仅更新 nixpkgs")
+    elif mode == "nixpkgs-darwin" and has_darwin:
+        for d in darwin_pts:
+            if d.rev == cur_darwin_rev:
+                continue
+            add_pair("仅darwin", cur_nixos_rev, cur_nixos_ts, d.rev, d.committed_ts, "仅更新 nixpkgs-darwin")
+    else:
+        cur_ep = epoch_index(cur_nixos_ts, all_walls)
+        same_ep_darwin = [
+            d for d in darwin_pts if d.rev != cur_darwin_rev and epoch_index(d.committed_ts, all_walls) == cur_ep
+        ]
+        if has_darwin and same_ep_darwin:
+            latest_same = same_ep_darwin[-1]
+            add_pair(
+                "仅darwin",
+                cur_nixos_rev,
+                cur_nixos_ts,
+                latest_same.rev,
+                latest_same.committed_ts,
+                "同世代仅推进 darwin",
+            )
+
+        for n in nixos_pts:
+            if n.rev == cur_nixos_rev:
+                continue
+            if not has_darwin:
+                add_pair("nixos", n.rev, n.committed_ts, n.rev, n.committed_ts, "")
+                continue
+            n_ep = epoch_index(n.committed_ts, all_walls)
+            same_ep = [d for d in darwin_pts if epoch_index(d.committed_ts, all_walls) == n_ep]
+            pool = same_ep if same_ep else darwin_pts
+            best_d = min(pool, key=lambda d: abs(d.committed_ts - n.committed_ts))
+            diff_days = abs(best_d.committed_ts - n.committed_ts) / 86400
+            note = f"同世代 Δ{diff_days:.1f}d" if same_ep else f"跨世代 Δ{diff_days:.1f}d"
+            add_pair("双包对齐", n.rev, n.committed_ts, best_d.rev, best_d.committed_ts, note)
+
+        if has_darwin and nixos_pts and darwin_pts:
+            ln = nixos_pts[-1]
+            ld = darwin_pts[-1]
+            add_pair("最新双包", ln.rev, ln.committed_ts, ld.rev, ld.committed_ts, "两条通道最新点")
+
+    candidates = [make_candidate(*p) for p in pairs]
+    candidates.sort(key=lambda c: (c.epoch, max(c.nixos_ts, c.darwin_ts), c.mode != "当前"))
+    return candidates
+
+
+def format_hits(c: Candidate) -> str:
+    parts: list[str] = []
+    if c.hit_unfree:
+        parts.append("现编:" + ",".join(c.hit_unfree[:2]))
+    if c.hit_heavy:
+        shown = ",".join(c.hit_heavy[:3])
+        extra = f"+{len(c.hit_heavy) - 3}" if len(c.hit_heavy) > 3 else ""
+        parts.append("重包:" + shown + extra)
+    return " | ".join(parts) if parts else "-"
+
+
+def format_walls(c: Candidate) -> str:
+    parts: list[str] = []
+    if c.walls:
+        parts.append(f"{len(c.walls)}x大墙")
+    if c.mids:
+        parts.append(f"{len(c.mids)}x中墙")
+    return ",".join(parts) if parts else "0"
+
+
+def format_row(idx: int, c: Candidate, include_darwin: bool) -> str:
+    n_col = f"{fmt_date(c.nixos_ts)} {c.nixos_rev[:10]}"
+    d_col = f"{fmt_date(c.darwin_ts)} {c.darwin_rev[:10]}" if include_darwin else "-"
+    return (
+        f"{idx:>2d} | {pad_left(f'E{c.epoch}', 4)} | {pad_left(c.risk, 4)} | {pad_left(c.mode, 8)} | "
+        f"{pad_left(n_col, 16)} | {pad_left(d_col, 16)} | {pad_left(format_walls(c), 14)} | {format_hits(c)}"
+    )
+
+
+def print_header_summary(
+    host: str,
+    lock: dict[str, tuple[str, int]],
+    rev_ts: dict[str, int],
+    source: str,
+    total_bytes: int,
+    elapsed: float,
+    events: list[RebuildEvent],
+    targets: list[WatchTarget],
+) -> None:
+    n_rev, n_fb = lock["nixpkgs"]
+    n_ts = rev_ts.get(n_rev, n_fb)
+    line = f"当前锁定: nixpkgs={n_rev[:10]} ({fmt_iso_date(n_ts)})"
+    if "nixpkgs-darwin" in lock:
+        d_rev, d_fb = lock["nixpkgs-darwin"]
+        d_ts = rev_ts.get(d_rev, d_fb)
+        line += f" | nixpkgs-darwin={d_rev[:10]} ({fmt_iso_date(d_ts)})"
+    print(line)
+
+    unfree_names = [t.name for t in targets if t.unfree]
+    heavy_names = [t.name for t in targets if not t.unfree]
+    print(
+        f"自动监测({host}): unfree {len(unfree_names)} 个"
+        f"{' (' + ', '.join(unfree_names) + ')' if unfree_names else ''}"
+        f" | 重包 Top-{len(heavy_names)}"
+    )
+
+    walls = [e for e in events if e.severity == "wall"]
+    if walls:
+        wall_desc = "; ".join(f"#{w.number}({fmt_date(w.merged_ts)}) {truncate_text(w.title, 44)}" for w in walls)
+        print(f"大重建墙(stdenv/5001+): {wall_desc}")
+    else:
+        print("大重建墙(stdenv/5001+): 窗口内无")
+
+    print(f"预筛来源: {source} | 预筛网络流量: {fmt_bytes(total_bytes)} | 耗时: {elapsed:.2f}s")
+    print()
+
+
+def print_table(candidates: list[Candidate], include_darwin: bool) -> list[str]:
+    header = (
+        f"{'#':>2s} | {pad_left('世代', 4)} | {pad_left('风险', 4)} | {pad_left('模式', 8)} | "
+        f"{pad_left('nixpkgs(nixos)', 16)} | {pad_left('nixpkgs-darwin', 16)} | {pad_left('重建墙', 14)} | 命中本机 unfree/重包"
+    )
+    print(header)
+    print("-" * 116)
+    rows: list[str] = []
+    for idx, c in enumerate(candidates):
+        row = format_row(idx, c, include_darwin)
+        rows.append(row)
+        print(row)
+    return rows
+
+
+def choose_candidate(candidates: list[Candidate], include_darwin: bool) -> Candidate | None:
+    selectable = [c for c in candidates if c.risk != "基准"]
+    if not selectable:
+        print("当前已是最新推进点，无可选候选。", file=sys.stderr)
+        return None
+
+    rows = [format_row(idx, c, include_darwin) for idx, c in enumerate(selectable, start=1)]
+    header = "选择目标推进点（选中后仅拉该 1 组并运行 nix-plan 验算，未确认自动还原 flake.lock）"
+
+    if shutil.which("fzf") and sys.stdin.isatty() and sys.stdout.isatty():
+        res = subprocess.run(
+            ["fzf", "--reverse", "--height=60%", "--border", "--header", header],
+            input="\n".join(rows),
+            text=True,
+            capture_output=True,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return None
+        chosen_idx = int(res.stdout.strip().split("|", 1)[0].strip()) - 1
+        return selectable[chosen_idx]
+
+    print()
+    print(header)
+    for row in rows:
+        print(row)
+    while True:
+        try:
+            ans = input("输入编号（q 取消）: ").strip().lower()
+        except EOFError:
+            return None
+        if ans in ("", "q"):
+            return None
+        if ans.isdigit():
+            pos = int(ans) - 1
+            if 0 <= pos < len(selectable):
+                return selectable[pos]
+        print("无效编号，请重新输入。")
+
+
+def run_stage2_verify(
+    root: Path,
+    host: str,
+    has_home: bool,
+    lock: dict[str, tuple[str, int]],
+    cand: Candidate,
+) -> str:
+    lock_path = root / "flake.lock"
+    backup = lock_path.read_text()
+    cur_nixos_rev = lock["nixpkgs"][0]
+    cur_darwin_rev = lock.get("nixpkgs-darwin", (cur_nixos_rev, 0))[0]
+
+    cmd = ["nix", "flake", "lock"]
+    if cand.nixos_rev != cur_nixos_rev:
+        cmd.extend(["--override-input", "nixpkgs", f"github:NixOS/nixpkgs/{cand.nixos_rev}"])
+    if "nixpkgs-darwin" in lock and cand.darwin_rev != cur_darwin_rev:
+        cmd.extend(["--override-input", "nixpkgs-darwin", f"github:NixOS/nixpkgs/{cand.darwin_rev}"])
+
+    keep = False
+    try:
+        print(f"\n[阶段 2] 锁定选中点并调用 nix-plan 精确验算: {' '.join(cmd)}", file=sys.stderr)
+        res = subprocess.run(cmd, cwd=root)
+        if res.returncode != 0:
+            print("nix flake lock 失败，已还原 flake.lock", file=sys.stderr)
+            return "n"
+
+        nix_plan = root / "utils/script/just/nix-plan"
+        print(f"\n=== nix-plan {host} system ===")
+        subprocess.run([str(nix_plan), host, "system"], cwd=root)
+        if has_home:
+            print(f"\n=== nix-plan {host} home ===")
+            subprocess.run([str(nix_plan), host, "home"], cwd=root)
+
+        while True:
+            try:
+                ans = input("\n是否保留新 flake.lock？[y] 保留 / [r] 还原并重选 / [n] 放弃还原: ").strip().lower()
+            except EOFError:
+                ans = "n"
+            if ans == "y":
+                keep = True
+                print("已保留新 flake.lock。")
+                return "y"
+            if ans in ("r", "n"):
+                return ans
+    finally:
+        if not keep:
+            lock_path.write_text(backup)
+            print("已还原原 flake.lock。", file=sys.stderr)
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="just up --select",
+        description="轻量两段式挑选 nixpkgs / nixpkgs-darwin 低下载量推进点",
+    )
+    parser.add_argument(
+        "--list",
+        "--dry-run",
+        dest="list_only",
+        action="store_true",
+        help="仅打印预筛候选表，不进入交互选择、不改 flake.lock",
+    )
+    parser.add_argument(
+        "--target",
+        choices=("both", "nixpkgs", "nixpkgs-darwin"),
+        default="both",
+        help="选择范围：双底包同世代对齐（默认）或单底包",
+    )
+    parser.add_argument(
+        "--days",
+        type=int,
+        default=30,
+        help="最小回溯天数（自动扩展至覆盖当前 flake.lock 日期）",
+    )
+    parser.add_argument(
+        "--host",
+        default=None,
+        help="指定用于本地闭包扫描与 nix-plan 的主机名（默认读取 .host-profile）",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str]) -> int:
+    args = parse_args(argv)
+    t0 = time.monotonic()
+    root = repo_root()
+    host = detect_host(root, args.host)
+    lock = read_flake_lock(root)
+
+    now_ts = int(time.time())
+    lock_min_ts = min(ts for _, ts in lock.values())
+    window_start = min(lock_min_ts - 86400, now_ts - args.days * 86400)
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        local_fut = pool.submit(extract_local_watch_targets, root, host, 15)
+        chan_fut = pool.submit(fetch_prometheus_revs, window_start, now_ts)
+        evt_fut = pool.submit(fetch_rebuild_events, lock_min_ts)
+
+        targets, has_home = local_fut.result()
+        channels, chan_bytes, source = chan_fut.result()
+        events, evt_bytes = evt_fut.result()
+
+    all_revs = [rev for rev, _ in lock.values()]
+    for ch_list in channels.values():
+        all_revs.extend(r.rev for r in ch_list)
+
+    latest_candidates = [
+        ch_list[-1].rev
+        for ch_list in (channels.get("nixpkgs-unstable", []), channels.get("nixos-unstable", []))
+        if ch_list
+    ]
+    latest_ref = latest_candidates[0] if latest_candidates else lock["nixpkgs"][0]
+
+    rev_ts, path_hits, gql_bytes = fetch_graphql_details(all_revs, latest_ref, lock_min_ts, targets)
+    total_bytes = chan_bytes + evt_bytes + gql_bytes
+    elapsed = time.monotonic() - t0
+
+    include_darwin = "nixpkgs-darwin" in lock
+    candidates = build_candidates(lock, channels, rev_ts, events, targets, path_hits, args.target)
+
+    print_header_summary(host, lock, rev_ts, source, total_bytes, elapsed, events, targets)
+
+    if args.list_only:
+        print_table(candidates, include_darwin)
+        return 0
+
+    while True:
+        chosen = choose_candidate(candidates, include_darwin)
+        if chosen is None:
+            return 0
+        outcome = run_stage2_verify(root, host, has_home, lock, chosen)
+        if outcome != "r":
+            return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

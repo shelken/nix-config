@@ -184,10 +184,10 @@ hm-timing *args:
 check-ifd *args:
     @{{ justfile_directory() }}/utils/script/just/check_ifd.py {{ args }}
 
-# 更新整个输入
+# 更新输入；传 --select 交互式按重建世代与本机重包挑选底包推进点
 [group('flake')]
-up:
-    @nix flake update
+up *args:
+    @if [ "${1:-}" = "--select" ]; then shift; {{ justfile_directory() }}/utils/script/just/up-select "$@"; else nix flake update "$@"; fi
 
 # 列出没有被任何主机载入的功能模块文件（仅统计 git 已跟踪的 modules/features、modules/profiles）
 [group('flake')]
