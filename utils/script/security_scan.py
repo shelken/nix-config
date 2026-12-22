@@ -7,6 +7,8 @@ from http.client import HTTPException
 from pathlib import Path
 from urllib.request import urlopen
 
+APK_IMAGE = "alpine:3.23.8@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
+OPENWRT_URL = re.compile(r"https?://(?:github\.com/openwrt|git\.openwrt\.org/project)/([\w.-]+?)(?:\.git)?/?")
 IMG_RE = re.compile(r"(?P<ref>(?:[a-z0-9.-]+/)*[a-z0-9._-]+:[^\"'\s@]+@sha256:[a-f0-9]{64})")
 RENOVATE_NPM_RE = re.compile(
     r'# renovate:\s*datasource=npm\s+depName=(?P<dep>\S+)[ \t]*\n[^\n=]+=[ \t]*"(?P<ver>\d+\.\d+(?:\.\d+)?)"'
@@ -77,31 +79,65 @@ def _read_source(label, fetch, *args):
         return None
 
 
-def _published_versions(version: str, target: str) -> dict[str, str]:
+def _firmware_indexes(version: str, target: str) -> list[dict]:
     root = f"https://downloads.immortalwrt.org/releases/{version}"
 
-    def fetch(path: str) -> dict:
+    def fetch(path: str) -> bytes:
         with urlopen(f"{root}/{path}", timeout=20) as response:
-            return json.load(response)
+            return response.read()
+
+    def packages(path: str) -> list[dict]:
+        data = subprocess.check_output([
+            "docker", "run", "--rm", "--network=none", "-i", APK_IMAGE,
+            "apk", "adbdump", "--format", "json", "/dev/stdin",
+        ], input=fetch(path), timeout=60)
+        return json.loads(data)["packages"]
 
     profile = f"targets/{target}/profiles.json"
-    info = _read_source(profile, fetch, profile)
-    indexes = [f"targets/{target}/packages/index.json"]
+    info = _read_source(profile, lambda: json.loads(fetch(profile)))
+    indexes = [f"targets/{target}/packages/packages.adb"]
     if info is not None:
         arch = info["arch_packages"]
-        indexes.extend(f"packages/{arch}/{feed}/index.json" for feed in ("base", "luci", "packages", "routing", "telephony"))
+        kernel = info["linux_kernel"]
+        abi = "{version}-{release}-{vermagic}".format(**kernel)
+        indexes.append(f"targets/{target}/kmods/{abi}/packages.adb")
+        indexes.extend(f"packages/{arch}/{feed}/packages.adb" for feed in ("base", "luci", "packages", "routing", "telephony"))
     with ThreadPoolExecutor(max_workers=4) as pool:
-        results = pool.map(lambda path: _read_source(path, fetch, path), indexes)
-        return {k: v for index in results if index is not None for k, v in index["packages"].items()}
+        results = pool.map(lambda path: _read_source(path, packages, path), indexes)
+        return [package for index in results if index for package in index]
 
 
-def _firmware_sources(manifest: dict) -> dict[str, str]:
-    sources = {VARIANT_RE.sub("", name): name for name in manifest}
-    for source, name in (("openssl", "libopenssl"), ("musl", "libc"), ("hostapd", "wpad-openssl")):
-        if name in manifest:
+def _firmware_sources(manifest: dict, packages: list[dict]) -> tuple[dict, dict, set[str]]:
+    published = {}
+    sources = {name: name for name in manifest}
+    repos = {"openwrt"}
+
+    def associate(source: str, name: str) -> None:
+        repos.add(source)
+        if source in manifest:
+            return
+        current = sources.get(source)
+        if current is None or (len(name), name) < (len(current), current):
             sources[source] = name
-    sources.update({name: name for name in manifest})
-    return sources
+
+    for package in packages:
+        name = package["name"]
+        if name not in manifest:
+            aliases = [p for p in package.get("provides", []) if p in manifest and name.startswith(p)]
+            if not aliases:
+                continue
+            name = max(aliases, key=len)
+        published[name] = package["version"]
+        origin = package["origin"].split("/")
+        feed, source = origin[1], origin[-1]
+        if feed != "base":
+            repos.add(feed)
+        associate(source, name)
+        if upstream := OPENWRT_URL.fullmatch(package.get("url", "")):
+            associate(upstream[1], name)
+    if "libc" in manifest:
+        sources["musl"] = "libc"
+    return published, sources, repos
 
 
 def _openwrt_advisories(repo: str) -> list[dict]:
@@ -154,13 +190,13 @@ def _advisory_status(locked: str, affected: dict) -> str:
     return "低于修复版本" if left < right else "已达到公告修复版本"
 
 
-def _report_advisories(version: str, manifest: dict, sources: dict) -> bool:
+def _report_advisories(version: str, manifest: dict, sources: dict, candidates: set[str]) -> bool:
     pages = _read_source("OpenWrt 公开仓库列表", _github_pages, "orgs/openwrt/repos?type=public&per_page=100")
     if pages is None:
         return False
-    repos = sorted({repo["name"] for page in pages for repo in page})
+    repos = sorted({repo["name"] for page in pages for repo in page if repo["name"] in candidates})
     if not repos:
-        raise RuntimeError("OpenWrt 公开仓库列表为空")
+        raise RuntimeError("未找到固件对应的 OpenWrt 仓库")
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(lambda repo: _read_source(f"openwrt/{repo} 公告", _openwrt_advisories, repo), repos))
     scanned = sum(result is not None for result in results)
@@ -189,21 +225,19 @@ def _report_advisories(version: str, manifest: dict, sources: dict) -> bool:
         print(f"\n<details><summary>已达到公告修复版本（{len(reached)}）</summary>\n")
         print(header, *reached, sep="\n")
         print("\n</details>")
-    print(f"\n已读取 **{scanned}/{len(repos)}** 个 OpenWrt 公开仓库的安全公告。")
+    print(f"\n已读取 **{scanned}/{len(repos)}** 个固件相关仓库的安全公告。")
+    print("、".join(f"`{repo}`" for repo in repos))
+    print(f"OpenWrt 公告仓库 {scanned}/{len(repos)}: {', '.join(repos)}", file=sys.stderr)
     return scanned > 0
 
 
-def _firmware_security(version: str, revision: str, manifest: dict, published: dict) -> None:
-    sources = _firmware_sources(manifest)
-    have_advisories = _report_advisories(version, manifest, sources)
+def _report_security_commits(version: str, revision: str, manifest: dict, published: dict, sources: dict) -> bool:
     branch = "openwrt-" + version.rsplit(".", 1)[0]
     comparison = f"{revision}...{branch}"
     upstream = "immortalwrt/immortalwrt"
     pages = _read_source(branch, _github_pages, f"repos/{upstream}/compare/{comparison}?per_page=100")
     if pages is None:
-        if not published and not have_advisories:
-            raise RuntimeError("固件软件源、公告和发行分支均不可用")
-        return
+        return False
     print(f"\n### [ImmortalWrt {branch}](https://github.com/{upstream}/compare/{comparison}) 安全相关提交\n")
     print("按提交说明和包名筛选。分支合入时间与软件源发布时间可能不同。\n")
     fixes: dict[str, list[str]] = {}
@@ -221,6 +255,7 @@ def _firmware_security(version: str, revision: str, manifest: dict, published: d
         name = sources[source]
         links = " ".join(f"[{sha[:7]}](https://github.com/{upstream}/commit/{sha})" for sha in reversed(commits))
         print(f"| `{name}` | `{manifest[name]}` | `{published.get(name, '未查到')}` | `{patched or '待核实'}` | {links} |")
+    return True
 
 
 def _firmware_report(path: Path) -> None:
@@ -238,13 +273,20 @@ def _firmware_report(path: Path) -> None:
     print(f"Grype 扫描输入 **{counts['Grype']}/{total}**（{counts['Grype']/total:.1%}）。")
     print("跳过 " + "、".join(f"{k} {n}" for k, n in counts.items() if k != "Grype"))
     _firmware_changes(path, manifest)
-    published = _published_versions(version, target)
-    indexed = manifest.keys() & published.keys()
+    published, sources, candidates = _firmware_sources(manifest, _firmware_indexes(version, target))
+    indexed = published.keys()
+    print(f"APK 索引匹配 {len(indexed)}/{total} 个锁定包", file=sys.stderr)
+    missing = manifest.keys() - indexed
+    if missing:
+        print("\n未匹配到发布索引的锁定包：" + "、".join(sorted(missing)))
     print(f"\n已读取的 ImmortalWrt 软件源索引收录 **{len(indexed)}/{total}** 个锁定包。\n")
     for k in sorted(indexed):
         if published[k] != manifest[k]:
             print(f"- `{k}` 锁定 `{manifest[k]}`，软件源 `{published[k]}`")
-    _firmware_security(version, revision, manifest, published)
+    have_advisories = _report_advisories(version, manifest, sources, candidates)
+    have_commits = _report_security_commits(version, revision, manifest, published, sources)
+    if not published and not have_advisories and not have_commits:
+        raise RuntimeError("固件软件源、公告和发行分支均不可用")
 
 
 def extract(repo: Path, out: Path) -> None:
