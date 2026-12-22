@@ -1,4 +1,6 @@
 {
+  config,
+  lib,
   pkgs,
   ...
 }:
@@ -39,6 +41,15 @@ let
       '';
 in
 {
+  assertions = [
+    {
+      assertion =
+        lib.versions.majorMinor dtbSourceVersion
+        == lib.versions.majorMinor config.boot.kernelPackages.kernel.version;
+      message = "hk1box: dtbSourceVersion (${dtbSourceVersion}) 与内核大版本 (${config.boot.kernelPackages.kernel.version}) 不一致，请同步更新 hosts/hk1box/hardware.nix 的 dtbHeaders";
+    }
+  ];
+
   hardware.deviceTree = {
     enable = true;
     dtbSource = dtbs;
