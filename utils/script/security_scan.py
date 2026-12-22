@@ -104,8 +104,8 @@ def _firmware_sources(manifest: dict) -> dict[str, str]:
     return sources
 
 
-def _openwrt_advisories(feed: str) -> list[dict]:
-    pages = _github_pages(f"repos/openwrt/{feed}/security-advisories?per_page=100")
+def _openwrt_advisories(repo: str) -> list[dict]:
+    pages = _github_pages(f"repos/openwrt/{repo}/security-advisories?state=published&per_page=100")
     return [advisory for page in pages for advisory in page]
 
 
@@ -155,9 +155,13 @@ def _advisory_status(locked: str, affected: dict) -> str:
 
 
 def _report_advisories(version: str, manifest: dict, sources: dict) -> bool:
-    feeds = ("openwrt", "packages", "luci", "routing", "telephony")
+    pages = _github_pages("orgs/openwrt/repos?type=public&per_page=100")
+    repos = sorted({repo["name"] for page in pages for repo in page})
+    if not repos:
+        raise RuntimeError("OpenWrt 公开仓库列表为空")
     with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(lambda feed: _read_source(f"openwrt/{feed} 公告", _openwrt_advisories, feed), feeds))
+        results = list(pool.map(lambda repo: _read_source(f"openwrt/{repo} 公告", _openwrt_advisories, repo), repos))
+    scanned = sum(result is not None for result in results)
     pending, reached = [], []
     for advisories in results:
         for advisory in advisories or []:
@@ -183,7 +187,8 @@ def _report_advisories(version: str, manifest: dict, sources: dict) -> bool:
         print(f"\n<details><summary>已达到公告修复版本（{len(reached)}）</summary>\n")
         print(header, *reached, sep="\n")
         print("\n</details>")
-    return any(result is not None for result in results)
+    print(f"\n已读取 **{scanned}/{len(repos)}** 个 OpenWrt 公开仓库的安全公告。")
+    return scanned > 0
 
 
 def _firmware_security(version: str, revision: str, manifest: dict, published: dict) -> None:
