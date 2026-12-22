@@ -5,8 +5,11 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPException
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 
+APK_IMAGE = "alpine:3.23.8@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
+OPENWRT_URL = re.compile(r"https?://(?:github\.com/openwrt/|git\.openwrt\.org/(?:\?p=)?project/)([\w.-]+?)(?:\.git)?(?:[/?#;]|$)")
 IMG_RE = re.compile(r"(?P<ref>(?:[a-z0-9.-]+/)*[a-z0-9._-]+:[^\"'\s@]+@sha256:[a-f0-9]{64})")
 RENOVATE_NPM_RE = re.compile(
     r'# renovate:\s*datasource=npm\s+depName=(?P<dep>\S+)[ \t]*\n[^\n=]+=[ \t]*"(?P<ver>\d+\.\d+(?:\.\d+)?)"'
@@ -68,44 +71,91 @@ def _firmware_changes(path: Path, manifest: dict) -> None:
             print(f"| `{k}` | `{previous.get(k, '-')}` | `{manifest.get(k, '-')}` | {category} |")
 
 
-def _read_source(label, fetch, *args):
+def _read_source(label, fetch, *args, failure="报告不完整"):
     try:
         return fetch(*args)
     except (OSError, HTTPException, subprocess.SubprocessError, json.JSONDecodeError) as exc:
         print(f"{label}: {exc}", file=sys.stderr)
-        print(f"\n**报告不完整**，读取 `{label}` 失败（{type(exc).__name__}）。\n")
+        print(f"\n**{failure}**，读取 `{label}` 失败（{type(exc).__name__}）。\n")
         return None
 
 
-def _published_versions(version: str, target: str) -> dict[str, str]:
+def _download_indexes(indexes: list[str], fetch) -> list[bytes]:
+    def download(path: str):
+        return _read_source(path, fetch, f"{path}/packages.adb", failure="索引下载警告")
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return [data for data in pool.map(download, indexes) if data]
+
+
+def _firmware_indexes(version: str, target: str) -> list[dict]:
     root = f"https://downloads.immortalwrt.org/releases/{version}"
 
-    def fetch(path: str) -> dict:
+    def fetch(path: str) -> bytes:
         with urlopen(f"{root}/{path}", timeout=20) as response:
-            return json.load(response)
+            return response.read()
 
-    profile = f"targets/{target}/profiles.json"
-    info = _read_source(profile, fetch, profile)
-    indexes = [f"targets/{target}/packages/index.json"]
-    if info is not None:
-        arch = info["arch_packages"]
-        indexes.extend(f"packages/{arch}/{feed}/index.json" for feed in ("base", "luci", "packages", "routing", "telephony"))
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        results = pool.map(lambda path: _read_source(path, fetch, path), indexes)
-        return {k: v for index in results if index is not None for k, v in index["packages"].items()}
+    info = json.loads(fetch(f"targets/{target}/profiles.json"))
+    arch = info["arch_packages"]
+    abi = "{version}-{release}-{vermagic}".format(**info["linux_kernel"])
+    indexes = [f"targets/{target}/packages", f"targets/{target}/kmods/{abi}"]
+    indexes.extend(f"packages/{arch}/{feed}" for feed in ("base", "luci", "packages", "routing", "telephony"))
+    files = _download_indexes(indexes, fetch)
+    if not files:
+        return []
+    with TemporaryDirectory() as directory:
+        for i, data in enumerate(files):
+            Path(directory, f"{i}.adb").write_bytes(data)
+        output = subprocess.check_output([
+            "docker", "run", "--rm", "--network=none", "-v", f"{directory}:/indexes:ro", APK_IMAGE,
+            "sh", "-ec", r'for file in /indexes/*.adb; do apk adbdump --format json "$file"; printf "\036"; done',
+        ], timeout=90)
+    packages = []
+    for doc in output.split(b"\x1e"):
+        if doc.strip():
+            packages.extend(json.loads(doc)["packages"])
+    return packages
 
 
-def _firmware_sources(manifest: dict) -> dict[str, str]:
-    sources = {VARIANT_RE.sub("", name): name for name in manifest}
-    for source, name in (("openssl", "libopenssl"), ("musl", "libc"), ("hostapd", "wpad-openssl")):
-        if name in manifest:
-            sources[source] = name
-    sources.update({name: name for name in manifest})
-    return sources
+def _firmware_sources(manifest: dict, packages: list[dict]) -> tuple[dict, dict, dict]:
+    selected = {pkg["name"]: pkg for pkg in packages if pkg["name"] in manifest}
+    missing = manifest.keys() - selected.keys()
+    for pkg in packages:
+        for provided in pkg.get("provides", []):
+            alias = provided.partition("=")[0]
+            if alias not in missing or not pkg["name"].startswith(alias):
+                continue
+            if alias in selected and selected[alias]["name"] != pkg["name"]:
+                raise ValueError(f"APK 别名对应多个软件包：{alias}")
+            selected[alias] = pkg
+
+    published = {}
+    sources = {name: name for name in manifest}
+    feeds = {"openwrt"}
+    components = set()
+    for name in sorted(selected, key=lambda item: (len(item), item)):
+        package = selected[name]
+        origin = re.fullmatch(r"feeds/([^/]+)/(?:.*/)?([^/]+)", package.get("origin") or "")
+        if not origin:
+            continue
+        published[name] = package["version"]
+        if origin[1] != "base":
+            feeds.add(origin[1])
+        upstream = OPENWRT_URL.match(package.get("url") or "")
+        components.add(origin[2])
+        sources.setdefault(origin[2], name)
+        if upstream:
+            components.add(upstream[1])
+            sources.setdefault(upstream[1], name)
+    if "libc" in manifest:
+        sources["musl"] = "libc"
+    repos = {source: sources[source] for source in components}
+    repos.update(dict.fromkeys(feeds))
+    return published, sources, repos
 
 
-def _openwrt_advisories(feed: str) -> list[dict]:
-    pages = _github_pages(f"repos/openwrt/{feed}/security-advisories?per_page=100")
+def _openwrt_advisories(repo: str) -> list[dict]:
+    pages = _github_pages(f"repos/openwrt/{repo}/security-advisories?state=published&per_page=100")
     return [advisory for page in pages for advisory in page]
 
 
@@ -132,49 +182,101 @@ def _patch_version(source: str, sha: str) -> str:
     return f"{version}-r{fields['RELEASE']}" if "RELEASE" in fields else version
 
 
-def _advisory_status(locked: str, affected: dict) -> str:
-    bound = re.fullmatch(r"<\s*([^\s,]+)", (affected["vulnerable_version_range"] or "").strip())
-    fixes = (affected["patched_versions"] or "").split(",")
-    if not bound or bound[1] not in (v.strip() for v in fixes):
-        return "待核实"
+def _before(locked: str, bound: str) -> bool | None:
     pattern = r"(\d+(?:\.\d+)*)(?:~([0-9a-f]{7,40}))?(?:-r(\d+))?"
     current = re.fullmatch(pattern, locked)
-    fixed = re.fullmatch(pattern, bound[1])
-    if not current or not fixed or bool(current[2]) != bool(fixed[2]):
-        return "待核实"
+    limit = re.fullmatch(pattern, bound)
+    if not current or not limit or bool(current[2]) != bool(limit[2]):
+        return None
     left = tuple(map(int, current[1].split(".")))
-    right = tuple(map(int, fixed[1].split(".")))
+    right = tuple(map(int, limit[1].split(".")))
     if len(left) != len(right):
+        return None
+    if left != right:
+        return left < right
+    if current[2] != limit[2] or (limit[3] and not current[3]):
+        return None
+    return int(current[3] or 0) < int(limit[3] or 0)
+
+
+def _advisory_status(locked: str, affected: dict) -> str | None:
+    interval = (affected.get("vulnerable_version_range") or "").strip()
+    bounds = re.fullmatch(r"(?:>=\s*([^,\s]+)\s*,\s*)?<\s*([^,\s]+)", interval)
+    fixes = [v.strip() for v in (affected.get("patched_versions") or "").split(",")]
+    if not bounds or bounds[2] not in fixes:
         return "待核实"
-    if left == right:
-        if current[2] != fixed[2] or (fixed[3] and not current[3]):
+    if bounds[1]:
+        below = _before(locked, bounds[1])
+        if below is None:
             return "待核实"
-        if int(current[3] or 0) < int(fixed[3] or 0):
-            return "低于修复版本"
-    return "低于修复版本" if left < right else "已达到公告修复版本"
+        if below:
+            return None
+    upstream = locked.partition("-r")[0]
+    for fix in fixes:
+        if upstream == fix.partition("-r")[0] and _before(locked, fix) is False:
+            return "已达到公告修复版本"
+    if _before(locked, bounds[2]) is True:
+        return "低于修复版本"
+    if all(_before(locked, fix) is False for fix in fixes):
+        return "已达到公告修复版本"
+    return "待核实"
 
 
-def _report_advisories(version: str, manifest: dict, sources: dict) -> bool:
-    feeds = ("openwrt", "packages", "luci", "routing", "telephony")
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(lambda feed: _read_source(f"openwrt/{feed} 公告", _openwrt_advisories, feed), feeds))
-    pending, reached = [], []
-    for advisories in results:
-        for advisory in advisories or []:
-            for affected in advisory["vulnerabilities"]:
-                source = affected["package"]["name"].strip()
-                if source == "openwrt":
-                    name, locked, status = "固件", version, "待核实"
-                elif source in sources:
-                    name = sources[source]
-                    locked = manifest[name]
-                    status = _advisory_status(locked, affected)
-                else:
+def _advisory_packages(affected: dict, sources: dict, component: str | None) -> list[str]:
+    package = affected.get("package") or {}
+    label = (package.get("name") or "").replace("\u200b", "").strip().lower()
+    if not label:
+        return [component] if component else []
+    if label == "openwrt":
+        return ["固件"]
+    names = re.split(r"[,/\s()]+", label)
+    return sorted({sources[name] for name in names if name in sources})
+
+
+def _advisory_rows(advisory: dict, versions: dict, sources: dict, component: str | None):
+    priority = {"已达到公告修复版本": 0, "待核实": 1, "低于修复版本": 2}
+    findings = {}
+    other_branch = False
+    for affected in advisory.get("vulnerabilities") or [{}]:
+        for name in _advisory_packages(affected, sources, component):
+            if name == "固件":
+                branch = versions[name].rsplit(".", 1)[0]
+                upper = re.fullmatch(r"<\s*(\d+\.\d+)\.\d+", (affected.get("vulnerable_version_range") or "").strip())
+                if upper and upper[1] != branch:
+                    other_branch = True
                     continue
-                fixed = (affected["patched_versions"] or "未列出").strip()
-                link = f"[{advisory['cve_id'] or advisory['ghsa_id']}]({advisory['html_url']})"
+            status = _advisory_status(versions[name], affected)
+            if status is None:
+                continue
+            if name in findings and priority[status] < priority[findings[name][0]]:
+                continue
+            findings[name] = status, (affected.get("patched_versions") or "未列出").strip()
+    if findings.keys() - {"固件"}:
+        findings.pop("固件", None)
+    elif other_branch and not findings:
+        findings["固件"] = "待核实", "未列出当前分支"
+    link = f"[{advisory['cve_id'] or advisory['ghsa_id']}]({advisory['html_url']})"
+    for name, (status, fixed) in findings.items():
+        yield status, f"| `{name}` | `{versions[name]}` | `{fixed}` | {status} | {link} |"
+
+
+def _report_advisories(version: str, manifest: dict, sources: dict, candidates: dict) -> bool:
+    pages = _read_source("OpenWrt 公开仓库列表", _github_pages, "orgs/openwrt/repos?type=public&per_page=100")
+    if pages is None:
+        return False
+    repos = sorted({repo["name"] for page in pages for repo in page if repo["name"] in candidates})
+    if not repos:
+        raise RuntimeError("未找到固件对应的 OpenWrt 仓库")
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda repo: _read_source(f"openwrt/{repo} 公告", _openwrt_advisories, repo), repos))
+    scanned = sum(result is not None for result in results)
+    versions = manifest | {"固件": version}
+    pending, reached = [], []
+    for repo, advisories in zip(repos, results):
+        for advisory in advisories or []:
+            for status, row in _advisory_rows(advisory, versions, sources, candidates[repo]):
                 rows = reached if status == "已达到公告修复版本" else pending
-                rows.append(f"| `{name}` | `{locked}` | `{fixed}` | {status} | {link} |")
+                rows.append(row)
     print("\n### OpenWrt 公告（按包名关联，需核对 ImmortalWrt 回移补丁）\n")
     header = "| 软件包 | 锁定版本 | 公告修复版本 | 版本判断 | 公告 |\n|---|---|---|---|---|"
     if pending:
@@ -183,20 +285,19 @@ def _report_advisories(version: str, manifest: dict, sources: dict) -> bool:
         print(f"\n<details><summary>已达到公告修复版本（{len(reached)}）</summary>\n")
         print(header, *reached, sep="\n")
         print("\n</details>")
-    return any(result is not None for result in results)
+    print(f"\n已读取 **{scanned}/{len(repos)}** 个固件相关仓库的安全公告。")
+    print("、".join(f"`{repo}`" for repo in repos))
+    print(f"OpenWrt 公告仓库 {scanned}/{len(repos)}: {', '.join(repos)}", file=sys.stderr)
+    return scanned == len(repos)
 
 
-def _firmware_security(version: str, revision: str, manifest: dict, published: dict) -> None:
-    sources = _firmware_sources(manifest)
-    have_advisories = _report_advisories(version, manifest, sources)
+def _report_security_commits(version: str, revision: str, manifest: dict, published: dict, sources: dict) -> bool:
     branch = "openwrt-" + version.rsplit(".", 1)[0]
     comparison = f"{revision}...{branch}"
     upstream = "immortalwrt/immortalwrt"
     pages = _read_source(branch, _github_pages, f"repos/{upstream}/compare/{comparison}?per_page=100")
     if pages is None:
-        if not published and not have_advisories:
-            raise RuntimeError("固件软件源、公告和发行分支均不可用")
-        return
+        return False
     print(f"\n### [ImmortalWrt {branch}](https://github.com/{upstream}/compare/{comparison}) 安全相关提交\n")
     print("按提交说明和包名筛选。分支合入时间与软件源发布时间可能不同。\n")
     fixes: dict[str, list[str]] = {}
@@ -214,6 +315,7 @@ def _firmware_security(version: str, revision: str, manifest: dict, published: d
         name = sources[source]
         links = " ".join(f"[{sha[:7]}](https://github.com/{upstream}/commit/{sha})" for sha in reversed(commits))
         print(f"| `{name}` | `{manifest[name]}` | `{published.get(name, '未查到')}` | `{patched or '待核实'}` | {links} |")
+    return True
 
 
 def _firmware_report(path: Path) -> None:
@@ -231,13 +333,21 @@ def _firmware_report(path: Path) -> None:
     print(f"Grype 扫描输入 **{counts['Grype']}/{total}**（{counts['Grype']/total:.1%}）。")
     print("跳过 " + "、".join(f"{k} {n}" for k, n in counts.items() if k != "Grype"))
     _firmware_changes(path, manifest)
-    published = _published_versions(version, target)
-    indexed = manifest.keys() & published.keys()
+    packages = _read_source("APK 索引", _firmware_indexes, version, target)
+    published, sources, candidates = _firmware_sources(manifest, packages or [])
+    indexed = published.keys()
+    print(f"APK 索引匹配 {len(indexed)}/{total} 个锁定包", file=sys.stderr)
+    missing = manifest.keys() - indexed
+    if missing:
+        print("\n**报告不完整**，未匹配到发布索引的锁定包：" + "、".join(sorted(missing)))
     print(f"\n已读取的 ImmortalWrt 软件源索引收录 **{len(indexed)}/{total}** 个锁定包。\n")
     for k in sorted(indexed):
         if published[k] != manifest[k]:
             print(f"- `{k}` 锁定 `{manifest[k]}`，软件源 `{published[k]}`")
-    _firmware_security(version, revision, manifest, published)
+    have_advisories = _report_advisories(version, manifest, sources, candidates)
+    have_commits = _report_security_commits(version, revision, manifest, published, sources)
+    if missing or not have_advisories or not have_commits:
+        raise RuntimeError("固件安全检查不完整，请查看缺失的软件包或数据源")
 
 
 def extract(repo: Path, out: Path) -> None:
