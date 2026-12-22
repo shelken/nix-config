@@ -4,10 +4,13 @@
   customManagers: [
     {
       customType: "regex",
-      description: "服务声明里的容器镜像",
-      managerFilePatterns: ["/(^|/)hosts/.+/apps/.+\\.nix$/"],
+      description: "服务声明和固件安全检查中的容器镜像",
+      managerFilePatterns: [
+        "/(^|/)hosts/.+/apps/.+\\.nix$/",
+        "/^utils/script/security_scan\\.py$/",
+      ],
       matchStrings: [
-        'image = "(?<depName>[^"@]+):(?<currentValue>[^"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?"',
+        '(?:image|APK_IMAGE) = "(?<depName>[^"@]+):(?<currentValue>[^"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?"',
       ],
       datasourceTemplate: "docker",
     },
