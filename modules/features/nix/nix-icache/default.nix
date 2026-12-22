@@ -4,8 +4,8 @@ let
   npmRegistry = "${icache}/registry.npmjs.org/";
   brewArtifactDomain = "${icache}/ghcr.io";
   mirrors = [
-    "${icache}/cache.nixos.org"
-    "${icache}/nix-community.cachix.org"
+    "${icache}/cache.nixos.org?priority=10"
+    "${icache}/nix-community.cachix.org?priority=11"
   ];
   # 只改写 releases/download：icache 只放行这一类，latest 等会变的地址它会拒绝，必须留给原站
   miseUrlReplacements = {
