@@ -155,6 +155,11 @@ in
       config = lib.mkIf (!cfg.minimal) {
         home.packages = [ pkgs.chafa ] ++ collect pkgs "packages";
 
+        programs.mise.globalConfig.tools = {
+          # renovate: datasource=github-releases depName=rhysd/actionlint
+          actionlint = "1.7.12";
+        };
+
         shelken.neovim = {
           languages = nixLanguages;
           grammars = collect pkgs "grammars";

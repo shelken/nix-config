@@ -156,7 +156,6 @@ pkgs: {
     packages = [
       pkgs.just-lsp
       pkgs.buf
-      pkgs.actionlint
     ];
     lsp = [
       "just"
