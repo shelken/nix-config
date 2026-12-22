@@ -17,8 +17,8 @@
   ],
   packageRules: [
     {
-      description: "所有主机容器镜像统一锁 digest 并合为一个 PR",
-      matchFileNames: ["hosts/**/apps/**"],
+      description: "主机和固件扫描容器镜像统一锁 digest 并合为一个 PR",
+      matchFileNames: ["hosts/**/apps/**", "utils/script/security_scan.py"],
       matchDatasources: ["docker"],
       pinDigests: true,
       groupName: "container images",

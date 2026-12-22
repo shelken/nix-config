@@ -71,13 +71,21 @@ def _firmware_changes(path: Path, manifest: dict) -> None:
             print(f"| `{k}` | `{previous.get(k, '-')}` | `{manifest.get(k, '-')}` | {category} |")
 
 
-def _read_source(label, fetch, *args):
+def _read_source(label, fetch, *args, failure="报告不完整"):
     try:
         return fetch(*args)
     except (OSError, HTTPException, subprocess.SubprocessError, json.JSONDecodeError) as exc:
         print(f"{label}: {exc}", file=sys.stderr)
-        print(f"\n**报告不完整**，读取 `{label}` 失败（{type(exc).__name__}）。\n")
+        print(f"\n**{failure}**，读取 `{label}` 失败（{type(exc).__name__}）。\n")
         return None
+
+
+def _download_indexes(indexes: list[str], fetch) -> list[bytes]:
+    def download(path: str):
+        return _read_source(path, fetch, f"{path}/packages.adb", failure="索引下载警告")
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return [data for data in pool.map(download, indexes) if data]
 
 
 def _firmware_indexes(version: str, target: str) -> list[dict]:
@@ -92,12 +100,12 @@ def _firmware_indexes(version: str, target: str) -> list[dict]:
     abi = "{version}-{release}-{vermagic}".format(**info["linux_kernel"])
     indexes = [f"targets/{target}/packages", f"targets/{target}/kmods/{abi}"]
     indexes.extend(f"packages/{arch}/{feed}" for feed in ("base", "luci", "packages", "routing", "telephony"))
+    files = _download_indexes(indexes, fetch)
+    if not files:
+        return []
     with TemporaryDirectory() as directory:
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            downloads = pool.map(lambda path: _read_source(path, fetch, f"{path}/packages.adb"), indexes)
-            for i, data in enumerate(downloads):
-                if data:
-                    Path(directory, f"{i}.adb").write_bytes(data)
+        for i, data in enumerate(files):
+            Path(directory, f"{i}.adb").write_bytes(data)
         output = subprocess.check_output([
             "docker", "run", "--rm", "--network=none", "-v", f"{directory}:/indexes:ro", APK_IMAGE,
             "sh", "-ec", r'for file in /indexes/*.adb; do apk adbdump --format json "$file"; printf "\036"; done',
@@ -194,8 +202,8 @@ def _before(locked: str, bound: str) -> bool | None:
 def _advisory_status(locked: str, affected: dict) -> str | None:
     interval = (affected.get("vulnerable_version_range") or "").strip()
     bounds = re.fullmatch(r"(?:>=\s*([^,\s]+)\s*,\s*)?<\s*([^,\s]+)", interval)
-    fixes = (affected.get("patched_versions") or "").split(",")
-    if not bounds or bounds[2] not in (v.strip() for v in fixes):
+    fixes = [v.strip() for v in (affected.get("patched_versions") or "").split(",")]
+    if not bounds or bounds[2] not in fixes:
         return "待核实"
     if bounds[1]:
         below = _before(locked, bounds[1])
@@ -203,10 +211,15 @@ def _advisory_status(locked: str, affected: dict) -> str | None:
             return "待核实"
         if below:
             return None
-    vulnerable = _before(locked, bounds[2])
-    if vulnerable is None:
-        return "待核实"
-    return "低于修复版本" if vulnerable else "已达到公告修复版本"
+    upstream = locked.partition("-r")[0]
+    for fix in fixes:
+        if upstream == fix.partition("-r")[0] and _before(locked, fix) is False:
+            return "已达到公告修复版本"
+    if _before(locked, bounds[2]) is True:
+        return "低于修复版本"
+    if all(_before(locked, fix) is False for fix in fixes):
+        return "已达到公告修复版本"
+    return "待核实"
 
 
 def _advisory_packages(affected: dict, sources: dict, component: str | None) -> list[str]:
@@ -223,14 +236,25 @@ def _advisory_packages(affected: dict, sources: dict, component: str | None) -> 
 def _advisory_rows(advisory: dict, versions: dict, sources: dict, component: str | None):
     priority = {"已达到公告修复版本": 0, "待核实": 1, "低于修复版本": 2}
     findings = {}
+    other_branch = False
     for affected in advisory.get("vulnerabilities") or [{}]:
         for name in _advisory_packages(affected, sources, component):
+            if name == "固件":
+                branch = versions[name].rsplit(".", 1)[0]
+                upper = re.fullmatch(r"<\s*(\d+\.\d+)\.\d+", (affected.get("vulnerable_version_range") or "").strip())
+                if upper and upper[1] != branch:
+                    other_branch = True
+                    continue
             status = _advisory_status(versions[name], affected)
             if status is None:
                 continue
             if name in findings and priority[status] < priority[findings[name][0]]:
                 continue
             findings[name] = status, (affected.get("patched_versions") or "未列出").strip()
+    if findings.keys() - {"固件"}:
+        findings.pop("固件", None)
+    elif other_branch and not findings:
+        findings["固件"] = "待核实", "未列出当前分支"
     link = f"[{advisory['cve_id'] or advisory['ghsa_id']}]({advisory['html_url']})"
     for name, (status, fixed) in findings.items():
         yield status, f"| `{name}` | `{versions[name]}` | `{fixed}` | {status} | {link} |"
@@ -315,7 +339,7 @@ def _firmware_report(path: Path) -> None:
     print(f"APK 索引匹配 {len(indexed)}/{total} 个锁定包", file=sys.stderr)
     missing = manifest.keys() - indexed
     if missing:
-        print("\n未匹配到发布索引的锁定包：" + "、".join(sorted(missing)))
+        print("\n**报告不完整**，未匹配到发布索引的锁定包：" + "、".join(sorted(missing)))
     print(f"\n已读取的 ImmortalWrt 软件源索引收录 **{len(indexed)}/{total}** 个锁定包。\n")
     for k in sorted(indexed):
         if published[k] != manifest[k]:
