@@ -109,19 +109,48 @@ find_base() {
   done
   return 1
 }
+extract_tc() {
+  local p=$1
+  for pat in "glibc-[0-9]+\.[0-9]+-[0-9]+" "gcc-[0-9]+\.[0-9]+\.[0-9]+" "llvm-[0-9]+\.[0-9]+\.[0-9]+" "clang-[0-9]+\.[0-9]+\.[0-9]+" "go-[0-9]+\.[0-9]+\.[0-9]+" "nodejs-[0-9]+\.[0-9]+\.[0-9]+" "python3-[0-9]+\.[0-9]+\.[0-9]+"; do
+    local v=$(grep -Eo "/nix/store/[0-9a-z]{32}-${pat}$" "$p" | sed -E "s|.*/[0-9a-z]{32}-||" | sort -uV | tail -n1 || true)
+    [ -n "$v" ] && printf "%s\n" "$v"
+  done
+}
+tc_diff() {
+  local a=$1 b=$2
+  paste "$a" "$b" 2>/dev/null | awk -F"\t" "
+    \$1 != \$2 && \$1 != \"\" && \$2 != \"\" {
+      n=\$1; sub(/-[0-9].*/,\"\",n)
+      v1=\$1; sub(/^[^0-9]*/,\"\",v1)
+      v2=\$2; sub(/^[^0-9]*/,\"\",v2)
+      out = out (out==\"\"?\"\":\", \") n \" \" v1 \"→\" v2
+    }
+    END { print out }
+  "
+}
+overlap_pct() {
+  local a=$1 b=$2
+  local tot=$(wc -l < "$a")
+  (( tot == 0 )) && { echo 0; return; }
+  local hit=$(comm -12 "$a" "$b" | wc -l)
+  echo $(( hit * 100 / tot ))
+}
 fetch_release() {
-  local rel=$1 out=$2 pn_out=$3 rev_out=$4 dt_out=$5
+  local rel=$1 out=$2 pn_out=$3 rev_out=$4 dt_out=$5 tc_out=$6
   local key=$(echo "$rel" | tr "/" "_")
-  if [ ! -f "$cache/${key}.paths" ] || [ ! -f "$cache/${key}.pnames" ] || [ ! -f "$cache/${key}.rev" ] || [ ! -f "$cache/${key}.dt" ]; then
+  if [ ! -f "$cache/${key}.paths" ] || [ ! -f "$cache/${key}.pnames" ] || [ ! -f "$cache/${key}.rev" ] || [ ! -f "$cache/${key}.dt" ] || [ ! -f "$cache/${key}.tc" ]; then
     local hdr=$(mktemp "$tmp/hdr.XXXXXX")
     local tp=$(mktemp "$cache/${key}.paths.XXXXXX")
     local tn=$(mktemp "$cache/${key}.pnames.XXXXXX")
     local tr=$(mktemp "$cache/${key}.rev.XXXXXX")
     local td=$(mktemp "$cache/${key}.dt.XXXXXX")
+    local tt=$(mktemp "$cache/${key}.tc.XXXXXX")
     curl -sSL --retry 2 -D "$hdr" "https://releases.nixos.org/${rel}store-paths.xz" | xz -dc > "$tp"
     to_pnames < "$tp" > "$tn"
+    extract_tc "$tp" > "$tt"
     mv "$tp" "$cache/${key}.paths"
     mv "$tn" "$cache/${key}.pnames"
+    mv "$tt" "$cache/${key}.tc"
     curl -sSL --retry 2 "https://releases.nixos.org/${rel}git-revision" > "$tr"
     mv "$tr" "$cache/${key}.rev"
     local lm=$(grep -i "^last-modified:" "$hdr" | tail -n1 | sed "s/^[^:]*: //" | tr -d "\r" || true)
@@ -138,6 +167,7 @@ fetch_release() {
   [ -n "$pn_out" ]  && ln -sf "$cache/${key}.pnames" "$pn_out"
   [ -n "$rev_out" ] && cp "$cache/${key}.rev" "$rev_out"
   [ -n "$dt_out" ]  && cp "$cache/${key}.dt" "$dt_out"
+  [ -n "$tc_out" ]  && ln -sf "$cache/${key}.tc" "$tc_out"
 }
 
 cur_prefix nixos-unstable > "$tmp/nx_pref" &
@@ -157,31 +187,48 @@ mapfile -t np_list < "$tmp/np_list"
 base_nx=$(cat "$tmp/base_nx_rel")
 base_np=$(cat "$tmp/base_np_rel")
 
-mkdir -p "$tmp/nx" "$tmp/nx_pn" "$tmp/np" "$tmp/darwin_pn" "$tmp/meta"
-[ -n "$base_nx" ] && fetch_release "$base_nx" "$tmp/base_nx" "" "" "" &
-[ -n "$base_np" ] && fetch_release "$base_np" "$tmp/base_np" "" "" "" &
+mkdir -p "$tmp/nx" "$tmp/nx_pn" "$tmp/nx_tc" "$tmp/np" "$tmp/darwin_pn" "$tmp/meta"
+[ -n "$base_nx" ] && fetch_release "$base_nx" "$tmp/base_nx" "" "$tmp/meta/base_nx_rev" "" "$tmp/base_nx_tc" &
+[ -n "$base_np" ] && fetch_release "$base_np" "$tmp/base_np" "" "$tmp/meta/base_np_rev" "" "" &
 for i in "${!nx_list[@]}"; do
-  fetch_release "${nx_list[$i]}" "$tmp/nx/$i" "$tmp/nx_pn/$i" "$tmp/meta/nx_rev_$i" "$tmp/meta/nx_dt_$i" &
+  fetch_release "${nx_list[$i]}" "$tmp/nx/$i" "$tmp/nx_pn/$i" "$tmp/meta/nx_rev_$i" "$tmp/meta/nx_dt_$i" "$tmp/nx_tc/$i" &
 done
 for i in "${!np_list[@]}"; do
-  fetch_release "${np_list[$i]}" "$tmp/np/$i" "" "$tmp/meta/np_rev_$i" "$tmp/meta/np_dt_$i" &
+  fetch_release "${np_list[$i]}" "$tmp/np/$i" "" "$tmp/meta/np_rev_$i" "$tmp/meta/np_dt_$i" "" &
 done
 wait
 
 [ -e "$tmp/base_nx" ] || cp "$tmp/nx/0" "$tmp/base_nx"
 [ -e "$tmp/base_np" ] || cp "$tmp/np/0" "$tmp/base_np"
+[ -e "$tmp/base_nx_tc" ] || cp "$tmp/nx_tc/0" "$tmp/base_nx_tc"
 comm -13 "$tmp/base_nx" "$tmp/base_np" > "$tmp/base_darwin"
 comm -12 "$tmp/darwin_paths" "$tmp/base_darwin" | to_pnames > "$tmp/my_darwin" &
 comm -12 "$tmp/linux_paths"  "$tmp/base_nx"     | to_pnames > "$tmp/my_linux" &
+wait
 
+nx_gen=(0)
+nx_step=(0)
+for ((i=1; i<${#nx_list[@]}; i++)); do
+  pct=$(overlap_pct "$tmp/nx/$((i-1))" "$tmp/nx/$i")
+  nx_step[$i]=$pct
+  if (( pct >= 50 )); then
+    nx_gen[$i]=${nx_gen[$((i-1))]}
+  else
+    nx_gen[$i]=$(( ${nx_gen[$((i-1))]} + 1 ))
+  fi
+done
+n_gen=$(( ${nx_gen[$((${#nx_list[@]}-1))]} + 1 ))
+
+np_match=()
+np_match_pct=()
 for i in "${!np_list[@]}"; do
-  np_pre=$(echo "${np_list[$i]}" | sed -E "s|.*pre([0-9]+)\..*|\1|")
-  best_j=0 best_diff=999999999
+  best_j=0 best_pct=0
   for j in "${!nx_list[@]}"; do
-    nx_pre=$(echo "${nx_list[$j]}" | sed -E "s|.*pre([0-9]+)\..*|\1|")
-    diff=$(( np_pre > nx_pre ? np_pre - nx_pre : nx_pre - np_pre ))
-    (( diff < best_diff )) && { best_diff=$diff; best_j=$j; }
+    pct=$(overlap_pct "$tmp/nx/$j" "$tmp/np/$i")
+    (( pct > best_pct )) && { best_pct=$pct; best_j=$j; }
   done
+  np_match[$i]=$best_j
+  np_match_pct[$i]=$best_pct
   (
     ck="$cache/dpn_$(basename "$(readlink -f "$tmp/nx/$best_j")" .paths)__$(basename "$(readlink -f "$tmp/np/$i")" .paths)"
     if [ ! -f "$ck" ]; then
@@ -194,45 +241,106 @@ for i in "${!np_list[@]}"; do
 done
 wait
 
-overlap() {
-  awk -v t="$1" "BEGIN{while((getline l<t)>0){split(l,a,\"\t\");s[a[1]]=a[2];tb+=a[2]}} (\$0 in s){hb+=s[\$0]} END{printf \"%3.0f%%\", (tb>0?hb*100/tb:0)}" "$2"
-}
+np_step=(0)
+for ((i=1; i<${#np_list[@]}; i++)); do
+  np_step[$i]=$(overlap_pct "$tmp/np/$((i-1))" "$tmp/np/$i")
+done
 
-best_nx="" best_np=""
-echo "Linux（${n_linux} 台，覆盖 $(wc -l < "$tmp/my_linux" | tr -d " ") 个上游包）"
-for i in "${!nx_list[@]}"; do
-  rev=$(cat "$tmp/meta/nx_rev_$i")
-  dt=$(cat "$tmp/meta/nx_dt_$i")
-  pct=$(overlap "$tmp/linux.tsv" "$tmp/nx/$i")
-  miss=$(comm -23 "$tmp/my_linux" "$tmp/nx_pn/$i" | tr "\n" " " | sed "s/ *$//")
-  if [ -z "$miss" ]; then
-    best_nx=$rev
-    printf "  %s  %-10s  复用 %s  ✅ 全部有缓存\n" "$dt" "${rev:0:10}" "$pct"
+n_my_nx=$(wc -l < "$tmp/my_linux" | tr -d " ")
+n_my_np=$(wc -l < "$tmp/my_darwin" | tr -d " ")
+echo "扫描节点: ${RUNNER_LABEL}，${n_linux} Linux / ${n_darwin} Mac，覆盖 Linux ${n_my_nx} + Mac ${n_my_np} 个上游包"
+echo "当前锁定: Linux ${cur_nx:0:10}  |  Mac ${cur_np:0:10}"
+
+best_nx="" best_np="" best_align=0
+for ((g=0; g<n_gen; g++)); do
+  g_nx=() g_np=()
+  for i in "${!nx_list[@]}"; do
+    (( nx_gen[i] == g )) && g_nx+=("$i")
+  done
+  for i in "${!np_list[@]}"; do
+    (( np_match_pct[i] >= 50 && nx_gen[np_match[i]] == g )) && g_np+=("$i")
+  done
+
+  first_nx=${g_nx[0]}
+  if (( g == 0 )); then
+    wall_pct=$(overlap_pct "$tmp/base_nx" "$tmp/nx/$first_nx")
+    diff_txt=$(tc_diff "$tmp/base_nx_tc" "$tmp/nx_tc/$first_nx")
+    if (( wall_pct < 50 )); then
+      wall_note="与当前锁定隔重建墙（${wall_pct}% 复用${diff_txt:+；$diff_txt}）"
+    else
+      wall_note="与当前锁定同代（${wall_pct}% 复用${diff_txt:+；$diff_txt}）"
+    fi
   else
-    printf "  %s  %-10s  复用 %s  ❌ 缺: %s\n" "$dt" "${rev:0:10}" "$pct" "$miss"
+    prev_last=$(( first_nx - 1 ))
+    diff_txt=$(tc_diff "$tmp/nx_tc/$prev_last" "$tmp/nx_tc/$first_nx")
+    wall_note="与世代 $g 隔重建墙（${nx_step[$first_nx]}% 复用${diff_txt:+；$diff_txt}）"
+  fi
+
+  echo ""
+  echo "─── 世代 $((g+1))  ← ${wall_note}"
+
+  cat "${g_nx[@]/#/$tmp/nx_pn/}" | sort -u > "$tmp/g_nx_union"
+  g_nx_drop=$(comm -23 "$tmp/my_linux" "$tmp/g_nx_union" | tr "\n" " " | sed "s/ *$//")
+  g_best_nx=""
+  echo "  Linux:"
+  for idx in "${!g_nx[@]}"; do
+    i=${g_nx[$idx]}
+    rev=$(cat "$tmp/meta/nx_rev_$i")
+    dt=$(cat "$tmp/meta/nx_dt_$i")
+    miss=$(comm -23 "$tmp/my_linux" "$tmp/nx_pn/$i" | comm -12 - "$tmp/g_nx_union" | tr "\n" " " | sed "s/ *$//")
+    step=""
+    (( idx > 0 )) && step="同代复用 ${nx_step[$i]}%  "
+    if [ -z "$miss" ]; then
+      g_best_nx=$rev
+      printf "    %s  %-10s  %s✅ 代内无缺包\n" "$dt" "${rev:0:10}" "$step"
+    else
+      printf "    %s  %-10s  %s⚠️ 代内少: %s\n" "$dt" "${rev:0:10}" "$step" "$miss"
+    fi
+  done
+
+  g_best_np="" g_np_drop=""
+  if (( ${#g_np[@]} > 0 )); then
+    cat "${g_np[@]/#/$tmp/darwin_pn/}" | sort -u > "$tmp/g_np_union"
+    g_np_drop=$(comm -23 "$tmp/my_darwin" "$tmp/g_np_union" | tr "\n" " " | sed "s/ *$//")
+    echo "  Mac:"
+    for idx in "${!g_np[@]}"; do
+      i=${g_np[$idx]}
+      rev=$(cat "$tmp/meta/np_rev_$i")
+      dt=$(cat "$tmp/meta/np_dt_$i")
+      miss=$(comm -23 "$tmp/my_darwin" "$tmp/darwin_pn/$i" | comm -12 - "$tmp/g_np_union" | tr "\n" " " | sed "s/ *$//")
+      step=""
+      (( idx > 0 )) && step="同代复用 ${np_step[$i]}%  "
+      if [ -z "$miss" ]; then
+        g_best_np=$rev
+        printf "    %s  %-10s  %s✅ 代内无缺包\n" "$dt" "${rev:0:10}" "$step"
+      else
+        printf "    %s  %-10s  %s⚠️ 代内少: %s\n" "$dt" "${rev:0:10}" "$step" "$miss"
+      fi
+    done
+  fi
+
+  if [ -n "$g_nx_drop" ] || [ -n "$g_np_drop" ]; then
+    echo "  跨代改名/移除（该代所有点均无）: ${g_nx_drop:+Linux[$g_nx_drop] }${g_np_drop:+Mac[$g_np_drop]}"
+  fi
+
+  if [ -n "$g_best_nx" ] && [ -n "$g_best_np" ]; then
+    best_nx=$g_best_nx
+    best_np=$g_best_np
+    bn_f="" bp_f=""
+    for i in "${g_nx[@]}"; do [ "$(cat "$tmp/meta/nx_rev_$i")" = "$best_nx" ] && bn_f="$tmp/nx/$i"; done
+    for i in "${g_np[@]}"; do [ "$(cat "$tmp/meta/np_rev_$i")" = "$best_np" ] && bp_f="$tmp/np/$i"; done
+    [ -n "$bn_f" ] && [ -n "$bp_f" ] && best_align=$(overlap_pct "$bn_f" "$bp_f")
   fi
 done
 
 echo ""
-echo "Mac（${n_darwin} 台，覆盖 $(wc -l < "$tmp/my_darwin" | tr -d " ") 个上游包）"
-for i in "${!np_list[@]}"; do
-  rev=$(cat "$tmp/meta/np_rev_$i")
-  dt=$(cat "$tmp/meta/np_dt_$i")
-  pct=$(overlap "$tmp/darwin.tsv" "$tmp/np/$i")
-  miss=$(comm -23 "$tmp/my_darwin" "$tmp/darwin_pn/$i" | tr "\n" " " | sed "s/ *$//")
-  if [ -z "$miss" ]; then
-    best_np=$rev
-    printf "  %s  %-10s  复用 %s  ✅ 全部有缓存\n" "$dt" "${rev:0:10}" "$pct"
-  else
-    printf "  %s  %-10s  复用 %s  ❌ 缺: %s\n" "$dt" "${rev:0:10}" "$pct" "$miss"
-  fi
-done
-
-echo ""
-[ -z "$best_nx" ] && best_nx=$(cat "$tmp/meta/nx_rev_$((${#nx_list[@]}-1))")
-[ -z "$best_np" ] && best_np=$(cat "$tmp/meta/np_rev_$((${#np_list[@]}-1))")
-echo "锁定命令:"
-echo "  just up-check --apply $best_nx $best_np"
+if [ -n "$best_nx" ] && [ -n "$best_np" ]; then
+  echo "同代推荐（Linux ∩ Mac = ${best_align}%，全设备代内无缺包）:"
+  echo "  just up-check --apply $best_nx $best_np"
+else
+  echo "未找到同代完整配对，请增大 -n 数量或检查上方世代。"
+fi
+echo "提示: 锁定后跑 just plan <主机> 查看该对 commit 的精确编译链与下载 MiB。"
 '
 
 emit_paths() {
@@ -243,9 +351,7 @@ emit_paths() {
 }
 
 if [ -n "$runner" ]; then
-  echo "扫描节点: $runner（0 本机流量）"
-  emit_paths | ssh -o BatchMode=yes "$runner" "bash -c $(printf %q "$remote_script") _ $cur_nx $cur_np $count $n_linux $n_darwin"
+  emit_paths | ssh -o BatchMode=yes "$runner" "RUNNER_LABEL=$(printf %q "$runner（0 本机流量）") bash -c $(printf %q "$remote_script") _ $cur_nx $cur_np $count $n_linux $n_darwin"
 else
-  echo "扫描节点: 本机"
-  emit_paths | bash -c "$remote_script" _ "$cur_nx" "$cur_np" "$count" "$n_linux" "$n_darwin"
+  emit_paths | RUNNER_LABEL="本机" bash -c "$remote_script" _ "$cur_nx" "$cur_np" "$count" "$n_linux" "$n_darwin"
 fi
