@@ -63,35 +63,14 @@ def usage() -> None:
 
 
 CONTROL_DIR = "/tmp/nix-plan-ssh"
-
-
-def ssh(host: str, script: str) -> str:
-    res = subprocess.run(
-        [
-            "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "Compression=yes",
-            "-o", "ControlMaster=auto", "-o", "ControlPersist=600",
-            "-o", f"ControlPath={CONTROL_DIR}/%C", host, script,
-        ],
-        capture_output=True, text=True,
-    )
-    if res.returncode:
-        raise RuntimeError(res.stderr.strip() or f"ssh 退出码 {res.returncode}")
-    return res.stdout
-
-
-def read_cache(path: str, key: list) -> dict:
-    try:
-        with open(path) as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return {}
-    return data if data.get("key") == key else {}
-
-
-def write_cache(path: str, key: list, value: dict) -> dict:
-    with open(path, "w") as f:
-        json.dump({"key": key, **value}, f)
-    return value
+SSH_OPTS = [
+    "-o", "BatchMode=yes",
+    "-o", "ConnectTimeout=10",
+    "-o", "Compression=yes",
+    "-o", "ControlMaster=auto",
+    "-o", "ControlPersist=600",
+    "-o", f"ControlPath={CONTROL_DIR}/%C",
+]
 
 
 def host_meta(host: str) -> dict:
@@ -130,6 +109,32 @@ def deploy_diff_lines(host: str, host_type: str) -> list[str]:
     return details if status == "需部署" else ["改动：无"]
 
 
+def run_remote_dry_run(host: str, drv: str) -> tuple[list[str], list[str], str]:
+    env = {**os.environ, "NIX_SSHOPTS": " ".join(SSH_OPTS)}
+    copy_res = subprocess.run(
+        ["nix", "copy", "--derivation", "--to", f"ssh-ng://{host}", drv],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if copy_res.returncode:
+        raise RuntimeError(copy_res.stderr.strip() or f"nix copy 退出码 {copy_res.returncode}")
+    print(f"远端 dry-run {host} ...", file=sys.stderr)
+    res = subprocess.run(
+        [
+            "ssh",
+            *SSH_OPTS,
+            host,
+            f"nix --extra-experimental-features nix-command build --dry-run '{drv}^*'",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode:
+        raise RuntimeError(res.stderr.strip() or f"远端 dry-run 退出码 {res.returncode}")
+    return parse_dry_run(res.stderr)
+
+
 def deploy_plan(
     host: str, installable: str, meta: dict
 ) -> tuple[list[str], list[str], list[str], str]:
@@ -146,29 +151,17 @@ def deploy_plan(
             built_paths, fetched_paths, fetch_summary = run_dry_run(installable)
         return diff, built_paths, fetched_paths, fetch_summary
 
-    cur, prof = ssh(
-        host, "readlink -f /run/current-system; readlink -f /nix/var/nix/profiles/system"
-    ).split()
     drv = eval_drv(installable)
-    result_path = f"/tmp/nix-plan-{host}-result.json"
-    key = [drv, cur, prof]
-    if cached := read_cache(result_path, key):
-        return cached["diff"], cached["built"], [], ""
-    old_path = f"/tmp/nix-plan-{host}-old.json"
-    old = read_cache(old_path, [cur, prof])
+    probe_result = dd.probe(host, CONTROL_DIR)
     probe: Future = Future()
+    probe.set_result(probe_result)
     with ThreadPoolExecutor(2) as pool:
-        old_f = None if old else pool.submit(ssh, host, f"nix-store -qR $(nix-store -q --deriver {prof})")
+        dry_f = pool.submit(run_remote_dry_run, host, drv)
         check_f = pool.submit(dd.check, host, host_type, probe, CONTROL_DIR)
-        probe.set_result(dd.probe(host, CONTROL_DIR))
-        if old_f:
-            old = write_cache(old_path, [cur, prof], {"paths": old_f.result().split()})
         status, details, _ = check_f.result()
+        built, fetched, fetch_summary = dry_f.result()
     diff = details if status == "需部署" else ["改动：无"]
-    new = set(subprocess.run(["nix-store", "-qR", drv], capture_output=True, text=True).stdout.split())
-    built = sorted(p for p in new - set(old["paths"]) if p.endswith(".drv"))
-    write_cache(result_path, key, {"diff": diff, "built": built})
-    return diff, built, [], ""
+    return diff, built, fetched, fetch_summary
 
 
 def resolve_installable(argv: list[str]) -> tuple[str, str | None, dict]:
@@ -197,18 +190,12 @@ def resolve_installable(argv: list[str]) -> tuple[str, str | None, dict]:
     sys.exit(1)
 
 
-def run_dry_run(installable: str) -> tuple[list[str], list[str], str]:
-    print(f"求值 {installable} ...", file=sys.stderr)
-    res = subprocess.run(["nix", "build", installable, "--dry-run"], capture_output=True, text=True)
-    if res.returncode != 0:
-        sys.stderr.write(res.stderr)
-        sys.exit(res.returncode)
-
+def parse_dry_run(output: str) -> tuple[list[str], list[str], str]:
     built_drvs: list[str] = []
     fetched: list[str] = []
     fetch_summary = ""
     section = ""
-    for line in res.stderr.splitlines():
+    for line in output.splitlines():
         if line.endswith("will be built:"):
             section = "build"
             continue
@@ -223,7 +210,7 @@ def run_dry_run(installable: str) -> tuple[list[str], list[str], str]:
         stripped = line.strip()
         if stripped.startswith("/nix/store/"):
             if section == "build":
-                built_drvs.append(stripped)
+                built_drvs.append(stripped.split("^", 1)[0])
             elif section == "fetch":
                 fetched.append(stripped)
         elif stripped == "":
@@ -232,8 +219,18 @@ def run_dry_run(installable: str) -> tuple[list[str], list[str], str]:
     return built_drvs, fetched, fetch_summary
 
 
+def run_dry_run(installable: str) -> tuple[list[str], list[str], str]:
+    print(f"求值 {installable} ...", file=sys.stderr)
+    res = subprocess.run(["nix", "build", installable, "--dry-run"], capture_output=True, text=True)
+    if res.returncode != 0:
+        sys.stderr.write(res.stderr)
+        sys.exit(res.returncode)
+    return parse_dry_run(res.stderr)
+
+
 def load_derivations(drv_paths: list[str]) -> dict[str, dict]:
-    existing = [p for p in dict.fromkeys(drv_paths) if os.path.exists(p)]
+    cleaned = [p.split("^", 1)[0] for p in drv_paths]
+    existing = [p for p in dict.fromkeys(cleaned) if os.path.exists(p)]
     if not existing:
         return {}
     res = subprocess.run(["nix", "derivation", "show", *existing], capture_output=True, text=True)
@@ -259,7 +256,7 @@ def merge_attrs(drv: dict) -> dict:
 
 
 def is_build_env(drv: dict, attrs: dict) -> bool:
-    if attrs.get("paths") or attrs.get("pkgs"):
+    if attrs.get("paths") or attrs.get("pkgs") or attrs.get("chosenOutputs"):
         return True
     return any("buildenv" in str(a) for a in (drv.get("args") or []))
 
@@ -284,7 +281,20 @@ def extract_build_tools(drv: dict, attrs: dict) -> list[str]:
     return names
 
 
+def is_binary_wrapper_only(tools: list[str]) -> bool:
+    has_hook = any(name.startswith("make-binary-wrapper-hook") for name in tools)
+    has_no_cc_stdenv = any(re.match(r"^stdenv-(linux|darwin)-no-cc", name) for name in tools)
+    if not (has_hook and has_no_cc_stdenv):
+        return False
+    compilers = [
+        name for name in tools if COMPILER_INPUT_RE.match(name) or CC_STDENV_RE.match(name)
+    ]
+    return bool(compilers) and all(re.match(r"^(gcc|clang)-wrapper-[0-9]", name) for name in compilers)
+
+
 def detect_lang(tool_names: list[str]) -> str:
+    if is_binary_wrapper_only(tool_names):
+        return "wrapper"
     joined = " ".join(tool_names)
     for pattern, lang in LANG_RULES:
         if pattern.search(joined):
@@ -302,9 +312,6 @@ def classify_built(drvs: dict[str, dict]) -> tuple[list[tuple[str, str]], dict[s
         if attrs.get("outputHash"):
             n_fetch += 1
             continue
-        if is_build_env(drv, attrs):
-            n_gen += 1
-            continue
 
         tools = extract_build_tools(drv, attrs)
         has_compiler = any(
@@ -313,6 +320,8 @@ def classify_built(drvs: dict[str, dict]) -> tuple[list[tuple[str, str]], dict[s
         if has_compiler:
             builds.append((detect_lang(tools), strip_store_name(path)))
             compile_drvs[path] = drv
+        elif is_build_env(drv, attrs):
+            n_gen += 1
         else:
             n_gen += 1
     return sorted(builds, key=lambda x: (x[0], x[1])), compile_drvs, n_fetch, n_gen
@@ -378,7 +387,11 @@ def main() -> None:
     installable, host, meta = resolve_installable(sys.argv[1:])
     if meta:
         os.makedirs(CONTROL_DIR, exist_ok=True)
-        diff, built_paths, fetched_paths, fetch_summary = deploy_plan(host, installable, meta)
+        try:
+            diff, built_paths, fetched_paths, fetch_summary = deploy_plan(host, installable, meta)
+        except RuntimeError as err:
+            print(str(err), file=sys.stderr)
+            sys.exit(1)
         for line in diff:
             print(line)
     else:
