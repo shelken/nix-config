@@ -155,7 +155,9 @@ def _advisory_status(locked: str, affected: dict) -> str:
 
 
 def _report_advisories(version: str, manifest: dict, sources: dict) -> bool:
-    pages = _github_pages("orgs/openwrt/repos?type=public&per_page=100")
+    pages = _read_source("OpenWrt 公开仓库列表", _github_pages, "orgs/openwrt/repos?type=public&per_page=100")
+    if pages is None:
+        return False
     repos = sorted({repo["name"] for page in pages for repo in page})
     if not repos:
         raise RuntimeError("OpenWrt 公开仓库列表为空")
