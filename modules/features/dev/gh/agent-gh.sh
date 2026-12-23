@@ -72,14 +72,18 @@ should_append_footer() {
   return 1
 }
 
+sanitize_footer_token() {
+  printf '%s' "${1//[^A-Za-z0-9._-]/}"
+}
+
 build_footer() {
-  local harness=${AGENT_HARNESS-}
-  if [[ -z $harness ]]; then
-    if [[ -n ${ANTIGRAVITY_CONVERSATION_ID-} ]]; then
-      harness=agy
-    elif [[ -n ${PASEO_AGENT_ID-} ]]; then
-      harness=paseo
-    fi
+  local harness=""
+  if [[ -n ${AGENT_HARNESS-} ]]; then
+    harness=$(sanitize_footer_token "$AGENT_HARNESS")
+  elif [[ -n ${ANTIGRAVITY_CONVERSATION_ID-} ]]; then
+    harness=agy
+  elif [[ -n ${PASEO_AGENT_ID-} ]]; then
+    harness=paseo
   fi
 
   local -a parts=()
@@ -88,7 +92,13 @@ build_footer() {
     parts+=(paseo)
   fi
   if [[ -n ${AGENT_SANDBOX-} ]]; then
-    parts+=("sandbox: ${AGENT_SANDBOX}")
+    local sb_host
+    sb_host=$(sanitize_footer_token "$AGENT_SANDBOX")
+    if [[ -n $sb_host ]]; then
+      parts+=("sandbox: ${sb_host}")
+    else
+      parts+=(sandbox)
+    fi
   elif [[ -n ${SB_DATA_DIR-} ]]; then
     parts+=(sandbox)
   fi
@@ -126,10 +136,12 @@ append_footer_text() {
 append_footer_to_file() {
   local src=$1 footer=$2 dst=$3 content
   if [[ $src == - ]]; then
-    content=$(cat; printf x)
-  elif [[ -r $src ]]; then
-    content=$(cat "$src"; printf x)
-  else
+    if ! content=$(cat && printf x); then
+      return 1
+    fi
+  elif [[ -d $src || ! -r $src ]]; then
+    return 1
+  elif ! content=$(cat "$src" && printf x); then
     return 1
   fi
   content=${content%x}
@@ -141,14 +153,28 @@ append_footer_to_file() {
 
 append_footer_to_json_file() {
   local src=$1 footer=$2 dst=$3
-  [[ -r $src ]] || return 1
-  command -v jq >/dev/null 2>&1 || return 1
+  local actual_src=$src
+  if [[ $src == - ]]; then
+    ensure_footer_tmp
+    actual_src=$(mktemp "$footer_tmp_dir/json.XXXXXX")
+    cat >"$actual_src" || return 1
+    cp "$actual_src" "$dst"
+  elif [[ -d $src || ! -r $src ]]; then
+    return 1
+  fi
+  if ! command -v jq >/dev/null 2>&1; then
+    [[ $src == - ]] && return 0
+    return 1
+  fi
   local body
-  body=$(jq -er 'if (.body | type) == "string" then .body else empty end' "$src" 2>/dev/null) || return 1
+  if ! body=$(jq -er 'if (.body | type) == "string" then .body else empty end' "$actual_src" 2>/dev/null); then
+    [[ $src == - ]] && return 0
+    return 1
+  fi
   local updated
   updated=$(append_footer_text "$body" "$footer"; printf x)
   updated=${updated%x}
-  jq --arg body "$updated" '.body = $body' "$src" >"$dst"
+  jq --arg body "$updated" '.body = $body' "$actual_src" >"$dst"
 }
 
 run_agent_with_args() {
@@ -171,8 +197,9 @@ exec_as_agent_with_footer() {
     exec_as_agent "$@"
   fi
 
+  local subcmd="$1 $2"
   local -a args=("$1" "$2")
-  local expect="" end_of_flags=0 arg tmp=""
+  local expect="" end_of_flags=0 arg tmp="" cluster prefix rest i ch
   for arg in "${@:3}"; do
     if [[ -n $expect ]]; then
       case $expect in
@@ -191,6 +218,7 @@ exec_as_agent_with_footer() {
           arg=$(append_footer_text "$arg" "$footer"; printf x)
           arg=${arg%x}
           ;;
+        skip) ;;
       esac
       args+=("$arg")
       expect=""
@@ -200,6 +228,32 @@ exec_as_agent_with_footer() {
       case $arg in
         --)
           end_of_flags=1
+          args+=("$arg")
+          continue
+          ;;
+        --help | --help=true)
+          exec_as_agent "$@"
+          ;;
+        -R | --repo)
+          expect=skip
+          args+=("$arg")
+          continue
+          ;;
+        --repo=*)
+          args+=("$arg")
+          continue
+          ;;
+        --title | --label | --assignee | --milestone | --project | --template)
+          if [[ $subcmd == "issue create" || $subcmd == "issue new" ]]; then
+            expect=skip
+          fi
+          args+=("$arg")
+          continue
+          ;;
+        --reason | --duplicate-of)
+          if [[ $mode == comment ]]; then
+            expect=skip
+          fi
           args+=("$arg")
           continue
           ;;
@@ -216,16 +270,6 @@ exec_as_agent_with_footer() {
             val=$(append_footer_text "$val" "$footer"; printf x)
             val=${val%x}
             arg="--body=$val"
-          fi
-          args+=("$arg")
-          continue
-          ;;
-        -b?*)
-          if [[ $mode == body ]]; then
-            local val=${arg#-b}
-            val=$(append_footer_text "$val" "$footer"; printf x)
-            val=${val%x}
-            arg="-b$val"
           fi
           args+=("$arg")
           continue
@@ -249,18 +293,6 @@ exec_as_agent_with_footer() {
           args+=("$arg")
           continue
           ;;
-        -F?*)
-          if [[ $mode == body ]]; then
-            local fval=${arg#-F}
-            ensure_footer_tmp
-            tmp=$(mktemp "$footer_tmp_dir/body.XXXXXX")
-            if append_footer_to_file "$fval" "$footer" "$tmp"; then
-              arg="-F$tmp"
-            fi
-          fi
-          args+=("$arg")
-          continue
-          ;;
         -c | --comment)
           if [[ $mode == comment ]]; then
             expect=comment
@@ -278,13 +310,73 @@ exec_as_agent_with_footer() {
           args+=("$arg")
           continue
           ;;
-        -c?*)
-          if [[ $mode == comment ]]; then
-            local cval=${arg#-c}
-            cval=$(append_footer_text "$cval" "$footer"; printf x)
-            cval=${cval%x}
-            arg="-c$cval"
-          fi
+        --*)
+          args+=("$arg")
+          continue
+          ;;
+        -?*)
+          cluster=${arg#-}
+          for ((i = 0; i < ${#cluster}; i = i + 1)); do
+            ch=${cluster:i:1}
+            prefix=${cluster:0:i}
+            rest=${cluster:i+1}
+            case $ch in
+              R)
+                [[ -z $rest ]] && expect=skip
+                break
+                ;;
+              t | l | a | m | p | T)
+                if [[ $subcmd == "issue create" || $subcmd == "issue new" ]]; then
+                  [[ -z $rest ]] && expect=skip
+                  break
+                fi
+                ;;
+              r)
+                if [[ $mode == comment ]]; then
+                  [[ -z $rest ]] && expect=skip
+                  break
+                fi
+                ;;
+              b)
+                if [[ $mode == body ]]; then
+                  if [[ -z $rest ]]; then
+                    expect=body
+                  else
+                    rest=$(append_footer_text "$rest" "$footer"; printf x)
+                    rest=${rest%x}
+                    arg="-${prefix}b${rest}"
+                  fi
+                  break
+                fi
+                ;;
+              F)
+                if [[ $mode == body ]]; then
+                  if [[ -z $rest ]]; then
+                    expect=body-file
+                  else
+                    ensure_footer_tmp
+                    tmp=$(mktemp "$footer_tmp_dir/body.XXXXXX")
+                    if append_footer_to_file "$rest" "$footer" "$tmp"; then
+                      arg="-${prefix}F${tmp}"
+                    fi
+                  fi
+                  break
+                fi
+                ;;
+              c)
+                if [[ $mode == comment ]]; then
+                  if [[ -z $rest ]]; then
+                    expect=comment
+                  else
+                    rest=$(append_footer_text "$rest" "$footer"; printf x)
+                    rest=${rest%x}
+                    arg="-${prefix}c${rest}"
+                  fi
+                  break
+                fi
+                ;;
+            esac
+          done
           args+=("$arg")
           continue
           ;;
@@ -333,7 +425,7 @@ exec_as_agent_api_with_footer() {
   fi
 
   local -a args=("$1")
-  local expect="" end_of_flags=0 arg tmp="" REWRITTEN_FIELD=""
+  local expect="" end_of_flags=0 arg tmp="" REWRITTEN_FIELD="" cluster prefix frest i ch
   for arg in "${@:2}"; do
     if [[ -n $expect ]]; then
       case $expect in
@@ -352,6 +444,7 @@ exec_as_agent_api_with_footer() {
             arg=$tmp
           fi
           ;;
+        skip) ;;
       esac
       args+=("$arg")
       expect=""
@@ -361,6 +454,14 @@ exec_as_agent_api_with_footer() {
       case $arg in
         --)
           end_of_flags=1
+          args+=("$arg")
+          continue
+          ;;
+        --help | --help=true)
+          exec_as_agent "$@"
+          ;;
+        -X | --method | --hostname | --cache | -H | --header | -q | --jq | -p | --preview | -t | --template)
+          expect=skip
           args+=("$arg")
           continue
           ;;
@@ -396,6 +497,46 @@ exec_as_agent_api_with_footer() {
           if append_footer_to_json_file "$fval" "$footer" "$tmp"; then
             arg="--input=$tmp"
           fi
+          args+=("$arg")
+          continue
+          ;;
+        --*)
+          args+=("$arg")
+          continue
+          ;;
+        -?*)
+          cluster=${arg#-}
+          for ((i = 0; i < ${#cluster}; i = i + 1)); do
+            ch=${cluster:i:1}
+            prefix=${cluster:0:i}
+            frest=${cluster:i+1}
+            case $ch in
+              i) ;;
+              X | H | q | p | t)
+                [[ -z $frest ]] && expect=skip
+                break
+                ;;
+              f)
+                if [[ -z $frest ]]; then
+                  expect=raw-field
+                else
+                  rewrite_api_body_field raw "$frest" "$footer"
+                  arg="-${prefix}f${REWRITTEN_FIELD}"
+                fi
+                break
+                ;;
+              F)
+                if [[ -z $frest ]]; then
+                  expect=magic-field
+                else
+                  rewrite_api_body_field magic "$frest" "$footer"
+                  arg="-${prefix}F${REWRITTEN_FIELD}"
+                fi
+                break
+                ;;
+              *) break ;;
+            esac
+          done
           args+=("$arg")
           continue
           ;;

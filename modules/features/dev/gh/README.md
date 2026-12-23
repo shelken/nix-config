@@ -7,7 +7,7 @@
 Agent 账号在仓库中是无写权限的 contributor。只有在检测到 agent 环境标记且存在 `AGENT_GITHUB_TOKEN` 时，才按权限与归属分三类路由，完整规则与端点白名单见 `agent-gh.sh`
 
 - **环境判定**：宿主通过 `shelken.secrets.wrapperEnv` 为 `pi`/`omp`/`agy`/`claude` 注入 `AGENT_HARNESS`；沙箱在 `guest-env.sh` 导出 `AGENT_SANDBOX=<宿主 hostName>`，并由 `pi-sb`/`omp-sb` 传入 `AGENT_HARNESS`。同时兼容 `SB_DATA_DIR`、`PASEO_AGENT_ID`、`ANTIGRAVITY_CONVERSATION_ID`。普通终端/编辑器（即便经 `sec-run` 携带 `AGENT_GITHUB_TOKEN` 或仅有终端变量）未命中标记时直接回落原生 `gh`
-- **来源小字 Footer**：在 `shelken.dev.gh.footerOwners`（默认 `[ myvars.username ]`，即仅 `shelken` 仓库；空列表关闭，`*` 全部开放）命中的仓库下，自动给非空的 Issue/PR/评论正文末尾追加 `<sub>...</sub>`（如 `<sub>pi</sub>`、`<sub>omp · sandbox: yuuko</sub>`、`<sub>pi · paseo</sub>`）；空正文、reactions、`DELETE` 与已含 footer 的正文不重复追加，文件/stdin/JSON 正文经临时文件改写，不改动原文件
+- **来源小字 Footer**：在已切为 agent 身份的目标仓库内，若命中 `shelken.dev.gh.footerOwners`（默认 `[ myvars.username ]`；空列表关闭，`*` 表示匹配全部已路由目标仓库，不会扩大 agent 身份切换范围），自动给非空的 Issue/PR/评论正文末尾追加 `<sub>...</sub>`（如 `<sub>pi</sub>`、`<sub>omp · sandbox: yuuko</sub>`、`<sub>pi · paseo</sub>`）；空正文、交互编辑器、`reactions`、`DELETE` 与已含 footer 的正文不重复追加，文件/stdin/JSON 正文经临时文件改写（拒绝目录），不改动原文件
 
 - **发表与讨论类**：直接切换为 `AGENT_GITHUB_TOKEN`（如发 issue、评论、非 approve 的 `pr review`、白名单内的 REST `POST` 端点）
 - **自建资源类**：先比对资源作者与当前 `AGENT_GITHUB_TOKEN` 账号，一致才切换（如 `issue close`/`reopen`、白名单内的 REST `PATCH`/`DELETE` 评论端点），查询失败时回落用户身份

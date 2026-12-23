@@ -19,7 +19,7 @@
       options.shelken.dev.gh.footerOwners = lib.mkOption {
         type = lib.types.listOf lib.types.str;
         default = [ myvars.username ];
-        description = "允许 agent-gh 在 Issue/PR/评论正文末尾追加来源小字 footer 的仓库 owner 列表，空列表表示关闭，\"*\" 表示全部";
+        description = "在已切为 agent 身份的目标仓库（当前仅 AGENT_GH_OWNER）内允许追加来源小字 footer 的 owner 列表，空列表表示关闭，\"*\" 表示匹配全部已路由目标仓库（不会扩大 agent 身份切换范围）";
       };
 
       config = {

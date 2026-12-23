@@ -35,7 +35,7 @@ if [[ "${1-}" == "api" && "${3-}" == "--jq" && "${4-}" == ".user.login" ]]; then
 fi
 prev=""
 for a in "$@"; do
-  if [[ ( $prev == -F || $prev == --body-file || $prev == --input ) && $a != - && -r $a ]]; then
+  if [[ ( $prev == -F || $prev == --body-file || $prev == --input ) && $a != - && -r $a && ! -d $a ]]; then
     echo "FILE:$a=$(cat "$a")"
   elif [[ $prev == -F || $prev == --field ]] && [[ $a == body=@* && ${a#body=@} != - && -r ${a#body=@} ]]; then
     echo "API_FILE:${a#body=@}=$(cat "${a#body=@}")"
@@ -162,7 +162,7 @@ check "api :owner 占位符经当前仓库命中" "$(agent "api repos/:owner/:re
 check "api {owner} 不命中" "$(plain api 'repos/{owner}/{repo}/issues/1/comments' -f body=hi)" $T $E $V GH_REPO=other/x -- api 'repos/{owner}/{repo}/issues/1/comments' -f body=hi
 check "api 完整 URL 与 query 参数" "$(agent "api https://api.github.com/repos/shelken/x/issues/1/comments?foo=1 -f body=hi"$'\n\n''<sub>pi</sub>')" $T $E $V -- api https://api.github.com/repos/shelken/x/issues/1/comments?foo=1 -f body=hi
 check "api 组合短参数 -iXPOST" "$(agent api -iXPOST repos/shelken/x/issues/1/comments)" $T $E $V -- api -iXPOST repos/shelken/x/issues/1/comments
-check "api 组合短参数 -iF" "$(agent api -iF body=hi repos/shelken/x/issues/1/comments)" $T $E $V -- api -iF body=hi repos/shelken/x/issues/1/comments
+check "api 组合短参数 -iF" "$(agent "api -iF body=hi"$'\n\n''<sub>pi</sub>'" repos/shelken/x/issues/1/comments")" $T $E $V -- api -iF body=hi repos/shelken/x/issues/1/comments
 check "api -- 后跟端点" "$(agent api -X POST -- repos/shelken/x/issues/1/comments)" $T $E $V -- api -X POST -- repos/shelken/x/issues/1/comments
 check "api 他人仓库不换" "$(plain api -X POST repos/other/x/issues/1/comments -f body=hi)" $T $E $V -- api -X POST repos/other/x/issues/1/comments -f body=hi
 check "api 默认 GET 不换" "$(plain api repos/shelken/x/issues/1/comments)" $T $E $V -- api repos/shelken/x/issues/1/comments
@@ -216,6 +216,14 @@ check "footer: 空正文不追加" "$(agent "pr comment 1 -R shelken/x -b ")" $T
 check "footer: --body= 写法" "$(agent "pr comment 1 -R shelken/x --body=hi"$'\n\n''<sub>pi</sub>')" $T $E $V -- pr comment 1 -R shelken/x --body=hi
 check "footer: api reactions 不追加" "$(agent api repos/shelken/x/issues/1/reactions -f content=+1)" $T $E $V -- api repos/shelken/x/issues/1/reactions -f content=+1
 check "footer: api raw-field @literal 不当文件读取" "$(agent "api repos/shelken/x/issues/1/comments -f body=@note"$'\n\n''<sub>pi</sub>')" $T $E $V -- api repos/shelken/x/issues/1/comments -f body=@note
+check "footer: api 紧跟写法 -Fbody=hi" "$(agent "api repos/shelken/x/issues/1/comments -Fbody=hi"$'\n\n''<sub>pi</sub>')" $T $E $V -- api repos/shelken/x/issues/1/comments -Fbody=hi
+check "footer: api 紧跟写法 -fbody=hi" "$(agent "api repos/shelken/x/issues/1/comments -fbody=hi"$'\n\n''<sub>pi</sub>')" $T $E $V -- api repos/shelken/x/issues/1/comments -fbody=hi
+check "footer: pr review 组合短参 -cb" "$(agent "pr review 1 -R shelken/x -cb hi"$'\n\n''<sub>pi</sub>')" $T $E $V -- pr review 1 -R shelken/x -cb hi
+check "footer: pr review 组合短参 -rb" "$(agent "pr review 1 -R shelken/x -rb fix"$'\n\n''<sub>pi</sub>')" $T $E $V -- pr review 1 -R shelken/x -rb fix
+check "footer: issue create 跳过 -t 的值 -b" "$(agent "issue create -t -b -b hi"$'\n\n''<sub>pi</sub> -R shelken/x')" $T $E $V -- issue create -t -b -b hi -R shelken/x
+check "footer: api 跳过 -H 的值" "$(agent "api -H -fbody=x repos/shelken/x/issues/1/comments -f body=hi"$'\n\n''<sub>pi</sub>')" $T $E $V -- api -H -fbody=x repos/shelken/x/issues/1/comments -f body=hi
+check "footer: 清洗 AGENT_HARNESS 与 AGENT_SANDBOX" "$(agent "pr comment 1 -R shelken/x -b hi"$'\n\n''<sub>pisubfake · sandbox: yuuko_1.ab</sub>')" $T AGENT_HARNESS=$'pi</sub>\nfake' AGENT_SANDBOX=$'yuuko_1.a<b>' $V -- pr comment 1 -R shelken/x -b hi
+check "footer: body-file 为目录时原样透传" "$(agent "pr comment 1 -R shelken/x -F $work")" $T $E $V -- pr comment 1 -R shelken/x -F "$work"
 
 printf 'from file\n' >"$work/body.md"
 got_file=$(env -i PATH="$work/bin:/usr/bin:/bin" FAKE_LOG="$work/log" AGENT_GH_OWNER=shelken $T $E $V \
@@ -254,6 +262,24 @@ if command -v jq >/dev/null 2>&1; then
   else
     fail=$((fail + 1))
     printf 'FAIL footer: api --input JSON 追加且不改原文件\n  got: %s\n' "$got_json"
+  fi
+
+  got_json_stdin=$(printf '{"body":"stdin json"}\n' | env -i PATH="$work/bin:$(dirname "$(command -v jq)"):/usr/bin:/bin" FAKE_LOG="$work/log" AGENT_GH_OWNER=shelken $T $E $V \
+    "$BASH" -euo pipefail "$here/agent-gh.sh" api /repos/shelken/x/issues/1/comments --input - 2>&1)
+  if [[ $got_json_stdin == *'stdin json\n\n<sub>pi</sub>'* ]]; then
+    pass=$((pass + 1))
+  else
+    fail=$((fail + 1))
+    printf 'FAIL footer: api --input - 读取 stdin JSON 追加\n  got: %s\n' "$got_json_stdin"
+  fi
+
+  got_json_stdin_nobody=$(printf '{"title":"no body"}\n' | env -i PATH="$work/bin:$(dirname "$(command -v jq)"):/usr/bin:/bin" FAKE_LOG="$work/log" AGENT_GH_OWNER=shelken $T $E $V \
+    "$BASH" -euo pipefail "$here/agent-gh.sh" api /repos/shelken/x/issues/1/comments --input - 2>&1)
+  if [[ $got_json_stdin_nobody == *'{"title":"no body"}'* && $got_json_stdin_nobody != *'<sub>'* ]]; then
+    pass=$((pass + 1))
+  else
+    fail=$((fail + 1))
+    printf 'FAIL footer: api --input - 无 body 时保留原 JSON\n  got: %s\n' "$got_json_stdin_nobody"
   fi
 fi
 
