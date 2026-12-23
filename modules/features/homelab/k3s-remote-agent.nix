@@ -8,6 +8,7 @@
       pkgs,
       myvars,
       mylib,
+      secretVars,
       ...
     }:
     let
@@ -121,8 +122,8 @@
           };
 
           systemd.services.k3s = {
-            after = [ "wg-quick-wg0.service" ];
-            wants = [ "wg-quick-wg0.service" ];
+            after = [ "wireguard-wg0.service" ];
+            wants = [ "wireguard-wg0.service" ];
           };
         }
 
@@ -133,28 +134,27 @@
             };
             "wireguard/remote-private-key" = {
               sopsFile = vpsSecrets;
-            };
-            "wireguard/router-public-key" = {
-              sopsFile = vpsSecrets;
+              restartUnits = [ "wireguard-wg0.service" ];
             };
           };
 
-          sops.templates."wg0.conf" = {
-            content = ''
-              [Interface]
-              Address = ${cfg.wgAddress}
-              ListenPort = ${toString cfg.wgListenPort}
-              MTU = ${toString cfg.wgMtu}
-              PrivateKey = ${config.sops.placeholder."wireguard/remote-private-key"}
-
-              [Peer]
-              PublicKey = ${config.sops.placeholder."wireguard/router-public-key"}
-              AllowedIPs = 10.99.0.1/32, 192.168.6.0/24, 192.168.69.0/24, 10.42.0.0/16
-            '';
-            restartUnits = [ "wg-quick-wg0.service" ];
+          networking.wireguard.interfaces.wg0 = {
+            ips = [ cfg.wgAddress ];
+            listenPort = cfg.wgListenPort;
+            mtu = cfg.wgMtu;
+            privateKeyFile = config.sops.secrets."wireguard/remote-private-key".path;
+            peers = [
+              {
+                publicKey = secretVars.routerWireguardPublicKey;
+                allowedIPs = [
+                  "10.99.0.1/32"
+                  "192.168.6.0/24"
+                  "192.168.69.0/24"
+                  "10.42.0.0/16"
+                ];
+              }
+            ];
           };
-
-          networking.wg-quick.interfaces.wg0.configFile = config.sops.templates."wg0.conf".path;
 
           services.k3s.tokenFile = config.sops.secrets.k3s-token.path;
         })
