@@ -29,6 +29,7 @@ let
       ;
     system = pkgs.stdenv.hostPlatform.system;
     nixos-modules = [
+      self.modules.nixos.core
       ./base.nix
       (
         {

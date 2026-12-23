@@ -1,5 +1,4 @@
 {
-  self,
   myvars,
   ...
 }:
@@ -10,7 +9,6 @@ let
 in
 {
   imports = [
-    self.modules.nixos.core
     ./hardware.nix
   ];
 
