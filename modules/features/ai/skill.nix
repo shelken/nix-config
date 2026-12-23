@@ -216,7 +216,6 @@
         default = [
           ".claude/skills"
           ".agents/skills"
-          ".gemini/config/skills"
           ".workbuddy/skills"
           ".dsh/skills"
         ];

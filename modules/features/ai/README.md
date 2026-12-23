@@ -6,8 +6,10 @@ Agent 相关配置，按能力组织（ADR 0008）。`ai` 是跑 agent 的机器
 
 先问执行节点上跑在沙箱里的 agent 用不用得到：用得到放 `ai` 本体；用不到就新建能力目录，自带 skill（登记到 `shelken.dev.ai.skills`）、命令、cask 和沙箱桩（`shelken.dev.sandbox.hostCommands`），并自行加入角色
 
-## MCP 宿主差异
+## MCP 宿主差异与 `agy` 取舍
 
-各宿主 MCP 声明统一由 [mcp.nix](./mcp.nix) 从 `programs.mcp.servers` 投影
+各宿主 MCP 声明统一由 [mcp.nix](./mcp.nix) 从 `programs.mcp.servers` 投影，全局 skills 同步目录由 [skill.nix](./skill.nix) 的 `shelken.dev.ai.skillTargets` 控制
 
-- Antigravity（`agy`）的 Streamable HTTP `headers` 不展开 `${VAR}` 等系统环境变量，所有字面量会原样发出。因此需要凭据的 MCP 在 `agy` 侧投影为 `~/.gemini/config/plugins/mcp-<name>` 插件并从 `headers` 自动提取 `variables`，首次部署或轮换凭据后需在 `/plugin` 或桌面端 Plugins 面板手动填入对应变量并启用插件
+- 当前启用 `omp-antigravity-bridge`（见 [omp/plugins/package.json](./omp/plugins/package.json)），`omp` 会把 MCP 和 skills 桥接给 `agy`。为避免 `agy` 从 `~/.gemini/config/` 重复挂载，已移除 `mcp.nix` 中的 `agy` MCP 插件投影（不再生成 `~/.gemini/config/plugins/mcp-<name>`），也从 `skillTargets` 默认值移除了 `.gemini/config/skills`
+- 该取舍仅在继续使用 `omp-antigravity-bridge` 时成立。若以后停用该插件并改回独立运行 `agy` CLI 或桌面端，需同步恢复 `.gemini/config/skills` 与 `agy` 侧 MCP 挂载
+- 恢复独立 `agy` MCP 时注意：`agy` 的 Streamable HTTP `headers` 不展开 `${VAR}` 等系统环境变量，字面量会原样发出。需要凭据的 MCP 须投影为 `~/.gemini/config/plugins/mcp-<name>` 插件并提取 `variables`，部署或轮换凭据后需在 `/plugin` 或桌面端 Plugins 面板手动填入变量并启用插件
