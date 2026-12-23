@@ -6,6 +6,7 @@
     self.modules.nixos.sops
     self.modules.nixos.hysteria2
     self.modules.nixos.k3s-remote-agent
+    self.modules.nixos.comin
   ];
 
   shelken.hysteria2.bandwidth = {
