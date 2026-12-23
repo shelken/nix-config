@@ -15,6 +15,7 @@
 - 未经用户允许，不使用 `just sw/bd`（nix-darwin 范围变更）与 `just hm/hmb/hm-build`（home-manager 范围变更）
 - 安装包的方式必须与用户确认
 - 执行任何 nix 操作（eval/build）前，确保新增或删除的文件已被 git 跟踪
+- 无 `secrets.nix` 权限时做语法或模块求值校验，使用 `--override-input secrets path:./tests/stub-secrets`（默认部署路径不变，见 `tests/stub-secrets/README.md`）
 - 新增或调整软件配置前，先读 `docs/agents/software-config.md`
 - `docs/adr/` 只放与 nix、本仓库、dotconfig 有关的决策，规范句按 RFC 2119 使用中文限定词（必须、不得、应当、可以）；具体软件或脚本的设计放其代码目录的 `README.md`
 - 创建、修改或测试机器特定定时任务时使用 `.agents/skills/create-task/`
