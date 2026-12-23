@@ -8,4 +8,6 @@
 nix eval --override-input secrets path:./tests/stub-secrets .#devShells.aarch64-darwin.default
 ```
 
+CI 的 `eval` job 用此 stub 全量求值全部主机的 `config.assertions` 防回归，见 `.github/workflows/lint.yml`。
+
 限制：不含 sops 密文文件，完整主机求值仍需真实 secrets；网络字段为占位假值。新增 secretVars 键或 per-host network 字段时同步补此处。
