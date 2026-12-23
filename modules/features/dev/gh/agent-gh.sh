@@ -276,7 +276,7 @@ exec_as_agent_with_footer() {
           ;;
         -F | --body-file)
           if [[ $mode == body ]]; then
-            expect=body-file
+            expect="body-file"
           fi
           args+=("$arg")
           continue
@@ -352,7 +352,7 @@ exec_as_agent_with_footer() {
               F)
                 if [[ $mode == body ]]; then
                   if [[ -z $rest ]]; then
-                    expect=body-file
+                    expect="body-file"
                   else
                     ensure_footer_tmp
                     tmp=$(mktemp "$footer_tmp_dir/body.XXXXXX")
@@ -466,12 +466,12 @@ exec_as_agent_api_with_footer() {
           continue
           ;;
         -f | --raw-field)
-          expect=raw-field
+          expect="raw-field"
           args+=("$arg")
           continue
           ;;
         -F | --field)
-          expect=magic-field
+          expect="magic-field"
           args+=("$arg")
           continue
           ;;
@@ -518,7 +518,7 @@ exec_as_agent_api_with_footer() {
                 ;;
               f)
                 if [[ -z $frest ]]; then
-                  expect=raw-field
+                  expect="raw-field"
                 else
                   rewrite_api_body_field raw "$frest" "$footer"
                   arg="-${prefix}f${REWRITTEN_FIELD}"
@@ -527,7 +527,7 @@ exec_as_agent_api_with_footer() {
                 ;;
               F)
                 if [[ -z $frest ]]; then
-                  expect=magic-field
+                  expect="magic-field"
                 else
                   rewrite_api_body_field magic "$frest" "$footer"
                   arg="-${prefix}F${REWRITTEN_FIELD}"
