@@ -41,6 +41,7 @@
     {
       config = {
         shelken.dev.tools.omp.env.MNEMOPI_EMBEDDING_DIM = "3072";
+        shelken.dev.tools.omp.env.AGY_ACP_LEAN_AGENT_OPT_IN = "false";
         shelken.secrets.wrappers = [ "omp" ];
         shelken.secrets.wrapperEnv.omp.AGENT_HARNESS = "omp";
 
