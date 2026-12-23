@@ -6,6 +6,7 @@
       pkgs,
       inputs,
       mylib,
+      osConfig,
       ...
     }:
     let
@@ -19,6 +20,7 @@
           lib
           manifest
           ;
+        hostName = osConfig.networking.hostName;
       };
 
       sandboxConfig = import ./_config.nix {

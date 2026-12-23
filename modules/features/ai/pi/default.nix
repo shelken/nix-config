@@ -59,6 +59,7 @@
       imports = [ ./_theme.nix ];
 
       shelken.secrets.wrappers = [ "pi" ];
+      shelken.secrets.wrapperEnv.pi.AGENT_HARNESS = "pi";
 
       shelken.dev.sandbox.writableRoots = [ ".pi/agent" ];
 

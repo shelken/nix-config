@@ -17,6 +17,10 @@
       "agy"
       "claude"
     ];
+    shelken.secrets.wrapperEnv = {
+      agy.AGENT_HARNESS = "agy";
+      claude.AGENT_HARNESS = "claude";
+    };
     programs.mise.globalConfig.tools = {
       # renovate: datasource=github-releases depName=google-antigravity/antigravity-cli
       antigravity-cli = "1.5.30";

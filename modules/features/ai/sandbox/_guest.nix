@@ -3,6 +3,7 @@
   lib,
   nixpkgs,
   manifest,
+  hostName,
 }:
 let
   linuxSystem = "${pkgs.stdenv.hostPlatform.parsed.cpu.name}-linux";
@@ -85,6 +86,7 @@ let
 
   guestEnvSh = pkgs.writeText "guest-env.sh" ''
     export HOME="''${HOME:-/root}"
+    export AGENT_SANDBOX=${lib.escapeShellArg hostName}
     export SB_CONFIG_MOUNT=${guestPaths.configMount}
     export SB_CONFIG_DIR=${guestPaths.configDir}
     export SB_CONTEXTS_DIR=${guestPaths.contextsDir}

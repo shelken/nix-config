@@ -8,50 +8,65 @@
   ];
 
   flake.modules.homeManager.gh =
-    { pkgs, myvars, ... }:
     {
-      shelken.dev.tools.gh.package =
-        pkgs:
-        import ./_package.nix {
-          inherit pkgs;
-          owner = myvars.username;
-        };
-      home.packages =
-        (with pkgs; [
-          gh-markdown-preview
-          gh-stack
-        ])
-        ++ [
-          (pkgs.writeShellApplication {
-            name = "gh-fetch";
-            runtimeInputs = with pkgs; [
-              gh
-              curl
-              git
-              coreutils
+      config,
+      lib,
+      pkgs,
+      myvars,
+      ...
+    }:
+    {
+      options.shelken.dev.gh.footerOwners = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ myvars.username ];
+        description = "允许 agent-gh 在 Issue/PR/评论正文末尾追加来源小字 footer 的仓库 owner 列表，空列表表示关闭，\"*\" 表示全部";
+      };
+
+      config = {
+        shelken.dev.tools.gh.package =
+          pkgs:
+          import ./_package.nix {
+            inherit pkgs;
+            owner = myvars.username;
+            footerOwners = config.shelken.dev.gh.footerOwners;
+          };
+        home.packages =
+          (with pkgs; [
+            gh-markdown-preview
+            gh-stack
+          ])
+          ++ [
+            (pkgs.writeShellApplication {
+              name = "gh-fetch";
+              runtimeInputs = with pkgs; [
+                gh
+                curl
+                git
+                coreutils
+              ];
+              text = builtins.readFile ./gh-fetch.sh;
+            })
+          ];
+        programs.git.settings.credential = {
+          # 加空白是先清除system定义的osxkeychain
+          "https://github.com" = {
+            helper = [
+              ""
+              "!${pkgs.gh}/bin/gh auth git-credential"
             ];
-            text = builtins.readFile ./gh-fetch.sh;
-          })
-        ];
-      programs.git.settings.credential = {
-        # 加空白是先清除system定义的osxkeychain
-        "https://github.com" = {
-          helper = [
-            ""
-            "!${pkgs.gh}/bin/gh auth git-credential"
-          ];
-        };
-        "https://gist.github.com" = {
-          helper = [
-            ""
-            "!${pkgs.gh}/bin/gh auth git-credential"
-          ];
-        };
-        "https://mirrors.tuna.tsinghua.edu.cn" = {
-          helper = [
-            ""
-            "!${pkgs.gh}/bin/gh auth git-credential"
-          ];
+          };
+          "https://gist.github.com" = {
+            helper = [
+              ""
+              "!${pkgs.gh}/bin/gh auth git-credential"
+            ];
+          };
+          "https://mirrors.tuna.tsinghua.edu.cn" = {
+            helper = [
+              ""
+              "!${pkgs.gh}/bin/gh auth git-credential"
+            ];
+          };
         };
       };
     };
