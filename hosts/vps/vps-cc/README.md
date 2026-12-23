@@ -58,5 +58,6 @@ chmod 600 "$EXTRA"/var/lib/tailscale/* "$EXTRA"/etc/ssh/*_key
 
 ## 回滚与更新
 
+- 本机已启用 `comin` 自动跟随 `main` 切换，依赖 `sops/secrets/comin.yaml` 解密渲染 `/run/secrets/rendered/nix-access-tokens.conf`；鉴权协议切换时的引导注意点见 [VPS 指南](../../../docs/user-guide/05-vps.md)
 - `just deploy vps-cc` 默认按 `hosts/default.nix` 的 `remoteBuild = true` 在 VPS 本地构建并激活，30 秒内新 SSH 连不上自动回滚
 - 彻底回滚到旧 Ubuntu：服务商控制台重装 Ubuntu 并加回 SSH 公钥，在 `home-ops` 检出迁移前提交 `9cdfe6ef^` 执行 `ansible/site-others.yml`，恢复 `/data/docker` 与 `/var/lib/tailscale/tailscaled.state` 后执行 `task compose:deploy:vps`

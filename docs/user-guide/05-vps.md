@@ -19,7 +19,7 @@ ip link show <网卡>         # MTU
 
 1. 新增 `hosts/<主机>/network.nix`（明文网络参数，格式见 `vps-cc`）
 2. 执行 `age-keygen -pq -o <主机>-age.txt` 生成主机私钥，妥善留存本地（不入任何仓库）
-3. 若该机有独立机密，在 `.sops.yaml` 的 `creation_rules` 中添加 `sops/secrets/hosts/<主机>\.yaml$`（接收方写管理员公钥与主机公钥）并新建密文；应急 `root` 密码由 `secrets.nix/vars/default.nix` 的 `nixosRootPasswordHash` 统一提供，无需按机生成
+3. 若该机有独立机密，在 `.sops.yaml` 的 `creation_rules` 中添加 `sops/secrets/hosts/<主机>\.yaml$`（接收方写管理员公钥与主机公钥）并新建密文；若导入 `comin` 自动部署，还须将该机 age 公钥加入 `sops/secrets/comin.yaml` 接收方（用于解密渲染 `/run/secrets/rendered/nix-access-tokens.conf`）；应急 `root` 密码由 `secrets.nix/vars/default.nix` 的 `nixosRootPasswordHash` 统一提供，无需按机生成
 4. 推送 `secrets` 后回到本仓库执行 `just upp secrets`
 
 ### 3. 写主机配置并注册
@@ -81,5 +81,6 @@ just deploy <主机> --dry-activate   # 仅演练激活差异
 ```
 
 - 改动防火墙、网络或 sshd 时不要绕过 `just deploy` 直接跑 `nixos-rebuild`；构建后勿再改已跟踪文件
+- 已启用 `comin` 自动部署的主机（当前为 `vps-oc-arm`、`vps-cc`）会定时跟随 `main` 执行 `switch`；新装机首代即带 `/etc/nix/nix.conf` 与 `!include`，但若以后再次变更私有 `secrets` input 鉴权协议，旧系统无法自行拉取新配置，需在目标机临时注入新凭据（如 `NIX_CONFIG="extra-access-tokens = github.com=$(cat /run/secrets/comin/github-pat)"`）手动引导切换一次
 - kexec 后、抹盘前：在服务商 VNC 控制台强制重启即可回到旧系统
 - 抹盘后连不上：通过 VNC 控制台重启在 GRUB 选上一代，或用 root 与 sops 口令登录排查；彻底回退旧系统需重装后恢复备份与 `tailscaled.state`

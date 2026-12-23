@@ -43,7 +43,7 @@
 
 前提：新机 macOS 账户名须与 `vars/default.nix` 的 `username`（`shelken`）一致，且 1Password 的 `Secrets` vault 已备好：
 
-- `op://Secrets/nix-secrets-ro/credential`：仅对私有仓库 `secrets.nix` 有只读权限的 GitHub Fine-grained PAT（所有机器共用）
+- `op://Secrets/nix-secrets-ro/credential`：仅对私有仓库 `secrets.nix` 有只读权限的 GitHub Fine-grained PAT（所有机器共用，仅供首次引导使用，避免每台新机都在 sops 里另配 token）
 - `op://Secrets/age-<主机>/credential`：启用 `shelken.secrets.enable = true` 的主机专属 age 私钥（`API Credential`）
 - `op://Secrets/ssh-ooooo`：工作站主 SSH 密钥（引导工作站时导出至 `~/.ssh/id_ed25519` 并强制设强口令，由原生 `ssh-agent` 管理）
 
@@ -53,7 +53,7 @@
 2. 需要解密 sops 密文时：
    - 在 `default.nix` 设 `shelken.secrets.enable = true`，在 `home.nix` 设 `sops.defaultSopsFile = mylib.mkSopsFile "hosts/<主机>.yaml"`
    - `age-keygen -pq` 生成设备钥，私钥备份至 `secrets.nix/sops/secrets/age.yaml` 并存入 1Password（`op://Secrets/age-<主机>/credential`），公钥加入 `.sops.yaml`
-   - 在 `.sops.yaml` 为 `sops/secrets/hosts/<主机>\.yaml$` 新增 `creation_rules` 并新建对应主机密文（涉及其他共享密文时执行 `sops updatekeys`），提交并推送 `secrets.nix`
+   - 在 `.sops.yaml` 为 `sops/secrets/hosts/<主机>\.yaml$` 新增 `creation_rules` 并新建对应主机密文（仅需个人 GitHub 登录态、`ai` 或 `nix-access-tokens` 的 Darwin 主机才在该文件写入 `github/cli-token`，当前仅 `mio` 与 `yuuko`；涉及其他共享密文时执行 `sops updatekeys`），提交并推送 `secrets.nix`
    - 回到 `nix-config` 执行 `just upp secrets`，提交并推送
 
 ### 1. 在新机完成首次部署
@@ -70,7 +70,7 @@ source /nix/var/nix/profiles/default/etc/profile.d/nix-daemon.sh
 git clone https://github.com/shelken/nix-config.git ~/nix-config && cd ~/nix-config
 ./utils/script/bootstrap-darwin.sh mio
 
-# 3. 打开新 shell 后日常应用
+# 3. 打开新 shell 后日常应用（仅 workstation 需本机切换，当前仅 mio；其他 Darwin 主机日常由 mio 经 just deploy 远程部署）
 just sw
 ```
 
@@ -88,7 +88,7 @@ sudo darwin-uninstaller
 ## 常见问题
 
 - **切换 Homebrew 为官方源**：`git -C "$(brew --repo)" remote set-url origin https://github.com/Homebrew/brew`
-- **私有 `secrets` 拉取失败**：检查 `~/.config/nix/access-tokens.conf` 是否由 sops 模板生成、其中 cli-token 是否过期；nix 以 `github:` fetcher 拉取，鉴权走 access-tokens，不走 git credential
+- **私有 `secrets` 拉取失败**：已启用 `nix-access-tokens` 的主机（当前仅 `mio`、`yuuko`）检查 `~/.config/nix/access-tokens.conf` 是否由 sops 模板生成、其中 `github/cli-token` 是否过期；未启用该模块的 Darwin 主机（`sakamoto`、`ling`）改由 `mio` 远程 `just deploy` 或显式传 `NIX_CONFIG`；nix 以 `github:` fetcher 拉取，鉴权走 `extra-access-tokens`，不走 git credential
 - **Font 文件提示等待 lock 锁**：`sudo rm -rf /nix/store/**.lock`
 - **Homebrew Cask 已安装仍重复安装**：因包更名（如 `squirrel` 改为 `squirrel-app`）导致 `Caskroom` 残留旧目录，清理 `$(brew --prefix)/Caskroom/<旧名>` 后重试
 - **手动删除 `/nix/store` 条目后提示 `No such file or directory`**：做一次小改动切换新代并 GC 旧代，执行 `nix store delete <缺失路径>`，再撤销改动重新 switch
