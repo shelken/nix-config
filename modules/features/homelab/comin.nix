@@ -6,6 +6,7 @@
       lib,
       options,
       mylib,
+      pkgs,
       ...
     }:
     let
@@ -80,24 +81,22 @@
               "sops-install-secrets.service"
             ];
             wants = [ "network-online.target" ];
+            # EXTERNAL: flake 仍有 git+https 静态输入（ADR 0006），comin 主机 eval 引用到时 nix 需 exec git 拉取，service PATH 默认不含 git
+            path = [ pkgs.git ];
           };
         }
 
         (lib.optionalAttrs (options ? sops) {
           # EXTERNAL: github: fetcher 拉私有 secrets 输入时由 nix 本体用 access-tokens 鉴权，不再 exec git；PAT 经 sops 模板生成独立文件，nix.conf 只 !include 其路径，PAT 不进 store 与环境变量
-          nix.extraOptions = "!include ${config.sops.templates."nix-access-tokens.conf".path}";
+          nix.extraOptions = lib.mkAfter "!include ${config.sops.templates."nix-access-tokens.conf".path}";
 
           sops.templates."nix-access-tokens.conf" = {
-            content = "access-tokens = github.com=${config.sops.placeholder.${patSecret}}\n";
-            restartUnits = [
-              "comin.service"
-              "nix-daemon.service"
-            ];
+            content = "extra-access-tokens = github.com=${config.sops.placeholder.${patSecret}}\n";
+            restartUnits = [ "comin.service" ];
           };
 
           sops.secrets.${patSecret} = {
             sopsFile = mylib.mkSopsFile "comin.yaml";
-            restartUnits = [ "comin.service" ];
           };
         })
       ];

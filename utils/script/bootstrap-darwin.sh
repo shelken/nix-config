@@ -126,9 +126,7 @@ ensure_op_session() {
 
 with_github_token() {
   # EXTERNAL: github: fetcher 拉私有 secrets 输入时由 nix 本体用 access-tokens 鉴权；PAT 只经环境变量传入，不落盘、不进 URL 日志
-  BOOTSTRAP_GH_TOKEN="$GH_TOKEN" \
-  NIX_CONFIG="extra-access-tokens = github.com=$BOOTSTRAP_GH_TOKEN" \
-    "$@"
+  NIX_CONFIG="extra-access-tokens = github.com=$GH_TOKEN" "$@"
 }
 
 provision_age_key() {
@@ -241,7 +239,7 @@ main() {
     ".#darwinConfigurations.${HOST}.system")"
 
   log "激活系统配置（需要 sudo）"
-  # EXTERNAL: darwin-rebuild switch 会以 root 重新执行 nix build 导致丢失普通用户临时 git 凭据；直接设置 system profile 并运行 activate 等价于 switch 且不二次构建
+  # EXTERNAL: darwin-rebuild switch 会以 root 重新执行 nix build 导致丢失普通用户环境中的临时 access-token；直接设置 system profile 并运行 activate 等价于 switch 且不二次构建
   sudo nix-env -p /nix/var/nix/profiles/system --set "$system_out"
   sudo "${system_out}/activate"
 
