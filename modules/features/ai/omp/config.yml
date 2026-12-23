@@ -163,10 +163,7 @@ retry:
       - web/perplexity
       - web/ollama
 compaction:
-  experimentalContextManagement: true
-  methodOrder:
-    - shake
-    - soft
+  idleThresholdTokens: 275000
 todo:
   reminders: false
 recap:
