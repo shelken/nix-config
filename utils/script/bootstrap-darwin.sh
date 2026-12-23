@@ -125,13 +125,9 @@ ensure_op_session() {
 }
 
 with_github_token() {
-  # EXTERNAL: Nix 拉取 git+https flake 输入时调用系统 git 并透传 GIT_CONFIG_*；用一次性内存 credential helper 避免把 PAT 写进 URL 日志或 ~/.gitconfig
+  # EXTERNAL: github: fetcher 拉私有 secrets 输入时由 nix 本体用 access-tokens 鉴权；PAT 只经环境变量传入，不落盘、不进 URL 日志
   BOOTSTRAP_GH_TOKEN="$GH_TOKEN" \
-  GIT_CONFIG_COUNT=2 \
-  GIT_CONFIG_KEY_0="credential.https://github.com.helper" \
-  GIT_CONFIG_VALUE_0="" \
-  GIT_CONFIG_KEY_1="credential.https://github.com.helper" \
-  GIT_CONFIG_VALUE_1='!f() { [ "$1" = get ] && printf "username=x-access-token\npassword=%s\n" "$BOOTSTRAP_GH_TOKEN"; }; f' \
+  NIX_CONFIG="extra-access-tokens = github.com=$BOOTSTRAP_GH_TOKEN" \
     "$@"
 }
 

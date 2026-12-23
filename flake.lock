@@ -468,16 +468,15 @@
       "locked": {
         "lastModified": 1798022845,
         "narHash": "sha256-m3eq2o3e77dsAM1rxfstKvzEgTtLpaVrVlKh6j+7UD8=",
-        "ref": "refs/heads/main",
+        "owner": "shelken",
+        "repo": "secrets.nix",
         "rev": "5c35e07ec4d6be4380761b9adb31416c841342e9",
-        "shallow": true,
-        "type": "git",
-        "url": "https://github.com/shelken/secrets.nix.git"
+        "type": "github"
       },
       "original": {
-        "shallow": true,
-        "type": "git",
-        "url": "https://github.com/shelken/secrets.nix.git"
+        "owner": "shelken",
+        "repo": "secrets.nix",
+        "type": "github"
       }
     },
     "security-audit-skill": {

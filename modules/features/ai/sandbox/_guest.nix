@@ -105,6 +105,7 @@ let
     export MISE_SYSTEM_CONFIG_FILE="$SB_CONFIG_DIR/mise.toml"
     export MISE_GLOBAL_CONFIG_FILE="$SB_DATA_DIR/mise/config.toml"
     export GIT_CONFIG_GLOBAL=${gitConfig}
+    export NIX_CONFIG="extra-access-tokens = github.com=$GITHUB_TOKEN"
     export GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt
     ${toolEnvExports}export PATH="$MISE_SHIMS_DIR:$SB_CONFIG_DIR/bin:${guestBinPath}"
     mkdir -p ${guestDirs}

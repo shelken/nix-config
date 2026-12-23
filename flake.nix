@@ -127,7 +127,7 @@
     };
 
     secrets = {
-      url = "git+https://github.com/shelken/secrets.nix.git?shallow=1";
+      url = "github:shelken/secrets.nix";
       flake = false;
     };
 
