@@ -14,7 +14,7 @@ description: GitHub Actions workflow 的编写与排错规范：观察运行状�
 
 ## 工作流权限
 
-- 日常 token（Fine-grained PAT）不授予 `Workflows` 与 `Administration` 权限：修改 `.github/workflows/*.yml` 文件本身允许本地编辑和 commit，但**推送含 workflow 变更的提交**、**合并含 workflow 变更的 PR**（`gh-admin pr merge`）、或修改仓库级 Actions 权限/Secrets 时，须通过 **`gh-admin`**（走 1Password 私人 vault 授权；非交互 shell 若报 `promptError`，需由用户在自己终端执行）
+- 日常 token（Fine-grained PAT）不授予 `Workflows` 与 `Administration` 权限：修改 `.github/workflows/*.yml` 文件本身允许本地编辑和 commit，但**推送含 workflow 变更的提交**、**合并含 workflow 变更的 PR**（`gh-admin pr merge`）、或修改仓库级 Actions 权限/Secrets 时，须通过 **`gh-admin`**（走 1Password 私人 vault 授权，等待用户在 1Password 弹窗确认放行）
 - Action 中创建 PR 失败时，使用 `gh-admin` 开启仓库对应权限
 
   ```bash
