@@ -3,7 +3,6 @@
   imports = [
     self.modules.nixos.k8s
     self.modules.nixos.lima-guest
-    self.modules.nixos.sops
   ];
 
   networking.hostName = "yuuko-k8s";
