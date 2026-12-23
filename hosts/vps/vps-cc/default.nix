@@ -14,7 +14,6 @@ in
     self.modules.nixos.tailscale
     self.modules.nixos.hysteria2
     self.modules.nixos.disko
-    self.modules.nixos.sops
     self.modules.nixos.comin
     self.modules.nixos.docker
     ./apps

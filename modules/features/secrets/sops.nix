@@ -1,5 +1,7 @@
-{ inputs, ... }:
+{ config, inputs, ... }:
 {
+  flake.modules.nixos.server.imports = [ config.flake.modules.nixos.sops ];
+
   flake.modules.nixos.sops =
     { lib, ... }:
     {

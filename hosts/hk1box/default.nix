@@ -13,7 +13,6 @@ in
     ./image.nix
     ./sing-box.nix
     self.modules.nixos.zram
-    self.modules.nixos.sops
     self.modules.nixos.cfsm-agent
     self.modules.nixos.nix-icache-system
   ];
