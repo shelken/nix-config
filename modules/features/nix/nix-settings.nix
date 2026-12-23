@@ -4,9 +4,17 @@
   flake.modules.darwin.core.imports = [ config.flake.modules.darwin.nix-settings ];
 
   flake.modules.nixos.nix-settings =
-    { myvars, pkgs, ... }:
+    {
+      inputs,
+      myvars,
+      pkgs,
+      ...
+    }:
     {
       nix.package = pkgs.nix;
+
+      nix.registry.nixpkgs.flake = inputs.nixpkgs;
+      nix.nixPath = [ "nixpkgs=flake:nixpkgs" ];
 
       nixpkgs.config.allowUnfree = lib.mkForce true;
 
