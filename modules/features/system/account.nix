@@ -1,6 +1,7 @@
 { config, ... }:
 {
   flake.modules.nixos.core.imports = [ config.flake.modules.nixos.account ];
+  flake.modules.nixos.server.imports = [ config.flake.modules.nixos.account-root-password ];
   flake.modules.darwin.core.imports = [ config.flake.modules.darwin.account ];
 
   flake.modules.nixos.account =
@@ -8,7 +9,6 @@
       config,
       lib,
       myvars,
-      secretVars,
       ...
     }:
     {
@@ -32,9 +32,19 @@
       };
 
       users.users.root = {
-        hashedPassword = secretVars.nixosRootPasswordHash;
         openssh.authorizedKeys.keys = myvars.mainSshAuthorizedKeys;
       };
+    };
+
+  flake.modules.nixos.account-root-password =
+    { config, mylib, ... }:
+    {
+      sops.secrets."nixos/root-password-hash" = {
+        sopsFile = mylib.mkSopsFile "nixos.yaml";
+        neededForUsers = true;
+      };
+
+      users.users.root.hashedPasswordFile = config.sops.secrets."nixos/root-password-hash".path;
     };
 
   flake.modules.darwin.account =
