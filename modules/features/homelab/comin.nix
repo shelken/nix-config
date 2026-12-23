@@ -5,21 +5,13 @@
       config,
       lib,
       options,
-      pkgs,
       mylib,
+      pkgs,
       ...
     }:
     let
       cfg = config.shelken.comin;
       patSecret = "comin/github-pat";
-      # EXTERNAL: systemd 解析 Environment= 时展开 % specifier，内联 printf %s 会被改写，故 helper 抽为独立脚本、环境变量只引用其 store 路径
-      credentialHelper = pkgs.writeShellScript "comin-github-credential" ''
-        if [ "$1" = get ]; then
-          printf "username=x-access-token\npassword=%s\n" "$(${pkgs.coreutils}/bin/cat ${
-            config.sops.secrets.${patSecret}.path
-          })"
-        fi
-      '';
     in
     {
       imports = [ inputs.comin.nixosModules.comin ];
@@ -89,25 +81,22 @@
               "sops-install-secrets.service"
             ];
             wants = [ "network-online.target" ];
-            # EXTERNAL: Nix 拉取 git+https flake 输入时 exec 系统 git，上游 comin 模块的 path 只含 nix 与 ssh
+            # EXTERNAL: flake 仍有 git+https 静态输入（ADR 0006），comin 主机 eval 引用到时 nix 需 exec git 拉取，service PATH 默认不含 git
             path = [ pkgs.git ];
           };
         }
 
         (lib.optionalAttrs (options ? sops) {
-          # EXTERNAL: Nix 拉取 git+https flake 输入时调用系统 git 并透传 GIT_CONFIG_*；helper 只读 sops 解密文件，PAT 本体不进环境变量与 store
-          systemd.services.comin.environment = {
-            GIT_TERMINAL_PROMPT = "0";
-            GIT_CONFIG_COUNT = "2";
-            GIT_CONFIG_KEY_0 = "credential.https://github.com.helper";
-            GIT_CONFIG_VALUE_0 = "";
-            GIT_CONFIG_KEY_1 = "credential.https://github.com.helper";
-            GIT_CONFIG_VALUE_1 = "!${credentialHelper}";
+          # EXTERNAL: github: fetcher 拉私有 secrets 输入时由 nix 本体用 access-tokens 鉴权，不再 exec git；PAT 经 sops 模板生成独立文件，nix.conf 只 !include 其路径，PAT 不进 store 与环境变量
+          nix.extraOptions = lib.mkAfter "!include ${config.sops.templates."nix-access-tokens.conf".path}";
+
+          sops.templates."nix-access-tokens.conf" = {
+            content = "extra-access-tokens = github.com=${config.sops.placeholder.${patSecret}}\n";
+            restartUnits = [ "comin.service" ];
           };
 
           sops.secrets.${patSecret} = {
             sopsFile = mylib.mkSopsFile "comin.yaml";
-            restartUnits = [ "comin.service" ];
           };
         })
       ];

@@ -88,7 +88,7 @@ sudo darwin-uninstaller
 ## 常见问题
 
 - **切换 Homebrew 为官方源**：`git -C "$(brew --repo)" remote set-url origin https://github.com/Homebrew/brew`
-- **私有 `secrets` 拉取失败**：`gh auth login && gh auth setup-git` 后重试；nix 拉取 git+https flake 输入时走 git credential
+- **私有 `secrets` 拉取失败**：检查 `~/.config/nix/access-tokens.conf` 是否由 sops 模板生成、其中 cli-token 是否过期；nix 以 `github:` fetcher 拉取，鉴权走 access-tokens，不走 git credential
 - **Font 文件提示等待 lock 锁**：`sudo rm -rf /nix/store/**.lock`
 - **Homebrew Cask 已安装仍重复安装**：因包更名（如 `squirrel` 改为 `squirrel-app`）导致 `Caskroom` 残留旧目录，清理 `$(brew --prefix)/Caskroom/<旧名>` 后重试
 - **手动删除 `/nix/store` 条目后提示 `No such file or directory`**：做一次小改动切换新代并 GC 旧代，执行 `nix store delete <缺失路径>`，再撤销改动重新 switch

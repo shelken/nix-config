@@ -55,18 +55,6 @@
               "!${pkgs.gh}/bin/gh auth git-credential"
             ];
           };
-          "https://gist.github.com" = {
-            helper = [
-              ""
-              "!${pkgs.gh}/bin/gh auth git-credential"
-            ];
-          };
-          "https://mirrors.tuna.tsinghua.edu.cn" = {
-            helper = [
-              ""
-              "!${pkgs.gh}/bin/gh auth git-credential"
-            ];
-          };
         };
       };
     };
