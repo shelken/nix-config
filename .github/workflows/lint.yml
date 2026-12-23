@@ -35,3 +35,56 @@ jobs:
           nixpkgs#ast-grep
           nixpkgs#just
           --command prek run --all-files
+
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      - name: Eval host assertions with stub-secrets
+        run: |
+          set -uo pipefail
+          fail=0
+          check() {
+            label="$1"
+            attr="$2"
+            echo "::group::$label"
+            if ! out=$(nix eval --override-input secrets path:./tests/stub-secrets --json ".#$attr" --apply 'as: builtins.filter (a: !a.assertion) as' 2>/tmp/eval-err); then
+              cat /tmp/eval-err
+              echo "FAIL(eval): $label"
+              fail=1
+            elif [ "$out" != "[]" ]; then
+              echo "FAIL(assertions): $label"
+              echo "$out"
+              fail=1
+            else
+              echo "ok: $label"
+            fi
+            echo "::endgroup::"
+          }
+          for kind in nixosConfigurations darwinConfigurations; do
+            if ! raw=$(nix eval --override-input secrets path:./tests/stub-secrets --json ".#$kind" --apply builtins.attrNames 2>/tmp/eval-err); then
+              cat /tmp/eval-err
+              echo "FAIL(list): $kind"
+              fail=1
+              continue
+            fi
+            hosts=$(printf '%s' "$raw" | jq -r '.[]')
+            if [ -z "$hosts" ]; then
+              echo "FAIL(empty): $kind"
+              fail=1
+              continue
+            fi
+            for host in $hosts; do
+              check "$kind.$host" "$kind.$host.config.assertions"
+            done
+          done
+          check "hk1box-usb" "nixosConfigurations.hk1box.config.system.build.usbImage.passthru.config.assertions"
+          exit $fail
