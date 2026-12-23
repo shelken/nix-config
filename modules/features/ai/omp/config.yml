@@ -32,8 +32,8 @@ modelRoles:
   reviewer: "@reviewer-gemini"
   judge: "@gemini-max"
   vision: cpa/gpt-5.6-luna:high
-  commit: cpa/workbuddy/hy3:high
-  tiny: cpa/workbuddy/hy3:high
+  commit: mp/workbuddy/hy4flash-free:high
+  tiny: mp/workbuddy/hy4flash-free:high
   memory: cpa/gpt-5.6-luna:high
   web: google/gemini-2.5-flash
   plan: "@gemini-max"
@@ -67,6 +67,7 @@ display:
       - request.delta
 composer:
   shape: band
+  predictions: false
 theme:
   dark: dark-catppuccin
 setupVersion: 3
@@ -126,12 +127,12 @@ retry:
   fallbackChains:
     scout:
       - cpa/workbuddy/glm-5.3:max
-    cpa/workbuddy/hy3:
+    mp/workbuddy/hy4flash-free:
       - cpa/gpt-5.6-luna:high
     cpa/gpt-5.6-luna:
-      - cpa/workbuddy/hy3:high
+      - mp/workbuddy/hy4flash-free:high
     memory:
-      - cpa/workbuddy/hy3:high
+      - mp/workbuddy/hy4flash-free:high
     glm-flash:
       - mp/raccoon/sn-glm-5-3-flash:high
       - cpa/workbuddy/glm-5.3-flash:max

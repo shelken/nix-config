@@ -66,8 +66,8 @@
     "compactAfterTokens": 250000,
     "compactAfterTokensMode": "calibrated",
     "model": {
-      "id": "workbuddy/hy3",
-      "provider": "cpa",
+      "id": "workbuddy/hy4flash-free",
+      "provider": "mp",
       "thinking": "high"
     }
   },
