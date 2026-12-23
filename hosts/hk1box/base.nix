@@ -10,7 +10,7 @@ let
 in
 {
   imports = [
-    self.modules.nixos.server
+    self.modules.nixos.core
     ./hardware.nix
   ];
 

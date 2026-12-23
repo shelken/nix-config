@@ -53,7 +53,6 @@ let
             '';
           };
 
-          system.disableInstallerTools = lib.mkForce false;
         }
       )
     ];
