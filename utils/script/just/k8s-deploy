@@ -4,18 +4,26 @@ set -euo pipefail
 timeout=${K8S_DEPLOY_TIMEOUT:-180}
 
 all=()
+managed=()
+skipped=()
 server=""
 # shellcheck disable=SC2016  # 单引号里的 ${} 是 Nix 语法
-while read -r role name; do
+while read -r role comin name; do
   [[ -n $name ]] || continue
   all+=("$name")
+  if [[ $comin == 1 ]]; then
+    skipped+=("$name")
+  else
+    managed+=("$name")
+  fi
   [[ $role == server && -z $server ]] && server=$name
 done < <(nix eval --raw .#nixosConfigurations --apply '
   cs: let
     names = builtins.filter (n: cs.${n}.config.services.k3s.enable) (builtins.attrNames cs);
     role = n: cs.${n}.config.services.k3s.role;
+    comin = n: if (cs.${n}.config.services.comin.enable or false) then "1" else "0";
     sorted = builtins.filter (n: role n == "agent") names ++ builtins.filter (n: role n != "agent") names;
-  in builtins.concatStringsSep "\n" (map (n: "${role n} ${n}") sorted) + "\n"' 2>/dev/null)
+  in builtins.concatStringsSep "\n" (map (n: "${role n} ${comin n} ${n}") sorted) + "\n"' 2>/dev/null)
 
 [[ -n $server ]] || { echo "未找到 k3s server 节点" >&2; exit 1; }
 
@@ -28,8 +36,11 @@ if (($#)); then
     [[ " ${all[*]} " == *" $a "* ]] || { echo "不是 k3s 节点: $a（可选: ${all[*]}）" >&2; exit 1; }
   done
 else
-  nodes=("${all[@]}")
+  nodes=("${managed[@]}")
+  ((${#skipped[@]})) && echo "已跳过启用 comin 的节点: ${skipped[*]}"
 fi
+
+((${#nodes[@]})) || { echo "没有需要部署的 k3s 节点" >&2; exit 0; }
 
 healthy() {
   ssh -o BatchMode=yes -o ConnectTimeout=5 "$1" '

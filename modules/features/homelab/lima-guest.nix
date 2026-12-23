@@ -75,7 +75,7 @@
 
         # EXTERNAL: Lima plain 模式用实例自己的密钥做 SSH 就绪检查，需放行 hostKey
         users.users.${myvars.username}.openssh.authorizedKeys.keys = [ cfg.hostKey ];
-        systemd.tmpfiles.rules = [ "L+ /bin/bash - - - - /run/current-system/sw/bin/bash" ];
+        systemd.tmpfiles.rules = [ "L+ /usr/bin/bash - - - - /run/current-system/sw/bin/bash" ];
 
         fileSystems."/mnt/lima-cidata" = {
           device = "/dev/disk/by-label/cidata";

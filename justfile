@@ -49,7 +49,7 @@ gen-image host format *args:
 deploy-diff *hosts:
     @{{ justfile_directory() }}/utils/script/just/deploy_diff.py {{ hosts }}
 
-[doc('先 deploy-diff，确认后并发部署免交互主机并同步预热交互主机、逐台激活、滚动部署 k3s，用法: just deploy-all [主机...]')]
+[doc('先 deploy-diff（默认跳过 comin 节点），确认后并发部署免交互主机并同步预热交互主机、逐台激活、滚动部署 k3s，用法: just deploy-all [主机...]')]
 [group('build')]
 [macos]
 deploy-all *hosts:
