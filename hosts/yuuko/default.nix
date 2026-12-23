@@ -9,6 +9,7 @@ in
     ai
     lm-studio
     gh-auth
+    nix-access-tokens
   ];
 
   networking.hostName = hostname;
