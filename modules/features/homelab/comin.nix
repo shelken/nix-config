@@ -15,7 +15,9 @@
       # EXTERNAL: systemd 解析 Environment= 时展开 % specifier，内联 printf %s 会被改写，故 helper 抽为独立脚本、环境变量只引用其 store 路径
       credentialHelper = pkgs.writeShellScript "comin-github-credential" ''
         if [ "$1" = get ]; then
-          printf "username=x-access-token\npassword=%s\n" "$(${pkgs.coreutils}/bin/cat ${config.sops.secrets.${patSecret}.path})"
+          printf "username=x-access-token\npassword=%s\n" "$(${pkgs.coreutils}/bin/cat ${
+            config.sops.secrets.${patSecret}.path
+          })"
         fi
       '';
     in
@@ -70,8 +72,7 @@
                   };
                   testing = {
                     # EXTERNAL: comin 以空分支名表示禁用 testing 分支
-                    name =
-                      lib.optionalString cfg.testingBranch "testing-${config.networking.hostName}";
+                    name = lib.optionalString cfg.testingBranch "testing-${config.networking.hostName}";
                     operation = "test";
                   };
                 };
@@ -81,10 +82,12 @@
 
           systemd.services.comin = {
             # EXTERNAL: sops-nix 仅在 useSystemdActivation 时定义 sops-install-secrets.service，否则靠 activationScript 在 multi-user.target 前解密
-            after = [ "network-online.target" ]
-              ++ lib.optionals (options ? sops && config.sops.useSystemdActivation) [
-                "sops-install-secrets.service"
-              ];
+            after = [
+              "network-online.target"
+            ]
+            ++ lib.optionals (options ? sops && config.sops.useSystemdActivation) [
+              "sops-install-secrets.service"
+            ];
             wants = [ "network-online.target" ];
             # EXTERNAL: Nix 拉取 git+https flake 输入时 exec 系统 git，上游 comin 模块的 path 只含 nix 与 ssh
             path = [ pkgs.git ];
