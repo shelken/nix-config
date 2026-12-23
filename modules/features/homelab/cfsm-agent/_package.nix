@@ -2,20 +2,20 @@
 let
   sources = {
     x86_64-linux = {
-      url = "https://github.com/huilang-me/cfsm-agent/releases/download/v1.1.5/cf-probe-linux-amd64";
-      sha256 = "dd58df75253989c5f70cda7c88d9d8db8fee633c49fe8a9393c664cc56c007fd";
+      url = "https://github.com/huilang-me/cfsm-agent/releases/download/v1.1.6/cf-probe-linux-amd64";
+      sha256 = "c5d0887c1fb69e53bc783915dc261544d018d38686b5a265c00a15906402eaf4";
     };
     aarch64-linux = {
-      url = "https://github.com/huilang-me/cfsm-agent/releases/download/v1.1.5/cf-probe-linux-arm64";
-      sha256 = "b20f540b57fa9b4b66853b43c12166664f5ddaf5a3218f8f47203ad56b7da6ee";
+      url = "https://github.com/huilang-me/cfsm-agent/releases/download/v1.1.6/cf-probe-linux-arm64";
+      sha256 = "d9088d56c3ff59e3e1cd11a8f2e21834e48beb02a82754f1093ff4c43742ea85";
     };
     aarch64-darwin = {
-      url = "https://github.com/huilang-me/cfsm-agent/releases/download/v1.1.5/cf-probe-darwin-arm64";
-      sha256 = "b26e49049bd32c20bbcafc5abc61fdd4dc7119de1e7cf4c203b5f78fa2749f32";
+      url = "https://github.com/huilang-me/cfsm-agent/releases/download/v1.1.6/cf-probe-darwin-arm64";
+      sha256 = "3dee6b88d37463cab42b953c420e8fee9c0efa0351e0434850d2010c03e3cdf4";
     };
     x86_64-darwin = {
-      url = "https://github.com/huilang-me/cfsm-agent/releases/download/v1.1.5/cf-probe-darwin-amd64";
-      sha256 = "4a4a6efd214c788d2c3b764e7b7ef9e0f6dcf37575040f8eb44e1623c99b8a5f";
+      url = "https://github.com/huilang-me/cfsm-agent/releases/download/v1.1.6/cf-probe-darwin-amd64";
+      sha256 = "98f65dd37b756a4080e1bcfb4aa75301cc93fc403774bcc38186264341754227";
     };
   };
   system = pkgs.stdenv.hostPlatform.system;
