@@ -19,7 +19,7 @@ ip link show <网卡>         # MTU
 
 1. 新增 `hosts/<主机>/network.nix`（明文网络参数，格式见 `vps-cc`）
 2. 执行 `age-keygen -pq -o <主机>-age.txt` 生成主机私钥，妥善留存本地（不入任何仓库）
-3. 若该机有独立机密，在 `.sops.yaml` 的 `creation_rules` 中添加 `sops/secrets/hosts/<主机>\.yaml$`（接收方写管理员公钥与主机公钥）并新建密文；若导入 `comin` 自动部署，还须将该机 age 公钥加入 `sops/secrets/comin.yaml` 接收方（用于解密渲染 `/run/secrets/rendered/nix-access-tokens.conf`）；应急 `root` 密码由 `secrets.nix/vars/default.nix` 的 `nixosRootPasswordHash` 统一提供，无需按机生成
+3. 将新机 age 公钥加入 `.sops.yaml` 的 `sops/secrets/nixos.yaml` 规则并执行 `sops updatekeys sops/secrets/nixos.yaml`（用于解密 `nixos/root-password-hash`）；若该机有独立机密，另添加 `sops/secrets/hosts/<主机>\.yaml$`（接收方写管理员公钥与主机公钥）并新建密文；若导入 `comin` 自动部署，还须将该机 age 公钥加入 `sops/secrets/comin.yaml` 接收方（用于解密渲染 `/run/secrets/rendered/nix-access-tokens.conf`）
 4. 推送 `secrets` 后回到本仓库执行 `just upp secrets`
 
 ### 3. 写主机配置并注册
