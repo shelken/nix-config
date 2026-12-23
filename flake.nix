@@ -107,6 +107,14 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # EXTERNAL: nixpkgs 未收录 comin 包与模块，且构建重试上限为 v0.15.0 新增，故钉 release tag 用上游 flake
+    comin = {
+      url = "github:nlewo/comin/v0.15.0";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
+      };
+    };
 
     catppuccin = {
       url = "github:catppuccin/nix";
