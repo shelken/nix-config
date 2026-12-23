@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 
-APK_IMAGE = "alpine:3.23.8@sha256:469c9ea410b9215eaee7976ba6c0639039b444be8e5d638f7abbada189971eb2"
+APK_IMAGE = "alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
 OPENWRT_URL = re.compile(r"https?://(?:github\.com/openwrt/|git\.openwrt\.org/(?:\?p=)?project/)([\w.-]+?)(?:\.git)?(?:[/?#;]|$)")
 IMG_RE = re.compile(r"(?P<ref>(?:[a-z0-9.-]+/)*[a-z0-9._-]+:[^\"'\s@]+@sha256:[a-f0-9]{64})")
 RENOVATE_NPM_RE = re.compile(
