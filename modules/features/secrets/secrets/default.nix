@@ -47,6 +47,17 @@
       cfg = config.shelken.secrets;
 
       invalidOpRefs = lib.filterAttrs (_: ref: !lib.hasPrefix "Agent/" ref) cfg.opEnv;
+      invalidWrapperEnvNames = lib.filter (name: !(builtins.elem name wrapperNames)) (
+        builtins.attrNames cfg.wrapperEnv
+      );
+      invalidWrapperEnvKeys = lib.concatMap (
+        name:
+        map (k: "${name}.${k}") (
+          lib.filter (k: builtins.match "[A-Za-z_][A-Za-z0-9_]*" k == null) (
+            builtins.attrNames cfg.wrapperEnv.${name}
+          )
+        )
+      ) (builtins.attrNames cfg.wrapperEnv);
 
       opEnvBase = pkgs.writeText "op-secrets.env" (
         lib.concatStringsSep "\n" (lib.mapAttrsToList (var: ref: "${var}=op://${ref}/credential") cfg.opEnv)
@@ -68,9 +79,25 @@
 
       wrapperNames = lib.unique cfg.wrappers;
 
+      wrapperEnvDir = pkgs.runCommand "sec-wrapper-env" { } ''
+        mkdir -p "$out"
+        ${lib.concatStringsSep "\n" (
+          lib.mapAttrsToList (
+            name: vars:
+            let
+              content =
+                lib.concatStringsSep "\n" (lib.mapAttrsToList (k: v: "export ${k}=${lib.escapeShellArg v}") vars)
+                + "\n";
+            in
+            "printf %s ${lib.escapeShellArg content} > \"$out/\"${lib.escapeShellArg name}"
+          ) (lib.filterAttrs (_: vars: vars != { }) cfg.wrapperEnv)
+        )}
+      '';
+
       secWrapper = pkgs.writeScript "sec-wrapper" ''
         #!${pkgs.zsh}/bin/zsh -f
         SEC_WRAPPER_DIR=${lib.escapeShellArg wrapperDir}
+        SEC_WRAPPER_ENV_DIR=${lib.escapeShellArg wrapperEnvDir}
         SEC_RUN_BIN=${lib.escapeShellArg "${secRun}/bin/sec-run"}
         ${builtins.readFile ./sec-wrapper.zsh}
       '';
@@ -188,6 +215,11 @@
           default = [ ];
           description = "经 sec-run 包装并前置到 PATH 的命令名列表";
         };
+        wrapperEnv = lib.mkOption {
+          type = lib.types.attrsOf (lib.types.attrsOf lib.types.str);
+          default = { };
+          description = "按命令名在 sec-wrapper 内导出的环境变量映射，嵌套调用同样生效";
+        };
         opEnv = lib.mkOption {
           type = lib.types.attrsOf lib.types.str;
           default = { };
@@ -199,6 +231,14 @@
           {
             assertion = invalidOpRefs == { };
             message = "shelken.secrets.opEnv 条目必须位于 Agent vault：${toString (builtins.attrNames invalidOpRefs)}";
+          }
+          {
+            assertion = invalidWrapperEnvNames == [ ];
+            message = "shelken.secrets.wrapperEnv 引用了未在 wrappers 中声明的命令：${toString invalidWrapperEnvNames}";
+          }
+          {
+            assertion = invalidWrapperEnvKeys == [ ];
+            message = "shelken.secrets.wrapperEnv 存在非法环境变量名：${toString invalidWrapperEnvKeys}";
           }
         ];
 

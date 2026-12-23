@@ -66,7 +66,7 @@ let
       pkgs.writeShellScriptBin "${tool.sandboxCommand}-sb" ''
         set -euo pipefail
         ${lib.optionalString (tool.sandboxCommand == "pi") "export HERDR_AGENT=pi"}
-        exec mise exec -- sb run ${tool.sandboxCommand} "$@"
+        exec mise exec -- sb run env AGENT_HARNESS=${lib.escapeShellArg tool.sandboxCommand} ${lib.escapeShellArg tool.sandboxCommand} "$@"
       ''
     )
   ) (builtins.attrValues manifest.tools);
