@@ -27,7 +27,7 @@
       options.shelken.comin = {
         pollInterval = lib.mkOption {
           type = lib.types.ints.positive;
-          default = 60;
+          default = 300;
           description = "轮询配置仓库的间隔秒数";
         };
         testingBranch = lib.mkOption {
