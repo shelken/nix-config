@@ -1,4 +1,5 @@
 disabledProviders:
+  - antigravity-acp
   - claude
   - claude-plugins
   - codex
@@ -20,9 +21,9 @@ modelRoles:
   claude: anthropic/claude-sonnet-5-5:high
   claude-max: anthropic/claude-opus-5-5:medium
   fable: anthropic/claude-opus-5-5:medium
-  gemini-lite: antigravity-acp/gemini-4-hydrogen:high
-  gemini: antigravity-acp/gemini-4-neon:high
-  gemini-max: antigravity-acp/gemini-4-carbon:high
+  gemini-lite: antigravity/gemini-4-hydrogen:high
+  gemini: antigravity/gemini-4-neon:high
+  gemini-max: antigravity/gemini-4-carbon:high
   reviewer-gemini: "@gemini-max"
   reviewer-ds: "@dsf:high"
   reviewer-glm: "@glm-max:high"

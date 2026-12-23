@@ -22,6 +22,11 @@
   ],
   packageRules: [
     {
+      description: "omp-antigravity-bridge 的 -bundle tag 是预构建变体，不是升级目标",
+      matchPackageNames: ["trozzelle/omp-antigravity-bridge"],
+      allowedVersions: "!/-bundle$/",
+    },
+    {
       description: "第三方 pi / omp 插件：保持独立 PR，每周一检查",
       matchFileNames: [
         "modules/features/ai/pi/settings.json",
