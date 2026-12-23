@@ -8,6 +8,7 @@ local_secrets_dir := env_var_or_default("LOCAL_SECRETS_DIR", home_dir() + "/Code
 alias b := rebuild
 alias bd := rebuild-debug
 alias sw := switch
+[macos]
 alias hmb := hm-build
 
 # 显式帮助
