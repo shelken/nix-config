@@ -1,4 +1,9 @@
-{ config, myvars, ... }:
+{
+  config,
+  mylib,
+  myvars,
+  ...
+}:
 let
   address = myvars.networking.hostAddress."vps-cc-ts".address;
   logDir = "/data/docker/kopia/logs";
@@ -13,11 +18,11 @@ in
   ];
 
   sops.secrets = {
-    "kopia/password" = { };
-    "kopia/server-password" = { };
-    "kopia/webhook-url" = { };
-    "openlist/webdav-username" = { };
-    "openlist/webdav-password" = { };
+    "kopia/password".sopsFile = mylib.mkSopsFile "kopia.yaml";
+    "kopia/server-password".sopsFile = mylib.mkSopsFile "kopia.yaml";
+    "kopia/webhook-url".sopsFile = mylib.mkSopsFile "kopia.yaml";
+    "openlist/webdav-username".sopsFile = mylib.mkSopsFile "openlist.yaml";
+    "openlist/webdav-password".sopsFile = mylib.mkSopsFile "openlist.yaml";
   };
 
   sops.templates."kopia.env" = {

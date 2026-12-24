@@ -466,11 +466,11 @@
     "secrets": {
       "flake": false,
       "locked": {
-        "lastModified": 1798058935,
-        "narHash": "sha256-qd8/59Ln94LdwR7UXrvEZTB8MXNSGLnkaELgJurpRdo=",
+        "lastModified": 1798077877,
+        "narHash": "sha256-uoVKZVmG0PeuPF222BGpuRX9cOL0dfQSZXmwv+etg8I=",
         "owner": "shelken",
         "repo": "secrets.nix",
-        "rev": "85d1f3e8315868bf2689b87f17702c44d9dbbeb7",
+        "rev": "d9caf39259a601fce954b3638e5ff8c38adff4fd",
         "type": "github"
       },
       "original": {
