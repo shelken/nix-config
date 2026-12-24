@@ -21,6 +21,7 @@
 
 ## 工具与环境
 
+- `ctx7` 优先于 `gh` 代码查询，`ctx7` 没有才用 `gh`；使用前阅读 `code-context` 和 `ctx7 --help`
 - GitHub 操作优先用 `gh`
 - 缺失的 CLI 用 `mise` 装；npm 依赖用 `bun`，Python 依赖用 `uv`；依赖留在项目内，不污染全局（项目另有约定时以项目为准）
 - 搜索优先用 harness 自带的 grep/find 工具
