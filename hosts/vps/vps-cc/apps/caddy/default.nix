@@ -1,6 +1,7 @@
 {
   config,
   secretVars,
+  mylib,
   myvars,
   ...
 }:
@@ -20,7 +21,10 @@ in
 
   sops.secrets = {
     "envoy-external-ip" = { };
-    "caddy/cloudflare-api-token" = { };
+    "caddy/cloudflare-api-token" = {
+      sopsFile = mylib.mkSopsFile "cloudflare.yaml";
+      key = "cloudflare/api-token";
+    };
     "crowdsec/lapi-url" = { };
     "crowdsec/caddy-bouncer-api-key" = { };
   };

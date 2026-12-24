@@ -1,6 +1,6 @@
 # 私密值按消费者分放 secrets.nix 与 1Password
 
-日期 2026-11-17
+日期 2026-11-17（修订 2026-12-24）
 
 私密值原先按变化频率划分到 `secrets.nix` 和 1Password，边界依赖主观判断，导致同一数据在两处重复存放。现在唯一判据为主机在无人值守时（启动、激活、服务运行、部署渲染）是否需要该值
 
@@ -8,7 +8,9 @@
 
 - 每个私密值必须只有一个权威来源
 - 无人值守需要且机密的值必须存放在 `secrets.nix` 的 sops 密文中，由主机用自身 age 密钥解密，不支持 sops 的设备由持有对应密钥的部署机解密渲染
-- 多台主机共享的集群级无人值守机密必须存放在按共享范围命名的单个 sops 文件中（如 `sops/secrets/k8s.yaml`、`sops/secrets/vps.yaml`），通过 `.sops.yaml` 多 recipient 授权给对应主机解密，不得按主机复制同一份机密；Darwin 个人凭据按主机单文件隔离的例外见 [ADR 0013](./0013-per-host-darwin-sops.md)
+- 多台主机共享的无人值守机密（含集群级、服务级与跨主机功能模块级，如 `sops/secrets/k8s.yaml`、`vps.yaml`、`comin.yaml`、`niks3.yaml`、`kopia.yaml`、`openlist.yaml`、`cloudflare.yaml`）必须存放在按共享范围命名的单个 sops 文件中，通过 `.sops.yaml` 多 recipient 授权给对应主机解密，不得按主机复制同一份机密
+- 跨主机共享的功能模块或服务声明共享机密时，必须显式指定 `sopsFile = mylib.mkSopsFile "<共享文件>.yaml"`，不得省略 `sopsFile` 而静默回退到各主机的 `defaultSopsFile`
+- `sops/secrets/hosts/<主机>.yaml` 必须仅存放该主机独有的机密；仅当机密属于 [ADR 0013](./0013-per-host-darwin-sops.md) 定义的 Darwin 个人凭据例外，或服务端支持按机独立凭证且各机取值不同时，方可写入各主机文件
 - 不需要读取任何 sops 机密的主机不得空载导入 `nixos.sops`
 - 无人值守需要、私有但不机密的值（实体设备 MAC、主域名、服务商分配的网络参数）必须存放在 `secrets.nix` 的明文 nix 文件中，在求值期读取
 - 仅由人或交互式工具使用的值必须存放在 1Password 中：Agent 凭据经凭据基座（`Agent` vault）注入，高危人工交互工具（如 `dnscontrol`、`singbox-config`）应当存放在独立非 `Agent` vault 并经桌面 App 授权按需读取
