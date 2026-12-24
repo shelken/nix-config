@@ -7,6 +7,7 @@
 {
   imports = [
     self.modules.nixos.k8s
+    self.modules.nixos.nix-niks3-upload
     self.modules.nixos.lima-guest
   ];
 
