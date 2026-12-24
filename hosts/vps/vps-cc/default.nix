@@ -21,6 +21,8 @@ in
 
   shelken.tailscale.authTags = [ "tag:vps" ];
 
+  shelken.comin.exporterListenAddress = myvars.networking.hostAddress.vps-cc-ts.address;
+
   shelken.hysteria2.bandwidth = {
     up = "160 mbps";
     down = "160 mbps";
@@ -77,9 +79,16 @@ in
 
   services.openssh.ports = [ myvars.networking.hostAddress.vps-cc-ts.port ];
 
-  systemd.services.docker = {
-    after = [ "tailscaled.service" ];
-    wants = [ "tailscaled.service" ];
+  systemd.services = {
+    comin = {
+      after = [ "tailscaled-autoconnect.service" ];
+      wants = [ "tailscaled-autoconnect.service" ];
+      serviceConfig.RestartSec = "5s";
+    };
+    docker = {
+      after = [ "tailscaled.service" ];
+      wants = [ "tailscaled.service" ];
+    };
   };
   systemd.tmpfiles.rules = [ "d /data/docker 0755 root root -" ];
 

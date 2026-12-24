@@ -42,6 +42,11 @@
           default = 900;
           description = "构建失败后再次重试的间隔秒数";
         };
+        exporterListenAddress = lib.mkOption {
+          type = lib.types.str;
+          default = "127.0.0.1";
+          description = "Prometheus exporter 监听地址；仅对私网或隧道接口开放，避免暴露至公网";
+        };
       };
 
       config = lib.mkMerge [
@@ -51,12 +56,21 @@
               assertion = options ? sops;
               message = "comin: 必须导入 self.modules.nixos.sops 以解密拉取私有 secrets 仓库所需的 PAT";
             }
+            {
+              assertion =
+                !builtins.elem cfg.exporterListenAddress [
+                  ""
+                  "0.0.0.0"
+                  "::"
+                ];
+              message = "comin: exporterListenAddress 不得为空串或通配地址（comin 会将空串归一化为 0.0.0.0 并暴露至公网）";
+            }
           ];
 
           services.comin = {
             enable = true;
             inherit (cfg) buildAttemptsLimit buildRetryTimer;
-            exporter.listen_address = "127.0.0.1";
+            exporter.listen_address = cfg.exporterListenAddress;
             buildConfirmer = lib.mkIf (cfg.buildDelay > 0) {
               mode = "auto";
               autoconfirm_duration = cfg.buildDelay;
