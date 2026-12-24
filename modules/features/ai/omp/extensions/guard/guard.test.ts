@@ -162,6 +162,10 @@ describe("内置命令规则", () => {
       "export -p",
       "export --",
       "export -p --",
+      "export -n",
+      "export -np",
+      "export -pn",
+      "export -n -p",
       "printenv | grep LANG",
     ];
     for (const line of blocked) expectBlocked(line);
@@ -185,6 +189,9 @@ describe("内置命令规则", () => {
       "printenv --version",
       "env -i",
       "export -- FOO=1",
+      "export -n FOO",
+      "export -np FOO",
+      "export -f",
       "printenv PATH",
       "echo $PATH",
       "env FOO=bar bun test",

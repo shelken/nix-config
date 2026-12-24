@@ -111,8 +111,8 @@ function envHit(cmd: ShellCmd): BuiltinHit | null {
   if (!program) return null;
   const head = basenames(program);
   if (head === "export") {
-    if (args.some((arg) => arg !== "-p" && arg !== "--")) return null;
-    return { rule: args.includes("-p") ? "export -p" : "export", reason: ENV_REASON };
+    if (args.some((arg) => arg !== "--" && !/^-[np]+$/.test(arg))) return null;
+    return { rule: args.some((arg) => arg.includes("p")) ? "export -p" : "export", reason: ENV_REASON };
   }
   if (head !== "env" && head !== "printenv") return null;
   if (args.length === 1 && (args[0] === "--help" || args[0] === "--version")) return null;
