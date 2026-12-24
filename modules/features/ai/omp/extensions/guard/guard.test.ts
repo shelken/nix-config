@@ -160,10 +160,31 @@ describe("内置命令规则", () => {
       "printenv -0",
       "export",
       "export -p",
+      "export --",
+      "export -p --",
+      "printenv | grep LANG",
     ];
     for (const line of blocked) expectBlocked(line);
+  });
+
+  it("环境变量提示给出可用的按名查询和无回显检查，不回显原命令", () => {
+    for (const line of ["env FOO=private-value", "printenv", "export -p"]) {
+      const reason = expectBlocked(line);
+      expect(reason).not.toContain("private-value");
+      for (const example of ["printenv LANG", 'test -n "${TOKEN+x}"']) {
+        expect(reason).toContain(example);
+        expectAllowed(example);
+      }
+    }
+  });
+
+  it("允许查询命令帮助、指定变量和配置子进程环境", () => {
 
     const allowed = [
+      "env --help",
+      "printenv --version",
+      "env -i",
+      "export -- FOO=1",
       "printenv PATH",
       "echo $PATH",
       "env FOO=bar bun test",
@@ -179,12 +200,15 @@ describe("内置命令规则", () => {
       "dd if=/dev/zero of=/dev/sda",
       "dd of=/dev/nvme0n1 if=image.iso",
       "sudo dd if=x of=/dev/rdisk2",
+      "dd if=x of=/dev/null of=/dev/disk2",
+      "dd if=x of=/dev/null2",
       "mkfs.ext4 /dev/sdb1",
     ]) {
       expectBlocked(line);
     }
     for (const line of [
       "dd if=image.iso of=/tmp/out.img",
+      "dd if=image.iso of=/dev/null",
       "dd if=/dev/zero of=./file bs=1m count=10",
       "ls -la /dev/sda",
       "echo /dev/sda1",
