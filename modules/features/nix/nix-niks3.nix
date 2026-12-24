@@ -9,6 +9,7 @@ in
     {
       config,
       lib,
+      mylib,
       pkgs,
       ...
     }:
@@ -18,7 +19,10 @@ in
       '';
     in
     {
-      sops.secrets."niks3/api-token".restartUnits = [ "niks3-auto-upload.service" ];
+      sops.secrets."niks3/api-token" = {
+        sopsFile = mylib.mkSopsFile "niks3.yaml";
+        restartUnits = [ "niks3-auto-upload.service" ];
+      };
 
       nix.settings.post-build-hook = toString postBuildHook;
 
@@ -93,10 +97,18 @@ in
     };
 
   flake.modules.homeManager.nix-niks3 =
-    { config, pkgs, ... }:
+    {
+      config,
+      mylib,
+      pkgs,
+      ...
+    }:
     {
       home.packages = [ pkgs.niks3 ];
       home.sessionVariables.NIKS3_SERVER_URL = serverUrl;
-      sops.secrets."niks3/api-token".path = "${config.xdg.configHome}/niks3/auth-token";
+      sops.secrets."niks3/api-token" = {
+        sopsFile = mylib.mkSopsFile "niks3.yaml";
+        path = "${config.xdg.configHome}/niks3/auth-token";
+      };
     };
 }
