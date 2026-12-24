@@ -56,6 +56,15 @@
               assertion = options ? sops;
               message = "comin: 必须导入 self.modules.nixos.sops 以解密拉取私有 secrets 仓库所需的 PAT";
             }
+            {
+              assertion =
+                !builtins.elem cfg.exporterListenAddress [
+                  ""
+                  "0.0.0.0"
+                  "::"
+                ];
+              message = "comin: exporterListenAddress 不得为空串或通配地址（comin 会将空串归一化为 0.0.0.0 并暴露至公网）";
+            }
           ];
 
           services.comin = {

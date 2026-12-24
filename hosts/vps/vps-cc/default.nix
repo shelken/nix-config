@@ -81,8 +81,9 @@ in
 
   systemd.services = {
     comin = {
-      after = [ "tailscaled.service" ];
-      wants = [ "tailscaled.service" ];
+      after = [ "tailscaled-autoconnect.service" ];
+      wants = [ "tailscaled-autoconnect.service" ];
+      serviceConfig.RestartSec = "5s";
     };
     docker = {
       after = [ "tailscaled.service" ];
