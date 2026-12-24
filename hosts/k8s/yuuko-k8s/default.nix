@@ -9,6 +9,8 @@
 
   networking.hostName = "yuuko-k8s";
 
+  shelken.comin.exporterListenAddress = myvars.networking.hostAddress.yuuko-k8s.address;
+
   shelken.disko.device = "/dev/vda";
 
   shelken.lima = {

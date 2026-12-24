@@ -15,7 +15,10 @@
 
   networking.hostName = "sakamoto-k8s";
 
-  shelken.comin.buildDelay = 3600;
+  shelken.comin = {
+    buildDelay = 3600;
+    exporterListenAddress = myvars.networking.hostAddress.sakamoto-k8s.address;
+  };
 
   shelken.disko.device = "/dev/vda";
 

@@ -19,7 +19,10 @@ in
     self.modules.nixos.comin
   ];
 
-  shelken.comin.buildDelay = 3600;
+  shelken.comin = {
+    buildDelay = 3600;
+    exporterListenAddress = myvars.networking.hostAddress.hk1box.address;
+  };
 
   networking = {
     nftables = {

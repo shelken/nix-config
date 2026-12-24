@@ -42,6 +42,11 @@
           default = 900;
           description = "构建失败后再次重试的间隔秒数";
         };
+        exporterListenAddress = lib.mkOption {
+          type = lib.types.str;
+          default = "127.0.0.1";
+          description = "Prometheus exporter 监听地址；仅对私网或隧道接口开放，避免暴露至公网";
+        };
       };
 
       config = lib.mkMerge [
@@ -56,7 +61,7 @@
           services.comin = {
             enable = true;
             inherit (cfg) buildAttemptsLimit buildRetryTimer;
-            exporter.listen_address = "127.0.0.1";
+            exporter.listen_address = cfg.exporterListenAddress;
             buildConfirmer = lib.mkIf (cfg.buildDelay > 0) {
               mode = "auto";
               autoconfirm_duration = cfg.buildDelay;

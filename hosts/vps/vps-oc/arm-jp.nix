@@ -1,4 +1,4 @@
-{ self, ... }:
+{ config, self, ... }:
 {
   imports = [
     self.modules.nixos.vps
@@ -28,6 +28,13 @@
   };
 
   boot.kernelParams = [ "console=ttyAMA0" ];
+
+  shelken.comin.exporterListenAddress = config.shelken.k3sRemoteAgent.nodeIP;
+
+  systemd.services.comin = {
+    after = [ "wireguard-wg0.service" ];
+    wants = [ "wireguard-wg0.service" ];
+  };
 
   networking = {
     hostName = "vps-oc-arm";
