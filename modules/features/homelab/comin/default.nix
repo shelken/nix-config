@@ -32,6 +32,11 @@
           default = 3;
           description = "同一 commit 构建失败的最大重试次数，0 表示无限重试";
         };
+        buildDelay = lib.mkOption {
+          type = lib.types.ints.unsigned;
+          default = 0;
+          description = "eval 完成后延迟多少秒才开始 build，0 表示不延迟；同构机群中跟随机用它等先驱机把自编译链产物传进 niks3";
+        };
         buildRetryTimer = lib.mkOption {
           type = lib.types.ints.positive;
           default = 900;
@@ -52,6 +57,10 @@
             enable = true;
             inherit (cfg) buildAttemptsLimit buildRetryTimer;
             exporter.listen_address = "127.0.0.1";
+            buildConfirmer = lib.mkIf (cfg.buildDelay > 0) {
+              mode = "auto";
+              autoconfirm_duration = cfg.buildDelay;
+            };
             remotes = [
               {
                 name = "origin";

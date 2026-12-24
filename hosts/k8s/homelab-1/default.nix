@@ -18,6 +18,7 @@ in
   imports = [
     self.modules.nixos.k8s
     self.modules.nixos.nix-niks3-upload
+    self.modules.nixos.comin
     self.modules.nixos.k3s-nvidia-vgpu
     self.modules.nixos.openwrt-builder
     self.modules.nixos.qemu-guest

@@ -3,6 +3,8 @@
   imports = [
     self.modules.nixos.k8s
     self.modules.nixos.lima-guest
+    self.modules.nixos.comin
+    self.modules.nixos.nix-niks3-upload
   ];
 
   networking.hostName = "yuuko-k8s";

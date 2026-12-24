@@ -16,7 +16,10 @@ in
     self.modules.nixos.zram
     self.modules.nixos.cfsm-agent
     self.modules.nixos.nix-icache-system
+    self.modules.nixos.comin
   ];
+
+  shelken.comin.buildDelay = 3600;
 
   networking = {
     nftables = {
