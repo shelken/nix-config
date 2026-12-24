@@ -164,6 +164,7 @@ retry:
       - web/perplexity
       - web/ollama
 compaction:
+  idleEnabled: false
   idleThresholdTokens: 275000
 todo:
   reminders: false
