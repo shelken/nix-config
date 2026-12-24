@@ -9,9 +9,17 @@ Agent 账号在仓库中是无写权限的 contributor。只有在检测到 agen
 - **环境判定**：宿主通过 `shelken.secrets.wrapperEnv` 为 `pi`/`omp`/`agy`/`claude` 注入 `AGENT_HARNESS`；沙箱在 `guest-env.sh` 导出 `AGENT_SANDBOX=<宿主 hostName>`，并由 `pi-sb`/`omp-sb` 传入 `AGENT_HARNESS`。同时兼容 `SB_DATA_DIR`、`PASEO_AGENT_ID`、`ANTIGRAVITY_CONVERSATION_ID`。普通终端/编辑器（即便经 `sec-run` 携带 `AGENT_GITHUB_TOKEN` 或仅有终端变量）未命中标记时直接回落原生 `gh`
 - **来源小字 Footer**：在已切为 agent 身份的目标仓库内，若命中 `shelken.dev.gh.footerOwners`（默认 `[ myvars.username ]`；空列表关闭，`*` 表示匹配全部已路由目标仓库，不会扩大 agent 身份切换范围），自动给非空的 Issue/PR/评论正文末尾追加 `<sub>...</sub>`（如 `<sub>pi</sub>`、`<sub>omp · sandbox: yuuko</sub>`、`<sub>pi · paseo</sub>`）；空正文、交互编辑器、`reactions`、`DELETE` 与已含 footer 的正文不重复追加，文件/stdin/JSON 正文经临时文件改写（拒绝目录），不改动原文件
 
-- **发表与讨论类**：直接切换为 `AGENT_GITHUB_TOKEN`（如发 issue、评论、非 approve 的 `pr review`、白名单内的 REST `POST` 端点）
-- **自建资源类**：先比对资源作者与当前 `AGENT_GITHUB_TOKEN` 账号，一致才切换（如 `issue close`/`reopen`、白名单内的 REST `PATCH`/`DELETE` 评论端点），查询失败时回落用户身份
-- **仓库维护类**：保持用户身份（如 `pr create`、`issue edit`、`pr edit`、`pr review -a`、白名单外的 `gh api` 与 GraphQL mutation）
+| 场景 / 命令                                                       | 本人仓库（`AGENT_GH_OWNER`）                     | 外部仓库          |
+| ----------------------------------------------------------------- | ------------------------------------------------ | ----------------- |
+| 非 agent 环境，或缺失 `AGENT_GITHUB_TOKEN`                        | 原生 `gh`（本人）                                | 原生 `gh`（本人） |
+| `issue create` / `issue new` / `issue comment` / `pr comment`     | agent 身份（加 footer）                          | 本人身份          |
+| `pr review`（非 `-a`/`--approve`）                                | agent 身份（加 footer）                          | 本人身份          |
+| `pr review -a` / `--approve`                                      | 本人身份                                         | 本人身份          |
+| `issue close` / `issue reopen`                                    | 仅作者为 agent 时切 agent 身份（查失败回落本人） | 本人身份          |
+| `gh api` 白名单 `POST`（issue / 评论 / review / reaction）        | agent 身份（reaction 不加 footer）               | 本人身份          |
+| `gh api` 白名单 `PATCH` / `DELETE`（评论）                        | 仅作者为 agent 时切 agent 身份（查失败回落本人） | 本人身份          |
+| `pr create` / `issue edit` / `pr edit` / 其他 `gh api` 与 GraphQL | 本人身份                                         | 本人身份          |
+| 读命令（如 `gh api user`、`gh issue view`）                       | 本人身份                                         | 本人身份          |
 
 ## 限制
 
