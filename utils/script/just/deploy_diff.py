@@ -358,7 +358,7 @@ def deploy(hosts):
     k3s_nodes = sorted(h for h in hosts if h in k3s)
     k3s_step = ("k3s: " + " ".join(k3s_nodes), ["just", "k8s::deploy", *k3s_nodes]) if k3s_nodes else None
     ordered = parallel + interactive + ([k3s_step[0]] if k3s_step else [])
-    deploy_host = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deploy-host")
+    deploy_host = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deploy-host.sh")
 
     print(f"\n待部署 {len(hosts)} 台：最多并发 {DEPLOY_JOBS} 台（免交互直接部署、交互主机并发预构建推送后逐台激活），k3s 滚动部署")
     for name in ordered:
