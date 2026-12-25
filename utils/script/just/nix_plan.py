@@ -23,7 +23,7 @@ EXTRA_BUILD_TOOL_RE = re.compile(
     r"^(gnumake|autoconf|automake|autoreconf-hook|libtool|pkg-config|scons|bazel)(-wrapper|-wrapped)?-[0-9]"
 )
 TOOLCHAIN_DRV_RE = re.compile(
-    r"^(rustc|cargo|llvm|clang|gcc|go|ghc|swift|swiftc|swiftpm|swift-build|zig|cmake|meson|ninja|openjdk|jdk|gradle|maven|nodejs|dotnet-sdk|dotnet-runtime|stdenv-(linux|darwin)(?!-no-cc))"
+    r"^(?:(?:rustc|cargo|llvm|clang|gcc|go|ghc|swift|swiftc|swiftpm|swift-build|zig|cmake|meson|ninja|openjdk|jdk|gradle|maven|nodejs|dotnet-sdk|dotnet-runtime)(?:-wrapper|-wrapped|-auditable)?-[0-9]|stdenv-(?:linux|darwin)(?!-no-cc)$)"
 )
 LANG_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(^| )(rustc|cargo)-"), "rust"),

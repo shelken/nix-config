@@ -137,9 +137,23 @@ def cost(paths):
     return heavy, len(paths)
 
 
-def select(name, current, hosts, candidates):
+def lock_node(lock, name):
+    nodes = lock["nodes"]
+    return nodes[nodes[lock["root"]]["inputs"][name]]
+
+
+def override_url(original_lock, name, rev):
+    locked = lock_node(original_lock, name).get("locked") or {}
+    if locked.get("type") != "github" or not locked.get("owner") or not locked.get("repo"):
+        raise ValueError(f"{name} 的锁定来源不是有效的 GitHub 仓库")
+    return f"github:{locked['owner']}/{locked['repo']}/{rev}"
+
+
+def select(name, original_lock, current, hosts, candidates, cross_hosts=None):
+    all_targets = tuple(hosts.values())
     sample = [hosts[host] for host in SAMPLES[name]]
     remaining = [target for host, target in hosts.items() if host not in SAMPLES[name]]
+    cross_targets = tuple((cross_hosts or {}).values())
     print(f"{name}  {current[:12]}  优先预检 {' '.join(SAMPLES[name])}", flush=True)
     best = None
     for rev in candidates:
@@ -148,20 +162,29 @@ def select(name, current, hosts, candidates):
                 print("  保留当前版本")
                 return current
             break
-        options = ("--override-input", name, f"github:nixos/nixpkgs/{rev}")
+        options = ("--override-input", name, override_url(original_lock, name, rev))
         try:
             compiled, repacks, _ = plan(sample, *options)
-            if best and remaining and cost(compiled - baseline(tuple(hosts.values()))) >= best[0]:
-                print(f"  {rev[:12]}  代表主机的编译成本不低于当前最佳，跳过余下主机", flush=True)
-                continue
+            if best and (remaining or cross_targets) and compiled:
+                if cost(compiled - baseline(all_targets)) >= best[0]:
+                    print(f"  {rev[:12]}  代表主机的编译成本不低于当前最佳，跳过余下主机", flush=True)
+                    continue
             if remaining:
                 others, other_repacks, _ = plan(remaining, *options)
                 compiled.update(others)
                 repacks.update(other_repacks)
+            extra = compiled - baseline(all_targets) if compiled else set()
+            if best and cross_targets and cost(extra) >= best[0]:
+                print(f"  {rev[:12]}  本平台主机的编译成本不低于当前最佳，跳过跨平台主机", flush=True)
+                continue
+            if cross_targets:
+                cross_compiled, cross_repacks, _ = plan(cross_targets, *options)
+                repacks.update(cross_repacks)
+                if cross_compiled:
+                    extra = extra | (cross_compiled - baseline(cross_targets))
         except RuntimeError as error:
             print(f"  {rev[:12]}  预检失败  {error}", file=sys.stderr)
             continue
-        extra = compiled - baseline(tuple(hosts.values())) if compiled else set()
         print(f"  {rev[:12]}  {describe(extra, repacks)}", flush=True)
         if not extra:
             return rev
@@ -171,11 +194,6 @@ def select(name, current, hosts, candidates):
     if best is None:
         raise RuntimeError(f"{name} 没有通过预检的发布点")
     return best[1]
-
-
-def lock_node(lock, name):
-    nodes = lock["nodes"]
-    return nodes[nodes[lock["root"]]["inputs"][name]]
 
 
 def validate_candidate_lock(original_lock, candidate_lock, updates):
@@ -224,7 +242,7 @@ def generate_candidate_lock(original_lock, updates, output_path):
     for name, rev in updates.items():
         if name not in SAMPLES or not re.fullmatch(r"[0-9a-f]{40}", rev):
             raise ValueError("推荐记录无效，请重新扫描")
-        args.extend(["--override-input", name, f"github:nixos/nixpkgs/{rev}"])
+        args.extend(["--override-input", name, override_url(original_lock, name, rev)])
     args.extend(["--output-lock-file", str(output_path)])
     command(*args)
     generated = json.loads(output_path.read_text())
@@ -239,26 +257,20 @@ def check_combination(hosts, original_lock, updates, original, candidate_lock):
     try:
         generate_candidate_lock(original_lock, updates, staged)
         print("\n组合预检（使用本机 Store 和缓存源）", flush=True)
-        all_compiled = set()
+        extra = set()
         all_repacks = set()
-        active_groups = []
         for key in ("nixpkgs-darwin", "nixpkgs"):
             group = hosts.get(key) or {}
             if not group:
                 continue
-            installables = list(group.values())
-            active_groups.append(tuple(installables))
+            installables = tuple(group.values())
             compiled, repacks, download = plan(
                 installables, "--reference-lock-file", str(staged), "--no-update-lock-file"
             )
-            all_compiled.update(compiled)
+            if compiled:
+                extra.update(compiled - baseline(installables))
             all_repacks.update(repacks)
             print(f"  {PLATFORM_LABELS[key]:<7} {len(installables)} 台   {download}", flush=True)
-        original_builds = set()
-        if all_compiled:
-            for installables in active_groups:
-                original_builds.update(baseline(installables))
-        extra = all_compiled - original_builds
         if extra:
             print(f"\n新增编译  {len(extra)} 项  {format_names(extra)}")
         else:
@@ -331,7 +343,8 @@ def main():
     for name in [args.input] if args.input else SAMPLES:
         node = lock_node(lock, name)
         candidates = revisions(node["original"]["ref"], args.n or 6)
-        rev = select(name, node["locked"]["rev"], hosts[name], candidates)
+        cross_hosts = hosts["nixpkgs-darwin"] if name == "nixpkgs" else None
+        rev = select(name, lock, node["locked"]["rev"], hosts[name], candidates, cross_hosts=cross_hosts)
         if rev != node["locked"]["rev"]:
             updates[name] = rev
     if not updates:
