@@ -2,7 +2,7 @@
 
 日期 2026-10-22
 
-宿主和 Agent 沙箱都需要同一批开发工具。旧做法在两边各写一份清单，新增工具要改两处，沙箱还依赖独立的 `llm-agents` input 拉取第二份 nixpkgs 闭包。现在 `shelken.dev.tools` 只声明两端共用的工具，沙箱的 Linux Nix 包取自本仓库 `nixpkgs`，实现见 [沙箱 README](../../modules/features/ai/sandbox/README.md)
+宿主和 Agent 沙箱都需要同一批开发工具。旧做法在两边各写一份清单，新增工具要改两处，沙箱还依赖独立的 `llm-agents` input 拉取第二份 nixpkgs 闭包。现在 `shelken.dev.tools` 只声明两端共用的工具，沙箱的 Linux Nix 包取自宿主同源的 nixpkgs（Darwin 取 `nixpkgs-darwin`，Linux 取 `nixpkgs`），实现见 [沙箱 README](../../modules/features/ai/sandbox/README.md)
 
 ## 规则
 
