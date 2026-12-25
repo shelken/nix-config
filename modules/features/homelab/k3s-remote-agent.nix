@@ -127,6 +127,26 @@
           };
         }
 
+        (lib.mkIf config.services.tailscale.enable (
+          let
+            tsPort = toString config.services.tailscale.port;
+          in
+          {
+            networking.firewall = {
+              extraCommands = ''
+                iptables -w -t raw -D PREROUTING -i wg0 -p udp --dport ${tsPort} -j DROP 2>/dev/null || true
+                iptables -w -t raw -I PREROUTING 1 -i wg0 -p udp --dport ${tsPort} -j DROP
+                iptables -w -t raw -D OUTPUT -o wg0 -p udp --sport ${tsPort} -j DROP 2>/dev/null || true
+                iptables -w -t raw -I OUTPUT 1 -o wg0 -p udp --sport ${tsPort} -j DROP
+              '';
+              extraStopCommands = ''
+                iptables -w -t raw -D PREROUTING -i wg0 -p udp --dport ${tsPort} -j DROP 2>/dev/null || true
+                iptables -w -t raw -D OUTPUT -o wg0 -p udp --sport ${tsPort} -j DROP 2>/dev/null || true
+              '';
+            };
+          }
+        ))
+
         (lib.optionalAttrs (options ? sops) {
           sops.secrets = {
             k3s-token = {
