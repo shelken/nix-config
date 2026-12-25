@@ -2,13 +2,13 @@
   config,
   secretVars,
   lib,
+  mylib,
   pkgs,
   ...
 }:
 let
   inherit (lib)
     concatStringsSep
-    genAttrs
     mapAttrsToList
     mkIf
     ;
@@ -37,17 +37,6 @@ let
 
   envFile = config.sops.templates."sakamoto-compose.env".path;
 
-  secretNames = [
-    "kopia/password"
-    "kopia/server-password"
-    "kopia/webhook-url"
-    "compose-sakamoto/cloudflare-api-token"
-    "compose-sakamoto/data-dir"
-    "compose-sakamoto/openlist-webdav-password"
-    "compose-sakamoto/openlist-webdav-username"
-    "compose-sakamoto/rustfs-password"
-    "compose-sakamoto/rustfs-user"
-  ];
   externalDisks = {
     sakamotoData = "/Volumes/sakamoto-data";
     localRepo = "/Volumes/BackUp3T/kopia-local-repo";
@@ -200,7 +189,26 @@ in
     }
 
     (mkIf config.shelken.secrets.enable {
-      sops.secrets = genAttrs secretNames (_: { });
+      sops.secrets = {
+        "compose-sakamoto/data-dir" = { };
+        "compose-sakamoto/rustfs-password" = { };
+        "compose-sakamoto/rustfs-user" = { };
+        "kopia/password".sopsFile = mylib.mkSopsFile "kopia.yaml";
+        "kopia/server-password".sopsFile = mylib.mkSopsFile "kopia.yaml";
+        "kopia/webhook-url".sopsFile = mylib.mkSopsFile "kopia.yaml";
+        "compose-sakamoto/openlist-webdav-username" = {
+          sopsFile = mylib.mkSopsFile "openlist.yaml";
+          key = "openlist/webdav-username";
+        };
+        "compose-sakamoto/openlist-webdav-password" = {
+          sopsFile = mylib.mkSopsFile "openlist.yaml";
+          key = "openlist/webdav-password";
+        };
+        "compose-sakamoto/cloudflare-api-token" = {
+          sopsFile = mylib.mkSopsFile "cloudflare.yaml";
+          key = "cloudflare/api-token";
+        };
+      };
 
       sops.templates."sakamoto-compose.env" = {
         content = ''

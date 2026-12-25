@@ -9,9 +9,10 @@
 
 主机名单：hosts/default.nix 里带 deploy 的主机，排除 deployDiff = false 的
 
---deploy：检查完后列出需部署的主机，回车确认后按 deploy.nodes 的 interactiveSudo 分流：
-  免交互非 k3s 主机直接并发部署，交互主机同步在同池按配置并发预构建/推送（最多并发 3 台），
-  随后逐台交互激活，最后由 just k8s::deploy 滚动部署 k3s；单机失败不阻断其余主机，最后逐项汇总
+--deploy：未显式指定主机时自动跳过启用 comin 的节点；检查完后列出需部署的主机，回车确认后按
+  deploy.nodes 的 interactiveSudo 分流：免交互非 k3s 主机直接并发部署，交互主机同步在同池按配置并发
+  预构建/推送（最多并发 3 台），随后逐台交互激活，最后由 just k8s::deploy 滚动部署 k3s；单机失败不
+  阻断其余主机，最后逐项汇总
 """
 import argparse
 import json
@@ -44,6 +45,7 @@ builtins.mapAttrs (_: h: {
 """
 
 K3S_EXPR = "cs: builtins.filter (n: cs.${n}.config.services.k3s.enable) (builtins.attrNames cs)"
+COMIN_EXPR = "cs: builtins.filter (n: cs.${n}.config.services.comin.enable or false) (builtins.attrNames cs)"
 INTERACTIVE_EXPR = (
     "ns: builtins.filter (n: let p = ns.${n}.profiles.system; "
     "in p.interactiveSudo or ns.${n}.interactiveSudo or false) (builtins.attrNames ns)"
@@ -356,7 +358,7 @@ def deploy(hosts):
     k3s_nodes = sorted(h for h in hosts if h in k3s)
     k3s_step = ("k3s: " + " ".join(k3s_nodes), ["just", "k8s::deploy", *k3s_nodes]) if k3s_nodes else None
     ordered = parallel + interactive + ([k3s_step[0]] if k3s_step else [])
-    deploy_host = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deploy-host")
+    deploy_host = os.path.join(os.path.dirname(os.path.abspath(__file__)), "deploy-host.sh")
 
     print(f"\n待部署 {len(hosts)} 台：最多并发 {DEPLOY_JOBS} 台（免交互直接部署、交互主机并发预构建推送后逐台激活），k3s 滚动部署")
     for name in ordered:
@@ -416,6 +418,15 @@ def main():
     args = parser.parse_args()
 
     hosts = list_hosts(args.hosts)
+    if args.deploy and not args.hosts:
+        comin = eval_host_set(".#nixosConfigurations", COMIN_EXPR, " comin 节点")
+        skipped = sorted(h for h in hosts if h in comin)
+        if skipped:
+            print(f"已跳过启用 comin 的节点：{' '.join(skipped)}", flush=True)
+            hosts = {h: k for h, k in hosts.items() if h not in comin}
+    if not hosts:
+        print("没有需要检查或部署的主机")
+        return
     outdated = diff(hosts)
     if args.deploy and outdated:
         deploy(outdated)

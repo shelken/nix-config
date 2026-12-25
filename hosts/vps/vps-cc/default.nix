@@ -11,15 +11,14 @@ in
 {
   imports = [
     self.modules.nixos.vps
-    self.modules.nixos.tailscale
     self.modules.nixos.hysteria2
     self.modules.nixos.disko
-    self.modules.nixos.sops
+    self.modules.nixos.comin
     self.modules.nixos.docker
     ./apps
   ];
 
-  shelken.tailscale.authTags = [ "tag:vps" ];
+  shelken.comin.exporterListenAddress = myvars.networking.hostAddress.vps-cc-ts.address;
 
   shelken.hysteria2.bandwidth = {
     up = "160 mbps";
@@ -75,11 +74,16 @@ in
     };
   };
 
-  services.openssh.ports = [ myvars.networking.hostAddress.vps-cc-ts.port ];
-
-  systemd.services.docker = {
-    after = [ "tailscaled.service" ];
-    wants = [ "tailscaled.service" ];
+  systemd.services = {
+    comin = {
+      after = [ "tailscaled-autoconnect.service" ];
+      wants = [ "tailscaled-autoconnect.service" ];
+      serviceConfig.RestartSec = "5s";
+    };
+    docker = {
+      after = [ "tailscaled.service" ];
+      wants = [ "tailscaled.service" ];
+    };
   };
   systemd.tmpfiles.rules = [ "d /data/docker 0755 root root -" ];
 

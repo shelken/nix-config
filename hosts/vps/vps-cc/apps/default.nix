@@ -12,7 +12,6 @@
     ./dnsmasq.nix
     ./caddy
     ./crowdsec-agent
-    ./crowdsec-firewall-bouncer
     ./dhp
     ./homepage-labels.nix
     ./fluent-bit

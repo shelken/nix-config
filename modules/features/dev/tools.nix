@@ -17,8 +17,8 @@
     let
       cfg = config.shelken.dev.tools;
       resolve = p: if lib.isFunction p then p pkgs else pkgs.${p};
-      nixPackages = lib.concatMap (tool: lib.optional (tool.package != null) (resolve tool.package)) (
-        builtins.attrValues cfg
+      nixPackages = builtins.map (tool: resolve tool.package) (
+        builtins.filter (tool: tool.package != null) (builtins.attrValues cfg)
       );
     in
     {
@@ -128,62 +128,62 @@
         description = "由登记表 mise 条目生成的 mise 工具规格（工具名 -> 规格）；宿主 programs.mise 与沙箱只读 mise.toml 都读它，保证两端同版本";
       };
 
-      config = lib.mkMerge [
-        {
-          assertions = lib.concatLists (
-            lib.mapAttrsToList (name: tool: [
-              {
-                assertion = !(tool.package != null && tool.mise != null);
-                message = "shelken.dev.tools.${name}: 不能同时指定 package 与 mise（字段互斥）";
-              }
-              {
-                assertion = (tool.package != null || tool.mise != null) || (tool.files != { });
-                message = "shelken.dev.tools.${name}: 必须指定 package 或 mise 之一，或声明 files（纯配置条目）";
-              }
-            ]) cfg
-          );
+      config = {
+        assertions = lib.concatLists (
+          lib.mapAttrsToList (name: tool: [
+            {
+              assertion = !(tool.package != null && tool.mise != null);
+              message = "shelken.dev.tools.${name}: 不能同时指定 package 与 mise（字段互斥）";
+            }
+            {
+              assertion = (tool.package != null || tool.mise != null) || (tool.files != { });
+              message = "shelken.dev.tools.${name}: 必须指定 package 或 mise 之一，或声明 files（纯配置条目）";
+            }
+          ]) cfg
+        );
 
-          home.packages = nixPackages;
+        home.packages = nixPackages;
 
-          shelken.dev.miseTools = lib.listToAttrs (
-            lib.concatMap (
-              name:
-              let
-                tool = cfg.${name};
-              in
-              lib.optional (tool.mise != null) {
-                name = if builtins.isAttrs tool.mise && tool.mise ? name then tool.mise.name else name;
-                value = if builtins.isAttrs tool.mise then builtins.removeAttrs tool.mise [ "name" ] else tool.mise;
-              }
-            ) (builtins.attrNames cfg)
-          );
+        shelken.dev.miseTools = lib.listToAttrs (
+          lib.concatMap (
+            name:
+            let
+              tool = cfg.${name};
+            in
+            lib.optional (tool.mise != null) {
+              name = if builtins.isAttrs tool.mise && tool.mise ? name then tool.mise.name else name;
+              value = if builtins.isAttrs tool.mise then builtins.removeAttrs tool.mise [ "name" ] else tool.mise;
+            }
+          ) (builtins.attrNames cfg)
+        );
 
-          programs.mise.globalConfig.tools = config.shelken.dev.miseTools;
+        programs.mise.globalConfig.tools = config.shelken.dev.miseTools;
 
-          home.activation = lib.listToAttrs (
-            lib.concatMap (
-              name:
-              let
-                tool = cfg.${name};
-              in
-              lib.optional (tool.postInstall != null && tool.postInstall != "") {
-                name = "tool-postInstall-${name}";
-                value = lib.hm.dag.entryAfter [ "writeBoundary" "sops-nix" ] ''
-                  # HM 重置 PATH；登记的 Nix 运行时须先于 mise shims，避免命中未配置版本的旧 shim。
-                  export PATH="${lib.makeBinPath ([ pkgs.git ] ++ nixPackages)}:$HOME/.local/share/mise/shims:$PATH"
-                  ${tool.postInstall}
-                '';
-              }
-            ) (builtins.attrNames cfg)
-          );
+        home.activation = lib.listToAttrs (
+          lib.concatMap (
+            name:
+            let
+              tool = cfg.${name};
+            in
+            lib.optional (tool.postInstall != null && tool.postInstall != "") {
+              name = "tool-postInstall-${name}";
+              value = lib.hm.dag.entryAfter [ "writeBoundary" "sops-nix" ] ''
+                # HM 重置 PATH；登记的 Nix 运行时须先于 mise shims，避免命中未配置版本的旧 shim。
+                export PATH="${lib.makeBinPath ([ pkgs.git ] ++ nixPackages)}:$HOME/.local/share/mise/shims:$PATH"
+                ${tool.postInstall}
+              '';
+            }
+          ) (builtins.attrNames cfg)
+        );
 
-          home.file = lib.mkMerge (lib.mapAttrsToList (_: tool: lib.mkIf (tool.files != { }) tool.files) cfg);
+        home.file = lib.mkMerge (
+          builtins.map (tool: lib.mkIf (tool.files != { }) tool.files) (builtins.attrValues cfg)
+        );
 
-          # 每次启动交互式 shell 都导出，避免继承 HM 的已加载标记后跳过变量更新。
-          programs.zsh.initContent = lib.concatMapStrings (
-            tool: lib.concatStrings (lib.mapAttrsToList (name: value: "export ${name}=\"${value}\"\n") tool.env)
-          ) (builtins.attrValues cfg);
-        }
-      ];
+        # 每次启动交互式 shell 都导出，避免继承 HM 的已加载标记后跳过变量更新。
+        programs.zsh.initContent = lib.concatMapStrings (
+          tool: lib.concatStrings (lib.mapAttrsToList (name: value: "export ${name}=\"${value}\"\n") tool.env)
+        ) (builtins.attrValues cfg);
+      };
     };
 }

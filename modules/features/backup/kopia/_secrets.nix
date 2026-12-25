@@ -1,6 +1,7 @@
 {
   config,
   secretVars,
+  mylib,
   myvars,
   hostname,
   ...
@@ -16,6 +17,7 @@
 
     sops = {
       secrets.kopia-password = {
+        sopsFile = mylib.mkSopsFile "kopia.yaml";
         key = "kopia/password";
       };
       secrets.kopia-webdav-username = {

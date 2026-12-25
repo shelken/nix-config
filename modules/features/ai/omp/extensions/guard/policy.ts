@@ -108,6 +108,8 @@ function valueRules(values: string[], reason: string): BuiltinPath[] {
   return values.map((value) => ({ value, reason }));
 }
 
+const ENV_FILE_REASON = "环境文件可能含密钥。查变量名请看 .env.example、.env.sample 或代码中的配置声明。";
+
 const BUILTIN_PATHS: BuiltinPath[] = [
   { value: "~/.ssh", reason: "SSH 配置与密钥目录" },
   { value: "~/.ssh/*", reason: "SSH 私钥与主机密钥", except: ["config", "known_hosts*", "*.pub"] },
@@ -124,8 +126,8 @@ const BUILTIN_PATHS: BuiltinPath[] = [
     ["~/.bash_history", "~/.zsh_history", "~/.zhistory", "~/.node_repl_history", "~/.python_history"],
     "终端历史",
   ),
-  { value: ".env", reason: "环境变量文件" },
-  { value: ".env.*", reason: "环境变量文件", except: ENV_EXCEPT },
+  { value: ".env", reason: ENV_FILE_REASON },
+  { value: ".env.*", reason: ENV_FILE_REASON, except: ENV_EXCEPT },
 ];
 
 type ExpandCtx = { home: string; cwd: string };

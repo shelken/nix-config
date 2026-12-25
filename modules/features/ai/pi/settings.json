@@ -27,13 +27,13 @@
         "reserveTokens": 750000
       },
       "mp/raccoon/sn-glm-5-3-flash": {
-        "reserveTokens": 750000
+        "reserveTokens": 262000
       },
       "mp/codex/gpt-6-sol": {
         "reserveTokens": 22000
       },
       "mp/raccoon/sn-deepseek-v4-1-flash-1214": {
-        "reserveTokens": 750000
+        "reserveTokens": 262000
       }
     }
   },
@@ -66,8 +66,8 @@
     "compactAfterTokens": 250000,
     "compactAfterTokensMode": "calibrated",
     "model": {
-      "id": "workbuddy/hy3",
-      "provider": "cpa",
+      "id": "workbuddy/hy4.1-flash",
+      "provider": "mp",
       "thinking": "high"
     }
   },

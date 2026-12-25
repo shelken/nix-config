@@ -1,10 +1,13 @@
-{ config, ... }:
+{ config, myvars, ... }:
 let
+  address = myvars.networking.hostAddress."vps-cc-ts".address;
   dbDir = "/data/docker/fluent-bit/db";
+  storageDir = "/data/docker/fluent-bit/storage";
 in
 {
   systemd.tmpfiles.rules = [
     "d ${dbDir} 0755 root root -"
+    "d ${storageDir} 0755 root root -"
   ];
 
   sops.secrets."fluent-bit/victoria-logs-host" = { };
@@ -29,10 +32,11 @@ in
       HOSTNAME = "vps-cc";
     };
     environmentFiles = [ config.sops.templates."fluent-bit.env".path ];
+    ports = [ "${address}:2020:2020/tcp" ];
     volumes = [
-      "/var/run/docker.sock:/var/run/docker.sock:ro"
       "/var/log/caddy:/var/log/caddy:ro"
       "${dbDir}:/fluent-bit/db"
+      "${storageDir}:/fluent-bit/storage"
       "${./fluent-bit.yaml}:/fluent-bit/etc/fluent-bit.yaml:ro"
     ];
     networks = [ "homelab" ];

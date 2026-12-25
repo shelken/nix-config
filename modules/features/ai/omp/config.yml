@@ -1,4 +1,5 @@
 disabledProviders:
+  - antigravity-acp
   - claude
   - claude-plugins
   - codex
@@ -20,9 +21,9 @@ modelRoles:
   claude: anthropic/claude-sonnet-5-5:high
   claude-max: anthropic/claude-opus-5-5:medium
   fable: anthropic/claude-opus-5-5:medium
-  gemini-lite: antigravity-acp/gemini-4-hydrogen:high
-  gemini: antigravity-acp/gemini-4-neon:high
-  gemini-max: antigravity-acp/gemini-4-carbon:high
+  gemini-lite: antigravity/gemini-helium:high
+  gemini: antigravity/gemini-4-neon:high
+  gemini-max: antigravity/gemini-4-carbon:high
   reviewer-gemini: "@gemini-max"
   reviewer-ds: "@dsf:high"
   reviewer-glm: "@glm-max:high"
@@ -31,10 +32,10 @@ modelRoles:
   reviewer: "@reviewer-gemini"
   judge: "@gemini-max"
   vision: cpa/gpt-5.6-luna:high
-  commit: cpa/workbuddy/hy3:high
-  tiny: cpa/workbuddy/hy3:high
+  commit: mp/workbuddy/hy4.1-flash:high
+  tiny: mp/workbuddy/hy4.1-flash:high
   memory: cpa/gpt-5.6-luna:high
-  web: google/gemini-2.5-flash
+  web: openai-codex/gpt-6-luna:high
   plan: "@gemini-max"
   smol: "@gpt-lite"
   scout: "@gemini-lite"
@@ -66,6 +67,7 @@ display:
       - request.delta
 composer:
   shape: band
+  predictions: false
 theme:
   dark: dark-catppuccin
 setupVersion: 3
@@ -125,12 +127,12 @@ retry:
   fallbackChains:
     scout:
       - cpa/workbuddy/glm-5.3:max
-    cpa/workbuddy/hy3:
+    mp/workbuddy/hy4.1-flash:
       - cpa/gpt-5.6-luna:high
     cpa/gpt-5.6-luna:
-      - cpa/workbuddy/hy3:high
+      - mp/workbuddy/hy4.1-flash:high
     memory:
-      - cpa/workbuddy/hy3:high
+      - mp/workbuddy/hy4.1-flash:high
     glm-flash:
       - mp/raccoon/sn-glm-5-3-flash:high
       - cpa/workbuddy/glm-5.3-flash:max
@@ -141,31 +143,17 @@ retry:
       - mp/opencode-zen/deepseek-v4.1-flash-free:high
       - cpa/workbuddy/deepseek-v4.1-flash:max
     web:
+      - web/deepseek
       - web/exa
       - web/brave
-      - web/zai
-      - web/tinyfish
-      - web/jina
-      - web/kagi
-      - web/tavily
+      - web/keenable
       - web/firecrawl
-      - web/kimi
-      - web/parallel
-      - web/synthetic
-      - web/searxng
-      - web/startpage
-      - web/duckduckgo
-      - web/ecosia
-      - web/google
-      - web/mojeek
-      - web/public
-      - web/perplexity
-      - web/ollama
+providers:
+  webSearchProviderChoice: true
 compaction:
   experimentalContextManagement: true
-  methodOrder:
-    - shake
-    - soft
+  idleEnabled: false
+  idleThresholdTokens: 275000
 todo:
   reminders: false
 recap:

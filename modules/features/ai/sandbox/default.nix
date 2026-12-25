@@ -6,6 +6,7 @@
       pkgs,
       inputs,
       mylib,
+      osConfig,
       ...
     }:
     let
@@ -13,12 +14,13 @@
       manifest = import ./_manifest.nix { inherit config lib mylib; };
 
       guest = import ./_guest.nix {
-        inherit (inputs) nixpkgs;
+        nixpkgs = if pkgs.stdenv.hostPlatform.isDarwin then inputs.nixpkgs-darwin else inputs.nixpkgs;
         inherit
           pkgs
           lib
           manifest
           ;
+        hostName = osConfig.networking.hostName;
       };
 
       sandboxConfig = import ./_config.nix {

@@ -1,7 +1,8 @@
 { lib, ... }@args:
 let
   isOverlay = name: type: name != "default.nix" && (type == "directory" || lib.hasSuffix ".nix" name);
+  entries = builtins.readDir ./.;
 in
 map (name: import (./. + "/${name}") args) (
-  lib.attrNames (lib.filterAttrs isOverlay (builtins.readDir ./.))
+  builtins.filter (name: isOverlay name entries.${name}) (builtins.attrNames entries)
 )

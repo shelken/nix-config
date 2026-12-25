@@ -27,6 +27,7 @@
 
       piSettings = builtins.fromJSON (builtins.readFile ./settings.json);
       sandboxExclude = map unversioned (piSettings.sandboxExclude or [ ]);
+      excludeSet = lib.genAttrs sandboxExclude (_: true);
       unversioned =
         s:
         let
@@ -34,9 +35,9 @@
         in
         if m == null then s else builtins.head m;
       entrySource = p: unversioned (if builtins.isString p then p else p.source);
-      unknownExcludes = builtins.filter (
-        n: !(builtins.any (p: entrySource p == n) piSettings.packages)
-      ) sandboxExclude;
+      packageSources = map entrySource piSettings.packages;
+      packageSet = lib.genAttrs packageSources (_: true);
+      unknownExcludes = builtins.filter (n: !(packageSet ? ${n})) sandboxExclude;
       sandboxSettings =
         assert lib.assertMsg (
           unknownExcludes == [ ]
@@ -45,13 +46,13 @@
           builtins.toJSON (
             builtins.removeAttrs piSettings [ "sandboxExclude" ]
             // {
-              packages = builtins.filter (p: !(builtins.elem (entrySource p) sandboxExclude)) piSettings.packages;
+              packages = builtins.filter (p: !(excludeSet ? ${entrySource p})) piSettings.packages;
             }
           )
         );
 
       npmDeclared = map (s: lib.removePrefix "npm:" s) (
-        builtins.filter (lib.hasPrefix "npm:") (map entrySource piSettings.packages)
+        builtins.filter (lib.hasPrefix "npm:") packageSources
       );
 
     in
@@ -59,6 +60,7 @@
       imports = [ ./_theme.nix ];
 
       shelken.secrets.wrappers = [ "pi" ];
+      shelken.secrets.wrapperEnv.pi.AGENT_HARNESS = "pi";
 
       shelken.dev.sandbox.writableRoots = [ ".pi/agent" ];
 

@@ -166,5 +166,27 @@ check_wrapper "wrapper 找不到真实命令返回 127" \
   "$work/wrap-link" \
   "$work/wrap-link/demo"
 
+mkdir -p "$work/wrap-env"
+printf "export DEMO_HARNESS='pi'\n" >"$work/wrap-env/envdemo"
+cat >"$work/wrap-real/envdemo" <<'EOF'
+#!/bin/sh
+echo "env:${DEMO_HARNESS-<unset>}:$1"
+EOF
+chmod +x "$work/wrap-real/envdemo"
+cat >"$work/sec-wrapper-env" <<EOF
+#!$(command -v zsh) -f
+SEC_WRAPPER_DIR='$work/wrap-link'
+SEC_WRAPPER_ENV_DIR='$work/wrap-env'
+SEC_RUN_BIN='$work/fake-sec-run'
+$(cat "$here/sec-wrapper.zsh")
+EOF
+chmod +x "$work/sec-wrapper-env"
+ln -s "$work/sec-wrapper-env" "$work/wrap-store/envdemo"
+
+check_wrapper "wrapper 按命令名注入环境变量并覆盖已有值" \
+  $'sec-run\nenv:pi:arg1\nrc=0' \
+  "$work/wrap-link:$work/wrap-real" \
+  /usr/bin/env DEMO_HARNESS=old "$work/wrap-link/envdemo" arg1
+
 echo "pass=$pass fail=$fail"
 ((fail == 0))

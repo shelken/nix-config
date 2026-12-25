@@ -7,13 +7,18 @@
 {
   imports = [
     self.modules.nixos.k8s
+    self.modules.nixos.comin
     self.modules.nixos.lima-guest
-    self.modules.nixos.sops
   ];
 
   sops.defaultSopsFile = mylib.mkSopsFile "hosts/sakamoto-k8s.yaml";
 
   networking.hostName = "sakamoto-k8s";
+
+  shelken.comin = {
+    buildDelay = 3600;
+    exporterListenAddress = myvars.networking.hostAddress.sakamoto-k8s.address;
+  };
 
   shelken.disko.device = "/dev/vda";
 

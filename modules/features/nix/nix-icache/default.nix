@@ -3,10 +3,12 @@ let
   icache = "https://icache.int.ooooo.space";
   npmRegistry = "${icache}/registry.npmjs.org/";
   brewArtifactDomain = "${icache}/ghcr.io";
-  mirrors = [
+  intranetSubstituters = [
     "${icache}/cache.nixos.org?priority=10"
     "${icache}/nix-community.cachix.org?priority=11"
+    "https://niks3.int.ooooo.space?priority=30"
   ];
+  niks3PublicKey = "niks3.int.ooooo.space-1:3TQNsfPwhOXKVXzk9lw8o5jelp6CZgd+X/OQHj74D7g=";
   # 只改写 releases/download：icache 只放行这一类，latest 等会变的地址它会拒绝，必须留给原站
   miseUrlReplacements = {
     "regex:^https://github\\.com/([^/]+)/([^/]+)/releases/download/(.+)" =
@@ -53,7 +55,7 @@ in
           brewHomeEnv="$HOME/.homebrew/brew.env"
           npmRc="$HOME/.npmrc"
           npmIcacheConf="$HOME/.config/npm/icache.npmrc"
-          mirrors="${lib.concatStringsSep " " mirrors}"
+          intranetSubstituters="${lib.concatStringsSep " " intranetSubstituters}"
 
           # 非交互 SSH 等精简 PATH 环境不含 /nix/var/nix/profiles/default/bin，需回退到默认路径
           systemSubstituters() {
@@ -94,7 +96,8 @@ in
               mkdir -p "$(dirname "$conf")"
               {
                 echo "# 由 nix-icache 生成"
-                echo "substituters = $mirrors $system"
+                echo "substituters = $intranetSubstituters $system"
+                echo "extra-trusted-public-keys = ${niks3PublicKey}"
                 echo "builders-use-substitutes = false"
               } > "$conf.tmp"
               mv "$conf.tmp" "$conf"
@@ -165,7 +168,8 @@ in
     { lib, ... }:
     {
       nix.settings = {
-        substituters = lib.mkBefore mirrors;
+        substituters = lib.mkBefore intranetSubstituters;
+        trusted-public-keys = [ niks3PublicKey ];
         connect-timeout = 2;
       };
     };

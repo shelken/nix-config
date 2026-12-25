@@ -107,6 +107,14 @@
       url = "github:Mic92/sops-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    # EXTERNAL: nixpkgs 未收录 comin 包与模块，且构建重试上限为 v0.15.0 新增，故钉 release tag 用上游 flake
+    comin = {
+      url = "github:nlewo/comin/v0.15.0";
+      inputs = {
+        nixpkgs.follows = "nixpkgs";
+        treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
+      };
+    };
 
     catppuccin = {
       url = "github:catppuccin/nix";
@@ -119,7 +127,7 @@
     };
 
     secrets = {
-      url = "git+https://github.com/shelken/secrets.nix.git?shallow=1";
+      url = "github:shelken/secrets.nix";
       flake = false;
     };
 
@@ -167,7 +175,7 @@
       flake = false;
     };
     rime-main = {
-      url = "git+https://github.com/iDvel/rime-ice?ref=main&rev=a324536f15d62f0f46315c4ee93f58d01d294342&shallow=1";
+      url = "git+https://github.com/iDvel/rime-ice?ref=main&rev=1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9&shallow=1";
       flake = false;
     };
     security-audit-skill = {

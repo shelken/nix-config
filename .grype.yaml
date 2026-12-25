@@ -40,25 +40,6 @@ ignore:
       version: v1.1.0
       location: /usr/local/bin/sing-box
     reason: "Brotli 解压耗尽内存（#521）"
-  - vulnerability: GO-2026-4337
-    package: &crowdsec-firewall-bouncer-stdlib
-      name: stdlib
-      type: go-module
-      version: go1.25.2
-      location: /usr/local/bin/crowdsec-firewall-bouncer
-    reason: "Bouncer 的 LAPI 客户端未启用 TLS 会话缓存，不会恢复会话（#515）"
-  - vulnerability: GO-2026-6612
-    package: *crowdsec-firewall-bouncer-stdlib
-    reason: "HTTP/2 流控问题仅增加缓冲区占用，Bouncer 已关闭 Prometheus 监听（#515）"
-  - vulnerability: CVE-2026-151128
-    package: &debian-perl-base
-      name: perl-base
-      type: deb
-      version: "5.40.1-6+deb13u1"
-    reason: &module-load-reason "Debian 将受影响的 Module::Load 放在 perl-modules-5.40 中，perl-base 不含该模块（#518）"
-  - vulnerability: CVE-2026-151129
-    package: *debian-perl-base
-    reason: *module-load-reason
   - vulnerability: GO-2026-6612
     package:
       name: golang.org/x/net

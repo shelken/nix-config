@@ -1,5 +1,6 @@
 {
   mylib,
+  myvars,
   pkgs,
   self,
   ...
@@ -17,7 +18,8 @@ in
 {
   imports = [
     self.modules.nixos.k8s
-    self.modules.nixos.sops
+    self.modules.nixos.nix-niks3-upload
+    self.modules.nixos.comin
     self.modules.nixos.k3s-nvidia-vgpu
     self.modules.nixos.openwrt-builder
     self.modules.nixos.qemu-guest
@@ -26,6 +28,8 @@ in
   sops.defaultSopsFile = mylib.mkSopsFile "hosts/homelab-1.yaml";
 
   networking.hostName = "homelab-1";
+
+  shelken.comin.exporterListenAddress = myvars.networking.hostAddress.homelab-1.address;
 
   shelken.disko.device = "/dev/sda";
   # 两者在同一块盘上：整盘重装（nixos-anywhere 默认模式）会连数据分区一起擦掉，先把数据导出

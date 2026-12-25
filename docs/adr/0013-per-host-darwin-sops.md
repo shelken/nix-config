@@ -9,7 +9,7 @@
 - 每台启用 sops 的 Darwin 主机必须拥有独立的 `sops/secrets/hosts/<主机>.yaml`，并在 `hosts/<主机>/home.nix` 中设置 `sops.defaultSopsFile = mylib.mkSopsFile "hosts/<主机>.yaml"`
 - `shelken.secrets.enable` 必须仅表示该主机持有 age 密钥，用于底座配置与消费端断言，不得再隐式声明具体业务凭据或模板
 - 业务功能与主机配置必须遵循「谁消费谁声明」：各自通过 `sops.secrets` 声明自身依赖的键，不再使用绑定固定路径的封装函数；键存在性由 `sops-nix` 的 `validateSopsFiles` 在构建期校验
-- 少数跨 Darwin 主机复用的个人凭据（如 `op/service-account-token`、`github/cli-token`）可以按主机复制到各自 `hosts/<主机>.yaml` 中，作为 [ADR 0011](./0011-secret-source-by-consumer.md) 多机共享单文件规则的 Darwin 侧例外，以维持单机单文件边界与独立吊销粒度
+- 少数跨 Darwin 主机复用的个人凭据（如 `op/service-account-token`、`github/cli-token`）可以按主机复制到各自 `hosts/<主机>.yaml` 中，作为 [ADR 0011](./0011-secret-source-by-consumer.md) 多机共享单文件规则的 Darwin 侧例外，以维持单机单文件边界与独立吊销粒度；该例外不得扩展至跨主机共享的服务或功能模块机密（如 `niks3`、`kopia`、`openlist`、`cloudflare`），后者仍必须遵循 ADR 0011 使用单份共享 sops 文件并显式声明 `sopsFile`
 - `secrets.nix/.sops.yaml` 必须采用 fail-closed 策略，不得保留通配兜底规则；每份主机密文必须配置显式 `creation_rules`，接收方仅限管理员公钥与该主机自身公钥
 - `sec-run` 必须读取默认符号链接路径 `${config.sops.defaultSymlinkPath}/op/service-account-token`；当缺少 `op` 或既未设置 `OP_SERVICE_ACCOUNT_TOKEN` 又无可读 token 文件时，应当跳过 `op` 解析，仅加载 `$HOME/.specific.zsh` 并直接 `exec` 目标命令
 

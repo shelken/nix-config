@@ -12,11 +12,19 @@ in
     ./disk.nix
     ./image.nix
     ./sing-box.nix
+    self.modules.nixos.server
     self.modules.nixos.zram
-    self.modules.nixos.sops
     self.modules.nixos.cfsm-agent
     self.modules.nixos.nix-icache-system
+    self.modules.nixos.comin
   ];
+
+  shelken.comin = {
+    buildDelay = 3600;
+    exporterListenAddress = myvars.networking.hostAddress.hk1box.address;
+  };
+
+  systemd.services.comin.after = [ "sing-box.service" ];
 
   networking = {
     nftables = {

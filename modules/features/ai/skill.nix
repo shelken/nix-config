@@ -96,7 +96,11 @@
       skillSources =
         let
           names = map (skill: skill.name) cfg.skills;
-          duplicates = lib.unique (builtins.filter (name: lib.count (n: n == name) names > 1) names);
+          duplicates =
+            let
+              grouped = builtins.groupBy (x: x) names;
+            in
+            builtins.filter (k: builtins.length grouped.${k} > 1) (builtins.attrNames grouped);
         in
         assert lib.assertMsg (duplicates == [ ]) "shelken.dev.ai.skills 有重名：${toString duplicates}";
         lib.listToAttrs (
@@ -216,7 +220,6 @@
         default = [
           ".claude/skills"
           ".agents/skills"
-          ".gemini/config/skills"
           ".workbuddy/skills"
           ".dsh/skills"
         ];

@@ -125,14 +125,8 @@ ensure_op_session() {
 }
 
 with_github_token() {
-  # EXTERNAL: Nix 拉取 git+https flake 输入时调用系统 git 并透传 GIT_CONFIG_*；用一次性内存 credential helper 避免把 PAT 写进 URL 日志或 ~/.gitconfig
-  BOOTSTRAP_GH_TOKEN="$GH_TOKEN" \
-  GIT_CONFIG_COUNT=2 \
-  GIT_CONFIG_KEY_0="credential.https://github.com.helper" \
-  GIT_CONFIG_VALUE_0="" \
-  GIT_CONFIG_KEY_1="credential.https://github.com.helper" \
-  GIT_CONFIG_VALUE_1='!f() { [ "$1" = get ] && printf "username=x-access-token\npassword=%s\n" "$BOOTSTRAP_GH_TOKEN"; }; f' \
-    "$@"
+  # EXTERNAL: github: fetcher 拉私有 secrets 输入时由 nix 本体用 access-tokens 鉴权；PAT 只经环境变量传入，不落盘、不进 URL 日志
+  NIX_CONFIG="extra-access-tokens = github.com=$GH_TOKEN" "$@"
 }
 
 provision_age_key() {
@@ -245,7 +239,7 @@ main() {
     ".#darwinConfigurations.${HOST}.system")"
 
   log "激活系统配置（需要 sudo）"
-  # EXTERNAL: darwin-rebuild switch 会以 root 重新执行 nix build 导致丢失普通用户临时 git 凭据；直接设置 system profile 并运行 activate 等价于 switch 且不二次构建
+  # EXTERNAL: darwin-rebuild switch 会以 root 重新执行 nix build 导致丢失普通用户环境中的临时 access-token；直接设置 system profile 并运行 activate 等价于 switch 且不二次构建
   sudo nix-env -p /nix/var/nix/profiles/system --set "$system_out"
   sudo "${system_out}/activate"
 

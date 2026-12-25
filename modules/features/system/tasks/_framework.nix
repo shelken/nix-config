@@ -59,6 +59,6 @@ in
         ${userHome}/Library/Logs/task-*.log    ${myvars.username}:staff    644  5     1024     *    GNZ
       '';
 
-      environment.systemPackages = lib.attrValues (lib.mapAttrs (_: t: t.package) rootTasks);
+      environment.systemPackages = builtins.map (t: t.package) (builtins.attrValues rootTasks);
     };
 }

@@ -3,6 +3,7 @@
   lib,
   nixpkgs,
   manifest,
+  hostName,
 }:
 let
   linuxSystem = "${pkgs.stdenv.hostPlatform.parsed.cpu.name}-linux";
@@ -19,12 +20,9 @@ let
 
   baseTools = [ linuxPkgs.dig ];
 
-  sharedTools = lib.concatMap (
-    tool:
-    lib.optional (tool.package != null) (
-      if lib.isFunction tool.package then tool.package linuxPkgs else linuxPkgs.${tool.package}
-    )
-  ) (builtins.attrValues toolsCfg);
+  sharedTools = builtins.map (
+    tool: if lib.isFunction tool.package then tool.package linuxPkgs else linuxPkgs.${tool.package}
+  ) (builtins.filter (tool: tool.package != null) (builtins.attrValues toolsCfg));
 
   hostCommandStubs = pkgs.runCommand "sandbox-host-command-stubs" { } (
     ''
@@ -85,6 +83,7 @@ let
 
   guestEnvSh = pkgs.writeText "guest-env.sh" ''
     export HOME="''${HOME:-/root}"
+    export AGENT_SANDBOX=${lib.escapeShellArg hostName}
     export SB_CONFIG_MOUNT=${guestPaths.configMount}
     export SB_CONFIG_DIR=${guestPaths.configDir}
     export SB_CONTEXTS_DIR=${guestPaths.contextsDir}
@@ -103,6 +102,10 @@ let
     export MISE_SYSTEM_CONFIG_FILE="$SB_CONFIG_DIR/mise.toml"
     export MISE_GLOBAL_CONFIG_FILE="$SB_DATA_DIR/mise/config.toml"
     export GIT_CONFIG_GLOBAL=${gitConfig}
+    if [ -n "''${GITHUB_TOKEN:-}" ]; then
+      export NIX_CONFIG="''${NIX_CONFIG:+$NIX_CONFIG
+    }extra-access-tokens = github.com=$GITHUB_TOKEN"
+    fi
     export GIT_SSL_CAINFO=/etc/ssl/certs/ca-certificates.crt
     ${toolEnvExports}export PATH="$MISE_SHIMS_DIR:$SB_CONFIG_DIR/bin:${guestBinPath}"
     mkdir -p ${guestDirs}

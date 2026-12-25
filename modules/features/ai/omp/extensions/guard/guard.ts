@@ -98,32 +98,36 @@ function rmHit(cmd: ShellCmd, home: string): BuiltinHit | null {
 
   for (const target of targets) {
     const rule = dangerousRmTarget(target, home);
-    if (rule !== null) return { rule, reason: "禁止递归强制删除危险目标" };
+    if (rule !== null) return { rule, reason: "递归强制删除范围过大。先列出待删项，确认后逐项指定路径。" };
   }
   return null;
 }
 
+const ENV_REASON =
+  '整体输出环境变量可能泄露凭据。查非敏感值用 printenv LANG。只查是否已设置用 test -n "${TOKEN+x}"，退出码 0 表示已设置。请替换变量名，不要输出密钥。';
+
 function envHit(cmd: ShellCmd): BuiltinHit | null {
-  const args = operandWords(cmd.words).map((w) => w.value);
-  if (args.length === 0) return null;
-  const head = basenames(args[0]);
-  if (head === "env") return { rule: "env", reason: "禁止整体读取环境变量" };
-  if (head === "printenv" && args.slice(1).every((a) => a.startsWith("-"))) {
-    return { rule: "printenv", reason: "禁止整体读取环境变量" };
+  const [program, ...args] = argvOf(cmd);
+  if (!program) return null;
+  const head = basenames(program);
+  if (head === "export") {
+    if (args.some((arg) => arg !== "--" && !/^-[np]+$/.test(arg))) return null;
+    return { rule: args.some((arg) => arg.includes("p")) ? "export -p" : "export", reason: ENV_REASON };
   }
-  if (head === "export" && args.slice(1).every((a) => a === "-p")) {
-    return { rule: args.length === 1 ? "export" : "export -p", reason: "禁止整体读取环境变量" };
-  }
-  return null;
+  if (head !== "env" && head !== "printenv") return null;
+  if (args.length === 1 && (args[0] === "--help" || args[0] === "--version")) return null;
+  if (head === "env" && args.length === 1 && args[0] === "-i") return null;
+  if (head === "printenv" && args.some((arg) => !arg.startsWith("-"))) return null;
+  return { rule: head, reason: ENV_REASON };
 }
 
 function deviceHit(cmd: ShellCmd): BuiltinHit | null {
   const args = operandWords(cmd.words).map((w) => w.value);
   if (args.length === 0) return null;
   const head = basenames(args[0]).toLowerCase();
-  if (head.startsWith("mkfs")) return { rule: "mkfs*", reason: "禁止裸设备写入" };
-  if (head === "dd" && args.slice(1).some((a) => /^of=\/dev\//.test(a))) {
-    return { rule: "dd of=/dev/*", reason: "禁止裸设备写入" };
+  if (head.startsWith("mkfs")) return { rule: "mkfs*", reason: "格式化会清除数据。只查设备信息可用 diskutil list 或 lsblk。" };
+  if (head === "dd" && args.some((a) => a.startsWith("of=/dev/") && a !== "of=/dev/null")) {
+    return { rule: "dd of=/dev/*", reason: "禁止直接写入设备。创建镜像请指定普通文件，丢弃输出用 of=/dev/null。" };
   }
   return null;
 }
@@ -299,7 +303,7 @@ function evaluateBash(
     return blocked(
       builtin({
         rule: `${download.downloader} | ${download.interpreter}`,
-        reason: "禁止把网络下载内容直接交给 shell 或解释器执行",
+        reason: "禁止直接执行下载内容。先保存到文件，核对来源并检查脚本后再决定是否运行。",
       }),
       "command",
     );

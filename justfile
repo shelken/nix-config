@@ -8,6 +8,7 @@ local_secrets_dir := env_var_or_default("LOCAL_SECRETS_DIR", home_dir() + "/Code
 alias b := rebuild
 alias bd := rebuild-debug
 alias sw := switch
+[macos]
 alias hmb := hm-build
 
 # 显式帮助
@@ -32,23 +33,23 @@ deploy host mach:
 
 # 默认 --skip-checks: deploy-rs 的 check 阶段会对整个 flake 跑 nix flake check,
 # 求值所有主机（含 linux 的 IFD/assertion 问题），与目标节点无关也会失败。
-[doc('远程部署受管主机，支持自动/手动指定构建机，用法: just deploy <主机> [--builder <构建机>] [--dry-activate ...]')]
+[doc('远程部署受管主机，支持自动/手动指定构建机与首次接管，用法: just deploy <主机> [--builder <构建机>] [--bootstrap <ip>] [--dry-activate ...]')]
 [group('build')]
 [macos]
 deploy host *args:
-    @{{ justfile_directory() }}/utils/script/just/deploy-host {{ host }} {{ args }}
+    @{{ justfile_directory() }}/utils/script/just/deploy-host.sh "$@"
 
-[doc('生成 NixOS 磁盘镜像（支持指定构建机与压缩），用法: just gen-image <主机> <格式> [--builder <构建机>] [--compress]')]
+[doc('生成通用 NixOS UEFI VM 磁盘镜像（默认 x86_64），用法: just gen-image [x86_64|aarch64] [--builder <构建机>] [--compress]')]
 [group('build')]
-gen-image host format *args:
-    @{{ justfile_directory() }}/utils/script/just/gen-image {{ host }} {{ format }} {{ args }}
+gen-image *args:
+    @{{ justfile_directory() }}/utils/script/just/gen-image.sh "$@"
 
 [doc('各主机部署当前工作区后会变什么（只求值不构建），用法: just deploy-diff [主机...]')]
 [group('build')]
 deploy-diff *hosts:
     @{{ justfile_directory() }}/utils/script/just/deploy_diff.py {{ hosts }}
 
-[doc('先 deploy-diff，确认后并发部署免交互主机并同步预热交互主机、逐台激活、滚动部署 k3s，用法: just deploy-all [主机...]')]
+[doc('先 deploy-diff（默认跳过 comin 节点），确认后并发部署免交互主机并同步预热交互主机、逐台激活、滚动部署 k3s，用法: just deploy-all [主机...]')]
 [group('build')]
 [macos]
 deploy-all *hosts:
@@ -80,10 +81,10 @@ gc-all:
 ls-gen:
     @sudo darwin-rebuild --list-generations
 
-# hash 计算统一入口（见 utils/script/just/prefetch --help）
+# hash 计算统一入口（见 utils/script/just/prefetch.sh --help）
 [group('flake')]
 prefetch *args:
-    @{{ justfile_directory() }}/utils/script/just/prefetch {{ args }}
+    @{{ justfile_directory() }}/utils/script/just/prefetch.sh {{ args }}
 
 # 拉取并变基，有本地改动时自动暂存再恢复
 [group('git')]
@@ -161,6 +162,19 @@ hm-build *args:
 hm *args:
     nh home switch -c {{ profile }} . -- {{ args }}
 
+# 推送当前系统闭包到内网 niks3 缓存（构建后手动执行，离线快速失败）
+[group('build')]
+[macos]
+cache-push:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    url="https://niks3.int.ooooo.space"
+    if ! curl -fsS -m 2 "$url/health" >/dev/null; then
+        echo "cache-push: niks3 不可达（不在内网？），中止" >&2
+        exit 1
+    fi
+    niks3 push --server-url "$url" --pin "{{ profile }}-$(date +%Y%m%d)" "$(readlink /run/current-system)"
+
 # 本地联动调试构建：直接挂载本地 secrets.nix，无需等待 push 到 GitHub 和 upp
 [group('build')]
 [macos]
@@ -177,7 +191,7 @@ hm-dev *args:
 [group('build')]
 [macos]
 hm-timing *args:
-    @{{ justfile_directory() }}/utils/script/just/hm-timing "$@"
+    @{{ justfile_directory() }}/utils/script/just/hm-timing.sh "$@"
 
 # 并行求值所有主机并禁用 IFD；读私有 secrets 失败等非 IFD 错误只给 warning
 [group('flake')]
@@ -197,7 +211,7 @@ up-check *args:
 # 列出没有被任何主机载入的功能模块文件（仅统计 git 已跟踪的 modules/features、modules/profiles）
 [group('flake')]
 unused:
-    @{{ justfile_directory() }}/utils/script/just/unused-modules
+    @{{ justfile_directory() }}/utils/script/just/unused_modules.py
 
 # 指定输入更新
 [group('flake')]

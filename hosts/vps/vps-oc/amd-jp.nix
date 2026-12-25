@@ -2,7 +2,6 @@
 {
   imports = [
     self.modules.nixos.vps
-    self.modules.nixos.sops
   ];
 
   fileSystems = {

@@ -3,10 +3,13 @@
   imports = [
     self.modules.nixos.k8s
     self.modules.nixos.lima-guest
-    self.modules.nixos.sops
+    self.modules.nixos.comin
+    self.modules.nixos.nix-niks3-upload
   ];
 
   networking.hostName = "yuuko-k8s";
+
+  shelken.comin.exporterListenAddress = myvars.networking.hostAddress.yuuko-k8s.address;
 
   shelken.disko.device = "/dev/vda";
 

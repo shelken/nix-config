@@ -9,10 +9,11 @@ VPS 业务容器通过 `virtualisation.oci-containers` 声明，代码与当前�
 
 ## 注入密钥（`sops.templates`）
 
-在 `secrets` 仓库的 `sops/secrets/hosts/<主机>.yaml` 加字段并推送后，回到本仓库执行 `just upp secrets` 更新 `flake.lock`，再在服务文件中用模板渲染 env 文件：
+单机独有机密放在 `secrets` 仓库的 `sops/secrets/hosts/<主机>.yaml`；多机共用的服务或模块机密必须放在 `sops/secrets/<共享文件>.yaml`（并在 `.sops.yaml` 仅授权消费主机），在声明处显式写 `sopsFile = mylib.mkSopsFile "<共享文件>.yaml"`，规范见 [ADR 0011](../adr/0011-secret-source-by-consumer.md)。推送 `secrets` 后回到本仓库执行 `just upp secrets` 更新 `flake.lock`，再在服务文件中用模板渲染 env 文件：
 
 ```nix
 sops.secrets."openlist/admin-password" = { };
+sops.secrets."kopia/password".sopsFile = mylib.mkSopsFile "kopia.yaml";
 sops.templates."openlist.env" = {
   content = ''
     OPENLIST_ADMIN_PASSWORD=${config.sops.placeholder."openlist/admin-password"}
@@ -35,7 +36,7 @@ virtualisation.oci-containers.containers.openlist.environmentFiles = [
 - [ ] 新建 `hosts/vps/vps-cc/apps/<服务>.nix`（或 `<服务>/default.nix`），确认数据目录与 `docker volume ls` 命名卷一致
 - [ ] 将新文件加入 [hosts/vps/vps-cc/apps/default.nix](../../hosts/vps/vps-cc/apps/default.nix) 的 `imports` 并执行 `git add`（`apps/default.nix` 显式列举导入，漏登记时求值与部署均会通过但容器不会生效）
 - [ ] 配置 `networks = [ "homelab" ]`（需宿主机网络栈时改用 `extraOptions = [ "--network=host" ]` 且不写 `networks`）与端口绑定
-- [ ] 非机密放 `environment`，机密走 `sops.templates` 并执行 `just upp secrets`
+- [ ] 非机密放 `environment`，机密走 `sops.templates` 并执行 `just upp secrets`；多机共享机密显式声明 `sopsFile`
 - [ ] 核对求值：`nix eval .#nixosConfigurations.<主机>.config.system.build.toplevel.drvPath`
 - [ ] 部署：`just deploy vps-cc`，验收 `systemctl status docker-<服务>`、`journalctl -u docker-<服务>` 与 tailnet 端口连通
 - [ ] 在 home-ops 的 Gatus 规则补探测检查

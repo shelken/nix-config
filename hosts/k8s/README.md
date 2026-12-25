@@ -4,7 +4,7 @@ k3s 集群三台节点：Lima 控制面 `sakamoto-k8s`、Lima worker `yuuko-k8s`
 
 ## 组成与跨仓约束
 
-- `self.modules.nixos.k8s` / `self.modules.nixos.lima-guest` / `<节点>/default.nix`：三台共有角色与 Lima guest 模块（见 `modules/profiles/k8s.nix`、`modules/features/homelab/k8s-network.nix`、`modules/features/homelab/lima-guest.nix`）加单机声明；三台节点均导入 `nixos.sops`；`homelab-1` 另含 OpenWrt 构建器（见 [openwrt](../../modules/features/network/openwrt/README.md)）与固定 6.12 内核的 vGPU（见 [k3s-nvidia-vgpu](../../modules/features/homelab/k3s-nvidia-vgpu/README.md)）
+- `self.modules.nixos.k8s` / `self.modules.nixos.lima-guest` / `<节点>/default.nix`：三台共有角色与 Lima guest 模块（见 `modules/profiles/k8s.nix`、`modules/features/homelab/k8s-network.nix`、`modules/features/homelab/lima-guest.nix`）加单机声明（`nixos.sops` 由 `nixos.server` 统一导入）；`homelab-1` 另含 OpenWrt 构建器（见 [openwrt](../../modules/features/network/openwrt/README.md)）与固定 6.12 内核的 vGPU（见 [k3s-nvidia-vgpu](../../modules/features/homelab/k3s-nvidia-vgpu/README.md)）
 - 私有 `secrets`：`hosts/<节点>/network.nix`（明文 MAC）、共享 `sops/secrets/k8s.yaml`（`k3s-token`）、`sakamoto-k8s` 独有 `sops/secrets/hosts/sakamoto-k8s.yaml`（`etcd-s3` 凭证）与 `homelab-1` 独有 `sops/secrets/hosts/homelab-1.yaml`（`nvidia-client-token`）
 - **跨仓约束**：`modules/features/homelab/k3s-node/registries.yaml` 的外部镜像源端点与 `home-ops` 的 Gatus CI 探测清单一一对应，修改端点时须同步检查两边
 - **首次启用 `lima-host` 约束**：宿主的 `~/.lima/_disks` 未设 `force` 以防覆盖数据盘，仅在设置了 `shelken.limaHost.externalDisk` 且宿主已存在旧 `~/.lima/_disks` 时（如 `sakamoto`，未设该项的 `yuuko` 不受影响），首次部署前须先手动移走旧目录
@@ -13,7 +13,7 @@ k3s 集群三台节点：Lima 控制面 `sakamoto-k8s`、Lima worker `yuuko-k8s`
 
 | 状态                        | 节点                         | 目标路径                                            | 怎么带                                        |
 | --------------------------- | ---------------------------- | --------------------------------------------------- | --------------------------------------------- |
-| age 私钥                    | 全部                         | `/var/lib/sops-nix/key.txt`                         | `--extra-files`                               |
+| age 私钥                    | 全部                         | `/var/lib/sops-nix/key.txt`                         | `anywhere::install` 自动从 `age.yaml` 注入    |
 | SSH 主机密钥与节点口令      | 全部                         | `/etc/ssh/ssh_host_*`、`/etc/rancher/node/password` | `--extra-files`（缺口令会被集群拒绝加入）     |
 | etcd、CA、加密密钥          | `sakamoto-k8s`               | `/var/lib/rancher/k3s/server`                       | `--extra-files`                               |
 | Longhorn / OpenEBS 本地数据 | `sakamoto-k8s` / `homelab-1` | `/mnt/lima-longhorn`、`/var/mnt/local-hostpath`     | Lima 附加盘不触碰；PVE 同盘须经外部临时卷中转 |
@@ -37,7 +37,7 @@ Lima 节点的数据盘按文件系统 label `lima-longhorn`（对应 Lima 附�
 2. **回滚点**：
    - Lima：先在宿主 `touch ~/.lima/<节点>/no-autostart` 再停机（防止自启动 agent 或卷挂载拉起虚拟机），用 `cp -c`（APFS 克隆）备份实例目录的 `diffdisk`、`datadisk`、`lima.yaml` 以及 `sakamoto-k8s` 的 `~/.lima/_disks/longhorn/datadisk`
    - PVE：必须先 `qm shutdown <vmid>` 再 `qm snapshot <vmid> <名字>` 后启动；运行中快照冻结文件系统会与同盘 Longhorn 副本死锁
-3. **准备随装目录** `$EXTRA`（权限规则见 [VPS 指南](../../docs/user-guide/05-vps.md)）后执行两阶段安装（在 `nix develop` 中运行，不手写 nixos-anywhere 参数）：
+3. **准备随装目录** `$EXTRA`（权限规则见 [VPS 指南](../../docs/user-guide/05-vps.md)；`/var/lib/sops-nix/key.txt` 会由 `anywhere::install` 自动从 `age.yaml` 注入，`$EXTRA` 仅需携带 SSH 主机密钥、节点口令与控制面 etcd）后执行两阶段安装（在 `nix develop` 中运行，不手写 nixos-anywhere 参数）：
    ```bash
    just anywhere::kexec <节点> <节点 IP>           # 阶段一：不碰磁盘，卡重连 Ctrl-C，核对 lsblk 与 MAC
    just anywhere::install <节点> <节点 IP> "$EXTRA"
@@ -79,5 +79,5 @@ ssh root@sakamoto-k8s cat /etc/rancher/k3s/k3s.yaml | sed 's#https://127.0.0.1:6
 
 - 滚动部署：`just k8s::deploy [节点...]`（默认全部，agent 先、控制面最后，每台健康检查通过再继续；底层走 `just deploy <节点>`，使用 `rootDeploy` 直连 root 免密，节点本地构建，30 秒内确认失败自动回滚）
 - k3s minor 升级：在 `k3s-node` 有意修改固定版本，先 `sakamoto-k8s` 后 worker
-- 加节点：在 `secrets` 补 `hosts/<节点>/network.nix`；若为 worker，先生成该节点 age 私钥、把公钥加入 `.sops.yaml` 的 `k8s.yaml` 规则并执行 `sops updatekeys sops/secrets/k8s.yaml`，推送后回到本仓 `just upp secrets`，在 `hosts/k8s/<节点>/default.nix` 导入 `self.modules.nixos.sops` 并在 `hosts/default.nix` 注册
+- 加节点：在 `secrets` 补 `hosts/<节点>/network.nix`；生成该节点 age 私钥并把公钥加入 `.sops.yaml` 的 `sops/secrets/nixos.yaml`（若为 worker 还须加入 `k8s.yaml`）规则并执行 `sops updatekeys`，推送后回到本仓 `just upp secrets` 并在 `hosts/default.nix` 注册（`nixos.sops` 已由 `nixos.server` 统一导入）
 - Lima 节点的 Longhorn 数据盘：按上文「Lima 节点的 Longhorn 数据盘 label」建盘、写 label，再在 `shelken.lima` 声明 `additionalDisks`，并把挂载点写进 `shelken.k3s.dataMounts`

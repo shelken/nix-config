@@ -70,6 +70,8 @@ ssh hk1box 'grep -E "^DEFAULT|init=" /mnt/boot/extlinux/extlinux.conf'   # init 
 
 ## 日常更新
 
+本机已启用 `comin` 自动跟随 `main` 切换（延迟 `3600s`，等待 `yuuko-k8s` 预热 `niks3`），并通过系统代理经 `sing-box` 本机 `127.0.0.1:2080` 访问外网（不设直连回退，且 `sing-box` 与 `sing-box-sub-update` 不继承该代理，避免自回环）。`sing-box` 停服或首次装机未推送订阅时，`comin` 会暂停跟随，由内网手动推送兜底
+
 **只在 eMMC 系统上 deploy**（先确认 `findmnt -no SOURCE /` 为 `/dev/mmcblk1p2`）：
 
 ```bash

@@ -161,7 +161,7 @@
         );
       };
 
-      ompAgents = lib.filterAttrs (name: _: !(builtins.elem name ompBundledAgents)) agentsCommon;
+      ompAgents = builtins.removeAttrs agentsCommon ompBundledAgents;
       ompAgentsDir = pkgs.linkFarm "omp-agents" (lib.mapAttrsToList mkOmpAgent ompAgents);
     in
     {

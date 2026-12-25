@@ -3,8 +3,6 @@ import json
 import subprocess
 import sys
 
-# 模块图的 file 形如 "<store>/modules/x.nix, via option flake.modules.darwin.x"，
-# 展平后只取我们自己的源码树内的路径
 GRAPH_FILES = """cs: builtins.mapAttrs (_: c:
   let
     flat = n: [ n.file ] ++ builtins.concatMap flat (n.imports or [ ]);

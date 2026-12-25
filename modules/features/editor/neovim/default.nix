@@ -51,7 +51,7 @@ in
       ts = pkgs.vimPlugins.nvim-treesitter;
       grammarNames = lib.unique cfg.grammars;
       queryDrvs = collectDeps lib (
-        lib.concatMap (name: lib.optional (ts.queries ? ${name}) ts.queries.${name}) grammarNames
+        builtins.map (name: ts.queries.${name}) (builtins.filter (name: ts.queries ? ${name}) grammarNames)
       );
       grammarsDir = pkgs.symlinkJoin {
         name = "nvim-treesitter-grammars";
@@ -154,6 +154,11 @@ in
     {
       config = lib.mkIf (!cfg.minimal) {
         home.packages = [ pkgs.chafa ] ++ collect pkgs "packages";
+
+        programs.mise.globalConfig.tools = {
+          # renovate: datasource=github-releases depName=rhysd/actionlint
+          actionlint = "1.7.12";
+        };
 
         shelken.neovim = {
           languages = nixLanguages;
