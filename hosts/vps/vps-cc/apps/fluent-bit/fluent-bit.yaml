@@ -6,6 +6,8 @@ service:
   http_listen: 0.0.0.0
   http_port: 2020
   health_check: on
+  # 默认 2000s，限制最大重试退避以便 VictoriaLogs 恢复后快速补传积压批次
+  scheduler.cap: 60
   storage.path: /fluent-bit/storage
   storage.sync: normal
   storage.max_chunks_up: 64
