@@ -24,13 +24,18 @@
           }
         );
 
-      extensionEntries = builtins.attrNames (
-        lib.filterAttrs (
-          name: type:
+      extensionEntries =
+        let
+          entries = builtins.readDir ./extensions;
+        in
+        builtins.filter (
+          name:
+          let
+            type = entries.${name};
+          in
           type == "directory"
           || (type == "regular" && lib.hasSuffix ".ts" name && !lib.hasSuffix ".test.ts" name)
-        ) (builtins.readDir ./extensions)
-      );
+        ) (builtins.attrNames entries);
       extensionLinks = lib.listToAttrs (
         map (name: {
           name = ".omp/agent/extensions/${name}";

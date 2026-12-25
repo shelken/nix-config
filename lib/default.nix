@@ -62,7 +62,10 @@ rec {
         if hostnames != null then
           hostnames
         else
-          builtins.attrNames (lib.filterAttrs (_: h: h.type != "openwrt") (import ../hosts));
+          let
+            hosts = import ../hosts;
+          in
+          builtins.filter (k: hosts.${k}.type != "openwrt") (builtins.attrNames hosts);
       hostnameHashes = map (h: {
         name = h;
         hash = builtins.hashString "sha1" h;
@@ -98,22 +101,21 @@ rec {
           [ rel ]
         else
           lib.concatMap (name: collect (child name)) (
-            builtins.attrNames (lib.filterAttrs (_: type: type == "directory") entries)
+            builtins.filter (k: entries.${k} == "directory") (builtins.attrNames entries)
           );
       found = map (rel: {
         name = lib.replaceStrings [ "/" ] [ "--" ] rel;
         source = dir + "/${rel}";
       }) (collect "");
-      names = map (skill: skill.name) found;
-      unknown = builtins.filter (name: !(builtins.elem name names)) (
-        exclude ++ builtins.attrNames frontmatter
-      );
+      foundSet = lib.genAttrs (map (skill: skill.name) found) (_: true);
+      excludeSet = lib.genAttrs exclude (_: true);
+      unknown = builtins.filter (name: !(foundSet ? ${name})) (exclude ++ builtins.attrNames frontmatter);
     in
     assert lib.assertMsg (
       unknown == [ ]
     ) "discoverSkills ${toString dir}：exclude/frontmatter 里的 skill 不存在：${toString unknown}";
     map (skill: skill // { frontmatter = frontmatter.${skill.name} or { }; }) (
-      builtins.filter (skill: !(builtins.elem skill.name exclude)) found
+      builtins.filter (skill: !(excludeSet ? ${skill.name})) found
     );
   # EXTERNAL: 参数须为仓库内存在的 Nix 路径值（通常写 ./文件）；liveEdit 校验求值输入树存在性但软链指向 ~/nix-config 工作树，输入快照与工作树不同步时仍可能悬空
   mkConfigLink =
