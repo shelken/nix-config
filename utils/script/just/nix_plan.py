@@ -2,7 +2,7 @@
 """构建前摘要：统计待构建派生、待下载路径与工具链引入源。"""
 
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import os
 import re
@@ -38,56 +38,7 @@ LANG_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(^| )stdenv-(linux|darwin)(?!-no-cc)"), "c/c++"),
 ]
 BINARY_ARCHIVE_SUFFIXES = (".pkg", ".dmg", ".deb", ".rpm", ".appimage")
-BINARY_SOURCE_EXCLUDES = (".src.rpm", ".nosrc.rpm")
-SCRIPT_COMPILE_RE = re.compile(
-    r"(?:\$\{?(?:CC|CXX|NIX_CC)\}?|(?:^|[\s;&|()\"'/])(?:cc|c\+\+|gcc|clang|g\+\+|clang\+\+|make|gmake|cmake|ninja|cargo|rustc|go\s+build|swiftc|zig)(?:$|[\s;&|()\"']))"
-)
-SAFE_REPACK_PHASES = frozenset({
-    "unpackPhase",
-    "patchPhase",
-    "installPhase",
-    "fixupPhase",
-    "installCheckPhase",
-    "distPhase",
-})
-CUSTOM_PHASE_HOOK_ATTRS = (
-    "prePhases",
-    "preConfigurePhases",
-    "preBuildPhases",
-    "preInstallPhases",
-    "preFixupPhases",
-    "preDistPhases",
-    "postPhases",
-)
-REPACK_SCRIPT_ATTRS = (
-    "preUnpack",
-    "unpackPhase",
-    "unpackCmd",
-    "setSourceRoot",
-    "postUnpack",
-    "prePatch",
-    "patchPhase",
-    "postPatch",
-    "preConfigure",
-    "postConfigure",
-    "preBuild",
-    "postBuild",
-    "preCheck",
-    "checkPhase",
-    "postCheck",
-    "preInstall",
-    "installPhase",
-    "postInstall",
-    "preFixup",
-    "fixupPhase",
-    "postFixup",
-    "preInstallCheck",
-    "installCheckPhase",
-    "postInstallCheck",
-    "preDist",
-    "distPhase",
-    "postDist",
-)
+BUILD_COMMAND = re.compile(r"\b(?:CC|CXX|NIX_CC|cc|gcc|clang|make|gmake|cmake|ninja|cargo|rustc|go build|swiftc|zig)\b|\b(?:c|g|clang)\+\+")
 BUILD_TOOL_ATTRS = (
     "nativeBuildInputs",
     "depsBuildBuild",
@@ -97,13 +48,13 @@ BUILD_TOOL_ATTRS = (
 CONTROL_DIR = "/tmp/nix-plan-ssh"
 
 
-@dataclass(frozen=True)
+@dataclass
 class BuiltPlan:
-    builds: list[tuple[str, str]]
-    compile_drvs: dict[str, dict]
-    repack_drvs: dict[str, dict]
-    n_fetch: int
-    n_gen: int
+    builds: list[tuple[str, str]] = field(default_factory=list)
+    compile_drvs: dict[str, dict] = field(default_factory=dict)
+    repack_drvs: set[str] = field(default_factory=set)
+    n_fetch: int = 0
+    n_gen: int = 0
 
 
 def strip_store_name(path: str) -> str:
@@ -205,77 +156,53 @@ def detect_lang(tool_names: list[str]) -> str:
     return "其他"
 
 
-def attr_items(value: object) -> list[str]:
-    if isinstance(value, list):
-        return [str(item) for item in value if str(item).strip()]
-    if isinstance(value, str):
-        return value.split()
-    return []
-
-
 def is_binary_repack(attrs: dict, tools: list[str]) -> bool:
-    if any(COMPILER_INPUT_RE.match(name) or EXTRA_BUILD_TOOL_RE.match(name) for name in tools):
+    sources = attrs.get("srcs") or attrs.get("src")
+    if not sources:
         return False
-    if attr_items(attrs.get("buildInputs")) or attr_items(attrs.get("propagatedBuildInputs")):
-        return False
-    if str(attrs.get("buildCommand") or "").strip():
-        return False
-    for phase_key in ("configurePhase", "buildPhase"):
-        if str(attrs.get(phase_key) or "").strip() not in ("", ":", "true"):
+    for src in sources.split() if isinstance(sources, str) else sources:
+        path = str(src).lower()
+        if not path.endswith(BINARY_ARCHIVE_SUFFIXES) or path.endswith((".src.rpm", ".nosrc.rpm")):
             return False
-    if any(attr_items(attrs.get(hook)) for hook in CUSTOM_PHASE_HOOK_ATTRS):
+    if any(attrs.get(k) for k in ("buildInputs", "propagatedBuildInputs", "buildCommand")):
         return False
-    phases = attr_items(attrs.get("phases"))
-    if phases and not set(phases).issubset(SAFE_REPACK_PHASES):
+    if any(COMPILER_INPUT_RE.match(tool) or EXTRA_BUILD_TOOL_RE.match(tool) for tool in tools):
         return False
-    for script_key in REPACK_SCRIPT_ATTRS:
-        script = str(attrs.get(script_key) or "")
-        if script and SCRIPT_COMPILE_RE.search(script):
+    for key, value in attrs.items():
+        if not value:
+            continue
+        if key.endswith("Phases"):
             return False
-    src_paths = attr_items(attrs.get("srcs")) or attr_items(attrs.get("src"))
-    if not src_paths:
-        return False
-    return all(
-        path.lower().endswith(BINARY_ARCHIVE_SUFFIXES)
-        and not path.lower().endswith(BINARY_SOURCE_EXCLUDES)
-        for path in src_paths
-    )
+        if key == "phases":
+            phases = value.split() if isinstance(value, str) else value
+            if set(phases) - {"unpackPhase", "patchPhase", "installPhase", "fixupPhase", "installCheckPhase", "distPhase"}:
+                return False
+        if key in ("configurePhase", "buildPhase") and str(value).strip() not in (":", "true"):
+            return False
+        if isinstance(value, str) and BUILD_COMMAND.search(value):
+            return False
+    return True
 
 
 def classify_built(drvs: dict[str, dict]) -> BuiltPlan:
-    builds: list[tuple[str, str]] = []
-    compile_drvs: dict[str, dict] = {}
-    repack_drvs: dict[str, dict] = {}
-    n_fetch = 0
-    n_gen = 0
+    result = BuiltPlan()
     for path, drv in drvs.items():
         attrs = merge_attrs(drv)
         if attrs.get("outputHash"):
-            n_fetch += 1
+            result.n_fetch += 1
             continue
         if is_build_env(drv, attrs):
-            n_gen += 1
+            result.n_gen += 1
             continue
-
         tools = extract_build_tools(drv, attrs)
-        has_compiler = any(
-            COMPILER_INPUT_RE.match(name) or CC_STDENV_RE.match(name) for name in tools
-        )
-        if has_compiler:
-            if is_binary_repack(attrs, tools):
-                repack_drvs[path] = drv
-            else:
-                builds.append((detect_lang(tools), strip_store_name(path)))
-                compile_drvs[path] = drv
+        if not any(COMPILER_INPUT_RE.match(t) or CC_STDENV_RE.match(t) for t in tools):
+            result.n_gen += 1
+        elif is_binary_repack(attrs, tools):
+            result.repack_drvs.add(path)
         else:
-            n_gen += 1
-    return BuiltPlan(
-        builds=sorted(builds, key=lambda x: (x[0], x[1])),
-        compile_drvs=compile_drvs,
-        repack_drvs=repack_drvs,
-        n_fetch=n_fetch,
-        n_gen=n_gen,
-    )
+            result.builds.append((detect_lang(tools), strip_store_name(path)))
+            result.compile_drvs[path] = drv
+    return result
 
 
 def usage() -> None:
@@ -512,7 +439,7 @@ def main() -> None:
             f"将构建 {len(built_paths)} 个派生：编译 {len(classified.builds)}{repack_part}，"
             f"源码下载 {classified.n_fetch}，生成 {classified.n_gen}"
         )
-        for lang, name in classified.builds:
+        for lang, name in sorted(classified.builds):
             print(f"  编译  {lang:<8s} {name}")
         for name in repack_names:
             print(f"  重打包          {name}")
