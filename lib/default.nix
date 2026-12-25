@@ -107,18 +107,8 @@ rec {
         name = lib.replaceStrings [ "/" ] [ "--" ] rel;
         source = dir + "/${rel}";
       }) (collect "");
-      foundSet = builtins.listToAttrs (
-        map (skill: {
-          inherit (skill) name;
-          value = true;
-        }) found
-      );
-      excludeSet = builtins.listToAttrs (
-        map (name: {
-          inherit name;
-          value = true;
-        }) exclude
-      );
+      foundSet = lib.genAttrs (map (skill: skill.name) found) (_: true);
+      excludeSet = lib.genAttrs exclude (_: true);
       unknown = builtins.filter (name: !(foundSet ? ${name})) (exclude ++ builtins.attrNames frontmatter);
     in
     assert lib.assertMsg (
