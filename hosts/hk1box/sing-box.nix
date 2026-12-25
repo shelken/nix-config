@@ -56,6 +56,12 @@ in
       # system 栈的 TCP 经 TUN 回注内核，需在输入链的 conntrack 检查前放行。
       networking.firewall.trustedInterfaces = [ "tun0" ];
 
+      networking.proxy = {
+        httpProxy = "http://127.0.0.1:2080";
+        httpsProxy = "http://127.0.0.1:2080";
+        noProxy = "127.0.0.1,localhost,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,.int.ooooo.space,.lan";
+      };
+
       systemd.tmpfiles.rules = [
         "d ${stateDir} 0750 root sing-box -"
         "d /etc/sing-box 0755 root root -"
