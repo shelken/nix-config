@@ -81,6 +81,6 @@ just deploy <主机> --dry-activate   # 仅演练激活差异
 ```
 
 - 改动防火墙、网络或 sshd 时不要绕过 `just deploy` 直接跑 `nixos-rebuild`；构建后勿再改已跟踪文件
-- 已启用 `comin` 自动部署的主机（当前为 `vps-oc-arm`、`vps-cc`）会定时跟随 `main` 执行 `switch`；新装机首代即带 `/etc/nix/nix.conf` 与 `!include`，但若以后再次变更私有 `secrets` input 鉴权协议，旧系统无法自行拉取新配置，需在目标机临时注入新凭据（如 `NIX_CONFIG="extra-access-tokens = github.com=$(cat /run/secrets/comin/github-pat)"`）手动引导切换一次
+- 已启用 `comin` 的 VPS（当前为 `vps-oc-arm`、`vps-cc`）会定时跟随 `main` 执行 `switch`；PAT 轮换见 [comin README](../../modules/features/homelab/comin/README.md)；若变更私有 `secrets` input 鉴权协议，旧系统需在目标机临时注入 `NIX_CONFIG="extra-access-tokens = github.com=$(cat /run/secrets/comin/github-pat)"` 手动引导一次
 - kexec 后、抹盘前：在服务商 VNC 控制台强制重启即可回到旧系统
 - 抹盘后连不上：通过 VNC 控制台重启在 GRUB 选上一代，或用 root 与 sops 口令登录排查；彻底回退旧系统需重装后恢复备份与 `tailscaled.state`
