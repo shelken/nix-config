@@ -36,6 +36,6 @@ release="${KEXEC_RELEASE:-}"
 script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 kexec_args=()
 ((remote_download)) && kexec_args+=(--url)
-kexec_src=$("${script_dir}/kexec-cache" "${kexec_args[@]}" "$arch" "$release")
+kexec_src=$("${script_dir}/kexec-cache.sh" "${kexec_args[@]}" "$arch" "$release")
 
 exec nixos-anywhere -f ".#${host}" --target-host "$target" --phases kexec --kexec-extra-flags '-c' --kexec "$kexec_src"

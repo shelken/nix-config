@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# 下载并缓存 nixos-anywhere 的 kexec 安装环境；stdout 只输出缓存文件路径，
-# 供 KEXEC=$(just anywhere::kexec-cache x86_64 nixos-26.05) 使用，其余信息走 stderr。
 set -euo pipefail
 url_only=0
 if [[ "${1:-}" == "--url" ]]; then

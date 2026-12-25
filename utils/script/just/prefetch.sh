@@ -32,7 +32,6 @@ prefetch_json() {
   printf '%s\n' "$out"
 }
 
-# epoch → YYYY-MM-DD,macOS 与 Linux 的 date 参数不同
 fmt_date() {
   date -r "$1" +%F 2>/dev/null || date -d "@$1" +%F 2>/dev/null || echo "$1"
 }
@@ -107,7 +106,6 @@ cmd_url() {
   nix hash convert --to sri --hash-algo sha256 "$raw"
 }
 
-# 裸 sha256(base16);macOS 无 sha256sum,统一走 shasum
 cmd_sha256() {
   local url=${1:?url 必填}
   curl -fsSL "$url" | shasum -a 256 | cut -d' ' -f1

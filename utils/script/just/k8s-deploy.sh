@@ -7,7 +7,14 @@ all=()
 managed=()
 skipped=()
 server=""
-# shellcheck disable=SC2016  # 单引号里的 ${} 是 Nix 语法
+IFS= read -r -d '' k3s_nodes_expr <<'EOF' || true
+cs: let
+  names = builtins.filter (n: cs.${n}.config.services.k3s.enable) (builtins.attrNames cs);
+  role = n: cs.${n}.config.services.k3s.role;
+  comin = n: if (cs.${n}.config.services.comin.enable or false) then "1" else "0";
+  sorted = builtins.filter (n: role n == "agent") names ++ builtins.filter (n: role n != "agent") names;
+in builtins.concatStringsSep "\n" (map (n: "${role n} ${comin n} ${n}") sorted) + "\n"
+EOF
 while read -r role comin name; do
   [[ -n $name ]] || continue
   all+=("$name")
@@ -17,13 +24,7 @@ while read -r role comin name; do
     managed+=("$name")
   fi
   [[ $role == server && -z $server ]] && server=$name
-done < <(nix eval --raw .#nixosConfigurations --apply '
-  cs: let
-    names = builtins.filter (n: cs.${n}.config.services.k3s.enable) (builtins.attrNames cs);
-    role = n: cs.${n}.config.services.k3s.role;
-    comin = n: if (cs.${n}.config.services.comin.enable or false) then "1" else "0";
-    sorted = builtins.filter (n: role n == "agent") names ++ builtins.filter (n: role n != "agent") names;
-  in builtins.concatStringsSep "\n" (map (n: "${role n} ${comin n} ${n}") sorted) + "\n"' 2>/dev/null)
+done < <(nix eval --raw .#nixosConfigurations --apply "$k3s_nodes_expr" 2>/dev/null)
 
 [[ -n $server ]] || { echo "未找到 k3s server 节点" >&2; exit 1; }
 
@@ -54,7 +55,7 @@ healthy() {
 echo "部署顺序: ${nodes[*]}"
 for n in "${nodes[@]}"; do
   echo "==> $n: 部署"
-  "$(dirname "$0")/deploy-host" "$n"
+  "$(dirname "$0")/deploy-host.sh" "$n"
   echo "==> $n: 等待健康（最多 ${timeout}s）"
   deadline=$((SECONDS + timeout))
   until healthy "$n"; do

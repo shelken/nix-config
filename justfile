@@ -37,12 +37,12 @@ deploy host mach:
 [group('build')]
 [macos]
 deploy host *args:
-    @{{ justfile_directory() }}/utils/script/just/deploy-host "$@"
+    @{{ justfile_directory() }}/utils/script/just/deploy-host.sh "$@"
 
 [doc('生成通用 NixOS UEFI VM 磁盘镜像（默认 x86_64），用法: just gen-image [x86_64|aarch64] [--builder <构建机>] [--compress]')]
 [group('build')]
 gen-image *args:
-    @{{ justfile_directory() }}/utils/script/just/gen-image "$@"
+    @{{ justfile_directory() }}/utils/script/just/gen-image.sh "$@"
 
 [doc('各主机部署当前工作区后会变什么（只求值不构建），用法: just deploy-diff [主机...]')]
 [group('build')]
@@ -81,10 +81,10 @@ gc-all:
 ls-gen:
     @sudo darwin-rebuild --list-generations
 
-# hash 计算统一入口（见 utils/script/just/prefetch --help）
+# hash 计算统一入口（见 utils/script/just/prefetch.sh --help）
 [group('flake')]
 prefetch *args:
-    @{{ justfile_directory() }}/utils/script/just/prefetch {{ args }}
+    @{{ justfile_directory() }}/utils/script/just/prefetch.sh {{ args }}
 
 # 拉取并变基，有本地改动时自动暂存再恢复
 [group('git')]
@@ -191,7 +191,7 @@ hm-dev *args:
 [group('build')]
 [macos]
 hm-timing *args:
-    @{{ justfile_directory() }}/utils/script/just/hm-timing "$@"
+    @{{ justfile_directory() }}/utils/script/just/hm-timing.sh "$@"
 
 # 并行求值所有主机并禁用 IFD；读私有 secrets 失败等非 IFD 错误只给 warning
 [group('flake')]
@@ -206,7 +206,7 @@ up:
 # 列出没有被任何主机载入的功能模块文件（仅统计 git 已跟踪的 modules/features、modules/profiles）
 [group('flake')]
 unused:
-    @{{ justfile_directory() }}/utils/script/just/unused-modules
+    @{{ justfile_directory() }}/utils/script/just/unused_modules.py
 
 # 指定输入更新
 [group('flake')]
