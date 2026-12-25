@@ -11,15 +11,12 @@ in
 {
   imports = [
     self.modules.nixos.vps
-    self.modules.nixos.tailscale
     self.modules.nixos.hysteria2
     self.modules.nixos.disko
     self.modules.nixos.comin
     self.modules.nixos.docker
     ./apps
   ];
-
-  shelken.tailscale.authTags = [ "tag:vps" ];
 
   shelken.comin.exporterListenAddress = myvars.networking.hostAddress.vps-cc-ts.address;
 
