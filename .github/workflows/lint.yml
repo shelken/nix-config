@@ -87,4 +87,6 @@ jobs:
             done
           done
           check "hk1box-usb" "nixosConfigurations.hk1box.config.system.build.usbImage.passthru.config.assertions"
+          check "vm-image-x86_64" "packages.x86_64-linux.vm-image.passthru.config.assertions"
+          check "vm-image-aarch64" "packages.aarch64-linux.vm-image.passthru.config.assertions"
           exit $fail

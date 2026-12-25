@@ -12,6 +12,6 @@ kexecRelease := "nixos-26.05"
 kexec host target *args:
     @KEXEC_RELEASE={{ kexecRelease }} {{ justfile_directory() }}/utils/script/just/anywhere-kexec "$@"
 
-[doc('阶段二：按主机声明写好安装环境的 substituters，再 disko、install、reboot')]
+[doc('阶段二：自动从 age.yaml 注入主机私钥、写好安装环境 substituters，再 disko、install、reboot')]
 install host target extra="":
     @{{ justfile_directory() }}/utils/script/just/anywhere-install "$@"

@@ -103,7 +103,7 @@ sudo darwin-uninstaller
 just deploy-diff                                              # 检查各主机待部署差异
 just deploy-all                                               # macOS 逐台、普通 NixOS 并发、k3s 滚动部署
 just deploy <主机>                                            # 远程部署单台主机
-just gen-image <host> <format> [--builder ...] [--compress]   # 生成 NixOS 磁盘镜像并保存到 ~/.local/share/nix-images/
+just gen-image [x86_64|aarch64] [--builder ...] [--compress]  # 生成通用 NixOS UEFI VM 磁盘镜像并保存到 ~/.local/share/nix-images/
 ```
 
 完整配方见 `just --list`，远程装机与回滚见 [VPS 指南](docs/user-guide/05-vps.md)

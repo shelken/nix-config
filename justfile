@@ -33,16 +33,16 @@ deploy host mach:
 
 # 默认 --skip-checks: deploy-rs 的 check 阶段会对整个 flake 跑 nix flake check,
 # 求值所有主机（含 linux 的 IFD/assertion 问题），与目标节点无关也会失败。
-[doc('远程部署受管主机，支持自动/手动指定构建机，用法: just deploy <主机> [--builder <构建机>] [--dry-activate ...]')]
+[doc('远程部署受管主机，支持自动/手动指定构建机与首次接管，用法: just deploy <主机> [--builder <构建机>] [--bootstrap <ip>] [--dry-activate ...]')]
 [group('build')]
 [macos]
 deploy host *args:
     @{{ justfile_directory() }}/utils/script/just/deploy-host {{ host }} {{ args }}
 
-[doc('生成 NixOS 磁盘镜像（支持指定构建机与压缩），用法: just gen-image <主机> <格式> [--builder <构建机>] [--compress]')]
+[doc('生成通用 NixOS UEFI VM 磁盘镜像（默认 x86_64），用法: just gen-image [x86_64|aarch64] [--builder <构建机>] [--compress]')]
 [group('build')]
-gen-image host format *args:
-    @{{ justfile_directory() }}/utils/script/just/gen-image {{ host }} {{ format }} {{ args }}
+gen-image arch="x86_64" *args:
+    @{{ justfile_directory() }}/utils/script/just/gen-image {{ arch }} {{ args }}
 
 [doc('各主机部署当前工作区后会变什么（只求值不构建），用法: just deploy-diff [主机...]')]
 [group('build')]
