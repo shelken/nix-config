@@ -18,8 +18,8 @@ ip link show <网卡>         # MTU
 ### 2. 在 `secrets` 仓库准备网络与密钥
 
 1. 新增 `hosts/<主机>/network.nix`（明文网络参数，格式见 `vps-cc`）
-2. 执行 `age-keygen -pq -o <主机>-age.txt` 生成主机私钥，妥善留存本地（不入任何仓库）
-3. 将新机 age 公钥加入 `.sops.yaml` 的 `sops/secrets/nixos.yaml`（解密 `nixos/root-password-hash`）与 `sops/secrets/tailscale.yaml`（自动加入 tailnet）规则，并分别执行 `sops updatekeys sops/secrets/nixos.yaml` 与 `sops updatekeys sops/secrets/tailscale.yaml`；若该机有独立机密，另添加 `sops/secrets/hosts/<主机>\.yaml$`（接收方写管理员公钥与主机公钥）并新建密文；若���入 `comin` 自动部署，还须加入 `sops/secrets/comin.yaml` 接收方并执行 `sops updatekeys sops/secrets/comin.yaml`（用于解密渲染 `/run/secrets/rendered/nix-access-tokens.conf`）
+2. 执行 `age-keygen -pq` 生成主机密钥，将私钥写入 `secrets.nix/sops/secrets/age.yaml`（以 `<主机>` 为键，供 `just deploy` 与 `just anywhere::install` 自动下发）并备份至 1Password
+3. 将新机 age 公钥加入 `.sops.yaml` 的 `sops/secrets/nixos.yaml`（解密 `nixos/root-password-hash`）与 `sops/secrets/tailscale.yaml`（自动加入 tailnet）规则，并分别执行 `sops updatekeys sops/secrets/nixos.yaml` 与 `sops updatekeys sops/secrets/tailscale.yaml`；若该机有独立机密，另添加 `sops/secrets/hosts/<主机>\.yaml$`（接收方写管理员公钥与主机公钥）并新建密文；若导入 `comin` 自动部署，还须加入 `sops/secrets/comin.yaml` 接收方并执行 `sops updatekeys sops/secrets/comin.yaml`（用于解密渲染 `/run/secrets/rendered/nix-access-tokens.conf`）
 4. 推送 `secrets` 后回到本仓库执行 `just upp secrets`
 
 ### 3. 写主机配置并注册
@@ -36,9 +36,9 @@ ip link show <网卡>         # MTU
 
 ### 准备随装目录（First-boot State）
 
-将开机即需读取的身份与密钥按目标路径放进临时目录 `$EXTRA`（业务数据装好后再恢复）。目录权限会经 `tar -p` 覆盖目标系统：系统上级目录保持 `755`（比如 `etc/ssh`），仅存放密钥的末级目录用 `700`（`var/lib/sops-nix`、`var/lib/tailscale`），私钥文件设为 `600`：
+走 `just anywhere::install` 时，主机 age 私钥（`/var/lib/sops-nix/key.txt`）会自动从 `secrets.nix/sops/secrets/age.yaml` 注入，新装机无需手动准备 `$EXTRA`。仅在重装需保留旧身份或直接手调 `nixos-anywhere` 时准备临时目录 `$EXTRA`（业务数据装好后再恢复）。目录权限会经 `tar -p` 覆盖目标系统：系统上级目录保持 `755`（比如 `etc/ssh`），仅存放密钥的末级目录用 `700`（`var/lib/sops-nix`、`var/lib/tailscale`），私钥文件设为 `600`：
 
-- `/var/lib/sops-nix/key.txt`：主机 age 私钥
+- `/var/lib/sops-nix/key.txt`：主机 age 私钥（直接调用 `nixos-anywhere` 时手动放入）
 - `/var/lib/tailscale/tailscaled.state`：保留原 tailnet 身份（已有节点时）
 - `/etc/ssh/ssh_host_*_key` 与 `.pub`：保留 SSH 主机密钥（可选）
 

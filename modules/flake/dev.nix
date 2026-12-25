@@ -13,8 +13,10 @@
           ast-grep
           bashInteractive
           deploy-rs
+          jq
           nixfmt
           deadnix
+          sops
           statix
           prettier
           nixos-anywhere

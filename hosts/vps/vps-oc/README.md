@@ -11,46 +11,35 @@
 
 ## 首次装机（ARM：`nixos-anywhere` 两阶段安装）
 
-`vps-oc-arm` 内存充足，直接走 [just/anywhere.just](../../../just/anywhere.just) 原地切换为 NixOS（Ubuntu 初始镜像拦截直连 `root`，阶段一用 `ubuntu@<ip>` 触发免密 `sudo`）。因 `vps` 角色默认关闭公网 SSH，安装前需按 [VPS 指南](../../../docs/user-guide/05-vps.md) 准备 `$EXTRA` 随装目录并注入主机 age 私钥（`/var/lib/sops-nix/key.txt`），开机后自动解密 `sops/secrets/tailscale.yaml` 加入 tailnet
+`vps-oc-arm` 内存充足，直接走 [just/anywhere.just](../../../just/anywhere.just) 原地切换为 NixOS（Ubuntu 初始镜像拦截直连 `root`，阶段一用 `ubuntu@<ip>` 触发免密 `sudo`）。阶段二 `just anywhere::install` 会自动从 `secrets.nix/sops/secrets/age.yaml` 注入主机私钥（`/var/lib/sops-nix/key.txt`），重装需保留 `tailscaled.state` 时再按需传入第 3 参数目录
 
 ```bash
-# 准备随装密钥目录（重装时可一并带入 tailscaled.state）
-EXTRA=$(mktemp -d)
-install -d -m 700 "$EXTRA/var/lib/sops-nix"
-install -m 600 <vps-oc-arm 的 age 私钥文件> "$EXTRA/var/lib/sops-nix/key.txt"
-
 # 阶段一：切入 kexec 安装环境（不碰磁盘；加 --remote-download 由 OCI 直下 kexec 镜像，ARM 过渡较慢，可用 OCI Serial Console 观察）
 just anywhere::kexec vps-oc-arm ubuntu@<ip> --remote-download
 
 # 阶段一后核对：确认进入 nixos-installer、盘符为 /dev/sda
 ssh -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no root@<ip> 'hostname; lsblk'
 
-# 阶段二：disko 分区、目标机远程构建、注入随装目录并重启
-just anywhere::install vps-oc-arm <ip> "$EXTRA"
-rm -r "$EXTRA"
+# 阶段二：disko 分区、目标机远程构建、自动注入 age 私钥并重启
+just anywhere::install vps-oc-arm <ip>
 ```
 
 装机重启后在 Tailscale 控制台确认新节点 IP 并更新 `~/.ssh/specific`（端口 `60223`），清理旧主机指纹后执行一次 `just deploy vps-oc-arm` 补齐 deploy-rs 激活器
 
-## 首次装机（AMD：OCI 自定义镜像）
+## 首次装机（AMD：通用 UEFI VM 镜像 + `--bootstrap` 接管）
 
-1c1g 内存不足以在目标机运行 `nixos-anywhere` 或本机编译，在 `homelab-1` 上生成 `.qcow2` 镜像后通过 OCI Custom Image 创建实例
-
-因 `vps` 角色已关闭公网 SSH 且镜像不内置主机 age 私钥，首次引导需临时放开一次公网 SSH：生成镜像前在 [amd-jp.nix](./amd-jp.nix) 临时加入 `networking.firewall.allowedTCPPorts = [ 60223 ];`（勿提交），待首次开机注入密钥并完成 Tailscale 入网后再撤销
+1c1g 内存不足以在目标机运行 `nixos-anywhere` 或本机编译，先在 `homelab-1` 生成不含密钥与生产配置的通用 NixOS UEFI VM 镜像上传 OCI Custom Image（一次生成，长期复用），建好实例后经 `just deploy --bootstrap` 一步注入私钥并切入正式生产配置
 
 ```bash
-# 生成 UEFI QCOW2 镜像（自动走 hosts/default.nix 中声明的 buildHost = homelab-1）
-just gen-image vps-oc-amd qemu-efi
-
-# 压缩上传体积（约 700 MiB）
-just gen-image vps-oc-amd qemu-efi --compress
+# 生成通用 x86_64 UEFI QCOW2 镜像（默认走 homelab-1 构建，加 --compress 压缩上传体积）
+just gen-image --compress
 ```
 
-生成的镜像默认落盘到 `~/.local/share/nix-images/vps-oc-amd/`，脚本同时输出闭包体积、虚拟容量与实际磁盘占用
+镜像落盘到 `~/.local/share/nix-images/nixos-efi-x86_64.qcow2`，脚本同时输出闭包体积、虚拟容量与实际磁盘占用
 
-### OCI 控制台导入与创建实例
+### OCI 控制台导入与首次接管
 
-1. 在 **Storage → Object Storage & Archive Storage → Buckets** 建桶并上传 `.qcow2`（Always Free 含 20 GiB 免费额度）
+1. 在 **Storage → Object Storage & Archive Storage → Buckets** 建桶并上传 `nixos-efi-x86_64.qcow2`（Always Free 含 20 GiB 免费额度）
 2. 前往 **Compute → Custom Images → Import image**：
    - 来源选 **Import from an Object Storage bucket**，选中刚上传的桶与对象
    - Operating system：`Linux`
@@ -59,13 +48,14 @@ just gen-image vps-oc-amd qemu-efi --compress
 3. 镜像状态变为 **Available** 后，点进详情页执行 **Edit image capabilities**：
    - **Firmware**：取消勾选 `BIOS`，仅保留 `UEFI_64`（关闭 Secure Boot）
    - 确认引导卷与 NIC 为 `PARAVIRTUALIZED`，兼容形状包含 `VM.Standard.E2.1.Micro`
-   - 此时可删除 Object Storage 桶内的原始 `.qcow2` 释放额度
+   - 此时可删除 Object Storage 桶内的原始 `.qcow2` 释放额度；该 Custom Image 不含密钥与主机配置，可长期保留复用
 4. 使用该 Custom Image 直接 **Create Instance**（OCI 不允许跨操作系统原地执行 Replace Boot Volume）
-5. 开机后完成首次引导与收口：
-   - 经临时公网端口 `ssh -p 60223 root@<公网IP>` 登录，确认 `df -h /` 已自动扩容至完整引导卷且 `swapon --show` 显示 `zram0`
-   - 写入主机 age 私钥至 `/var/lib/sops-nix/key.txt`（目录 `700`、文件 `600`）后执行 `reboot` 重启实例，触发完整激活脚本解密密文并自动加入 tailnet
-   - 确认节点已在 Tailscale 入网且可经 `ssh -p 60223 root@<tailscale-ip>` 登录，将 `~/.ssh/specific` 的 `vps-oc-amd` 指向该 Tailscale IP 与端口 `60223`
-   - 撤销 [amd-jp.nix](./amd-jp.nix) 的临时 `allowedTCPPorts` 配置，执行 `just deploy vps-oc-amd` 关闭公网 SSH 并补齐 deploy-rs 激活器
+5. 实例开机后一步接管为 `vps-oc-amd`：
+   ```bash
+   just deploy vps-oc-amd --bootstrap <公网IP>
+   ```
+   首次连接公网 IP 时会提示核对并确认主机 SSH 指纹（可对照 OCI Serial Console 校验），确认后在本次流程内锁定该指纹，随后自动从 `age.yaml` 写入 `/var/lib/sops-nix/key.txt` 并在 `homelab-1` 构建激活正式配置（自动解密 `tailscale.yaml` 入网、切 SSH `:60223`、关闭公网 SSH 并启用 `zram0`）。若首次激活因外部凭据异常中途失败导致未入网，可通过 OCI Serial Console 使用 sops root 口令登录排查，或重建实例重跑上述命令
+6. 在 Tailscale 控制台确认新节点 IP 后，将 `~/.ssh/specific` 的 `vps-oc-amd` 指向该 Tailscale IP 与端口 `60223`，登录核对 `df -h /` 与 `swapon --show`
 
 ## 日常部署
 

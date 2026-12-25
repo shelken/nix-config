@@ -13,7 +13,7 @@ k3s 集群三台节点：Lima 控制面 `sakamoto-k8s`、Lima worker `yuuko-k8s`
 
 | 状态                        | 节点                         | 目标路径                                            | 怎么带                                        |
 | --------------------------- | ---------------------------- | --------------------------------------------------- | --------------------------------------------- |
-| age 私钥                    | 全部                         | `/var/lib/sops-nix/key.txt`                         | `--extra-files`                               |
+| age 私钥                    | 全部                         | `/var/lib/sops-nix/key.txt`                         | `anywhere::install` 自动从 `age.yaml` 注入    |
 | SSH 主机密钥与节点口令      | 全部                         | `/etc/ssh/ssh_host_*`、`/etc/rancher/node/password` | `--extra-files`（缺口令会被集群拒绝加入）     |
 | etcd、CA、加密密钥          | `sakamoto-k8s`               | `/var/lib/rancher/k3s/server`                       | `--extra-files`                               |
 | Longhorn / OpenEBS 本地数据 | `sakamoto-k8s` / `homelab-1` | `/mnt/lima-longhorn`、`/var/mnt/local-hostpath`     | Lima 附加盘不触碰；PVE 同盘须经外部临时卷中转 |
@@ -37,7 +37,7 @@ Lima 节点的数据盘按文件系统 label `lima-longhorn`（对应 Lima 附�
 2. **回滚点**：
    - Lima：先在宿主 `touch ~/.lima/<节点>/no-autostart` 再停机（防止自启动 agent 或卷挂载拉起虚拟机），用 `cp -c`（APFS 克隆）备份实例目录的 `diffdisk`、`datadisk`、`lima.yaml` 以及 `sakamoto-k8s` 的 `~/.lima/_disks/longhorn/datadisk`
    - PVE：必须先 `qm shutdown <vmid>` 再 `qm snapshot <vmid> <名字>` 后启动；运行中快照冻结文件系统会与同盘 Longhorn 副本死锁
-3. **准备随装目录** `$EXTRA`（权限规则见 [VPS 指南](../../docs/user-guide/05-vps.md)）后执行两阶段安装（在 `nix develop` 中运行，不手写 nixos-anywhere 参数）：
+3. **准备随装目录** `$EXTRA`（权限规则见 [VPS 指南](../../docs/user-guide/05-vps.md)；`/var/lib/sops-nix/key.txt` 会由 `anywhere::install` 自动从 `age.yaml` 注入，`$EXTRA` 仅需携带 SSH 主机密钥、节点口令与控制面 etcd）后执行两阶段安装（在 `nix develop` 中运行，不手写 nixos-anywhere 参数）：
    ```bash
    just anywhere::kexec <节点> <节点 IP>           # 阶段一：不碰磁盘，卡重连 Ctrl-C，核对 lsblk 与 MAC
    just anywhere::install <节点> <节点 IP> "$EXTRA"
