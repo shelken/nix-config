@@ -19,7 +19,7 @@ ip link show <网卡>         # MTU
 
 1. 新增 `hosts/<主机>/network.nix`（明文网络参数，格式见 `vps-cc`）
 2. 执行 `age-keygen -pq -o <主机>-age.txt` 生成主机私钥，妥善留存本地（不入任何仓库）
-3. 将新机 age 公钥加入 `.sops.yaml` 的 `sops/secrets/nixos.yaml` 规则并执行 `sops updatekeys sops/secrets/nixos.yaml`（用于解密 `nixos/root-password-hash`）；若该机有独立机密，另添加 `sops/secrets/hosts/<主机>\.yaml$`（接收方写管理员公钥与主机公钥）并新建密文；若导入 `comin` 自动部署，还须将该机 age 公钥加入 `sops/secrets/comin.yaml` 接收方（用于解密渲染 `/run/secrets/rendered/nix-access-tokens.conf`）
+3. 将新机 age 公钥加入 `.sops.yaml` 的 `sops/secrets/nixos.yaml`（解密 `nixos/root-password-hash`）与 `sops/secrets/tailscale.yaml`（自动加入 tailnet）规则，并分别执行 `sops updatekeys sops/secrets/nixos.yaml` 与 `sops updatekeys sops/secrets/tailscale.yaml`；若该机有独立机密，另添加 `sops/secrets/hosts/<主机>\.yaml$`（接收方写管理员公钥与主机公钥）并新建密文；若���入 `comin` 自动部署，还须加入 `sops/secrets/comin.yaml` 接收方并执行 `sops updatekeys sops/secrets/comin.yaml`（用于解密渲染 `/run/secrets/rendered/nix-access-tokens.conf`）
 4. 推送 `secrets` 后回到本仓库执行 `just upp secrets`
 
 ### 3. 写主机配置并注册
@@ -50,11 +50,11 @@ ip link show <网卡>         # MTU
 
    ```bash
    KEXEC=$(just anywhere::kexec-cache x86_64 nixos-26.05)
-   nixos-anywhere -f .#<主机> --target-host root@<主机> --build-on local --ssh-port <旧系统端口> --kexec "$KEXEC" --phases kexec
+   nixos-anywhere -f .#<主机> --target-host root@<旧系统地址> --build-on local --ssh-port <旧系统端口> --kexec "$KEXEC" --phases kexec
    ```
 
-2. 抹盘前核对（全部确认后再执行阶段二）：
-   - 执行 `ssh -p 22 root@<主机>`，确认目标盘符与网络/MTU 一致
+2. 抹盘前核对（kexec 安装环境无 Tailscale，统一经 `<公网IP>` 端口 `22` 连接；全部确认后再执行阶段二）：
+   - 执行 `ssh -p 22 root@<公网IP>`，确认目标盘符与网络/MTU 一致
    - 业务数据备份已验证可列出
    - `$EXTRA` 随装密钥齐备
    - VNC 控制台可登录，且知晓 sops 里的 root 口令
@@ -62,12 +62,12 @@ ip link show <网卡>         # MTU
 3. 阶段二：分区、安装并重启
 
    ```bash
-   nixos-anywhere -f .#<主机> --target-host root@<主机> --build-on local --ssh-port 22 --phases disko,install,reboot --extra-files "$EXTRA"
+   nixos-anywhere -f .#<主机> --target-host root@<公网IP> --build-on local --ssh-port 22 --phases disko,install,reboot --extra-files "$EXTRA"
    ```
 
 ### 装好之后
 
-1. 用原 SSH 别名登录，检查 `nixos-version`、网卡地址与 `tailscale status`
+1. 在 Tailscale 控制台确认新节点 IP，更新 `~/.ssh/specific` 中 `<主机>` 别名指向该 Tailscale IP 与端口 `60223`（新系统已关闭公网 SSH），再以原 SSH 别名登录检查 `nixos-version`、网卡地址与 `tailscale status`
 2. 立刻执行一次**不改任何配置**的 `just deploy <主机>`（否则首代缺少 deploy-rs 激活器，下次改动出错时自动回滚会失败）
 3. 恢复业务数据并启动容器（见 [容器服务](06-containers.md)），确认无误后删除本机 `$EXTRA`
 

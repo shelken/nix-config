@@ -10,9 +10,9 @@ in
     ];
 
     shelken.tailscale.authTags = [ "tag:vps" ];
-    services.openssh.ports = lib.mkDefault [
-      22
-      60223
-    ];
+    services.openssh = {
+      ports = [ 60223 ];
+      openFirewall = lib.mkForce false;
+    };
   };
 }
