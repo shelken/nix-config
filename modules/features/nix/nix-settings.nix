@@ -84,9 +84,12 @@
               type = "path";
               path = toString inputs.nixpkgs-darwin;
             }
-            // lib.filterAttrs (
-              n: _: n == "lastModified" || n == "rev" || n == "revCount" || n == "narHash"
-            ) inputs.nixpkgs-darwin;
+            // builtins.intersectAttrs {
+              lastModified = null;
+              rev = null;
+              revCount = null;
+              narHash = null;
+            } inputs.nixpkgs-darwin;
             exact = true;
           }
         ];

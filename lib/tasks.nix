@@ -60,7 +60,7 @@ rec {
           message = "shelken.tasks.${name}: weekday 必须配合 when 使用，不能与 every 共用";
         }
         {
-          assertion = !t.enable || builtins.attrNames t.secrets == [ ] || secretsEnabled;
+          assertion = !t.enable || t.secrets == { } || secretsEnabled;
           message = "shelken.tasks.${name}: 声明了 secrets，需要主机启用 secrets (shelken.secrets.enable = true)";
         }
         {
@@ -121,7 +121,7 @@ rec {
         export ${var}
       '';
 
-      secretExports = lib.optionalString (builtins.attrNames t.secrets != [ ]) (
+      secretExports = lib.optionalString (t.secrets != { }) (
         if secretsEnabled then
           lib.concatStringsSep "\n" (
             lib.mapAttrsToList (

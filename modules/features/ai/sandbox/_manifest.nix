@@ -25,8 +25,8 @@ let
     dataDir = "/data";
   };
 
-  sandboxOverrides = lib.foldl' (acc: tool: acc // tool.sandboxFiles) { } (
-    builtins.attrValues devTools
+  sandboxOverrides = lib.mergeAttrsList (
+    builtins.map (tool: tool.sandboxFiles) (builtins.attrValues devTools)
   );
   declaredEntries = lib.concatMap (
     tool:
@@ -40,6 +40,11 @@ let
 
   under = root: p: p == root || lib.hasPrefix "${root}/" p;
   targets = map (e: e.target) declaredEntries;
+  duplicateTargets =
+    let
+      grouped = builtins.groupBy (x: x) targets;
+    in
+    builtins.filter (k: builtins.length grouped.${k} > 1) (builtins.attrNames grouped);
 
   assertions = [
     {
@@ -58,10 +63,8 @@ let
       message = "shelken.dev.sandbox.writableRoots: 根之间不能嵌套：${builtins.toJSON devWritableRoots}";
     }
     {
-      assertion = builtins.length targets == builtins.length (lib.unique targets);
-      message = "shelken.dev.tools.*.files 存在重复目标路径：${
-        builtins.toJSON (lib.unique (builtins.filter (t: lib.count (x: x == t) targets > 1) targets))
-      }";
+      assertion = duplicateTargets == [ ];
+      message = "shelken.dev.tools.*.files 存在重复目标路径：${builtins.toJSON duplicateTargets}";
     }
     {
       assertion = lib.all (

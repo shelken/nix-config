@@ -51,7 +51,7 @@ in
       }
     ) userTasks;
 
-    home.packages = (lib.mapAttrsToList (_: t: t.package) userTasks) ++ [
+    home.packages = (builtins.map (t: t.package) (builtins.attrValues userTasks)) ++ [
       taskCli
       taskCompletion
     ];

@@ -60,16 +60,14 @@ let
         yq '. * env(unifiedJSON)' ${policyFile} > "$out"
       '';
 
-  harnessSbs = lib.concatMap (
+  harnessSbs = builtins.map (
     tool:
-    lib.optional (tool.sandboxCommand != null) (
-      pkgs.writeShellScriptBin "${tool.sandboxCommand}-sb" ''
-        set -euo pipefail
-        ${lib.optionalString (tool.sandboxCommand == "pi") "export HERDR_AGENT=pi"}
-        exec mise exec -- sb run env AGENT_HARNESS=${lib.escapeShellArg tool.sandboxCommand} ${lib.escapeShellArg tool.sandboxCommand} "$@"
-      ''
-    )
-  ) (builtins.attrValues manifest.tools);
+    pkgs.writeShellScriptBin "${tool.sandboxCommand}-sb" ''
+      set -euo pipefail
+      ${lib.optionalString (tool.sandboxCommand == "pi") "export HERDR_AGENT=pi"}
+      exec mise exec -- sb run env AGENT_HARNESS=${lib.escapeShellArg tool.sandboxCommand} ${lib.escapeShellArg tool.sandboxCommand} "$@"
+    ''
+  ) (builtins.filter (tool: tool.sandboxCommand != null) (builtins.attrValues manifest.tools));
 in
 {
   inherit unifiedConfig;
