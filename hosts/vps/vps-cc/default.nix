@@ -74,8 +74,6 @@ in
     };
   };
 
-  services.openssh.ports = [ myvars.networking.hostAddress.vps-cc-ts.port ];
-
   systemd.services = {
     comin = {
       after = [ "tailscaled-autoconnect.service" ];

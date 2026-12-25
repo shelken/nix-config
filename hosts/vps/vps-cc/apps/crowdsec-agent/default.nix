@@ -14,8 +14,7 @@
   };
 
   virtualisation.oci-containers.containers.crowdsec-agent = {
-    # debian 变体：自带 journalctl，SSH 日志从宿主机 journald 读（alpine 变体没有）
-    image = "ghcr.io/crowdsecurity/crowdsec:v1.8.3-debian@sha256:311288f1ae7dd825de9cbcdd7c5ad2174b85c3caefc88d19202f693d74d6f5dc";
+    image = "ghcr.io/crowdsecurity/crowdsec:v1.8.3@sha256:37c8e8120838a18e1e27e1cd175764018143121972f3934ae801129fcc3c3c42";
     autoStart = true;
     environment = {
       TZ = "Asia/Shanghai";
@@ -23,7 +22,6 @@
       AGENT_USERNAME = "vps-cc";
       CROWDSEC_BYPASS_DB_VOLUME_CHECK = "true";
       COLLECTIONS = lib.concatStringsSep "\n" [
-        "crowdsecurity/linux"
         "crowdsecurity/caddy"
         "crowdsecurity/http-cve"
         "crowdsecurity/appsec-virtual-patching"
@@ -33,7 +31,7 @@
     environmentFiles = [ config.sops.templates."crowdsec-agent.env".path ];
     volumes = [
       "${./acquis-all.yaml}:/etc/crowdsec/acquis.d/all.yaml:ro"
-      "/var/log:/var/log:ro"
+      "/var/log/caddy:/var/log/caddy:ro"
     ];
     networks = [ "homelab" ];
     labels = {

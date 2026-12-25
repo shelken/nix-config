@@ -1,6 +1,6 @@
 # vps-cc
 
-美国 KVM VPS（2 核、1.9G 内存、120G `/dev/vda`、BIOS、静态网络、MTU 1400、SSH 端口 60223）。通用装机、日常更新与回滚流程见 [VPS 指南](../../../docs/user-guide/05-vps.md)，业务容器声明与维护见 [容器服务](../../../docs/user-guide/06-containers.md)
+美国 KVM VPS（2 核、1.9G 内存、120G `/dev/vda`、BIOS、静态网络、MTU 1400、仅经 Tailscale 访问 SSH 端口 60223）。通用装机、日常更新与回滚流程见 [VPS 指南](../../../docs/user-guide/05-vps.md)，业务容器声明与维护见 [容器服务](../../../docs/user-guide/06-containers.md)
 
 ## 本机参数与密文位置
 
@@ -48,10 +48,10 @@ chmod 600 "$EXTRA"/var/lib/tailscale/* "$EXTRA"/etc/ssh/*_key
    nixos-anywhere -f .#vps-cc --target-host root@vps-cc --build-on local --ssh-port 60223 \
      --kexec "$KEXEC" --kexec-extra-flags '-c' --phases kexec
    ```
-3. 阶段一后核对（确认再抹盘）：`ssh -p 22 root@vps-cc` 确认 BIOS、`/dev/vda` 与 `network.nix` 地址/MTU 一致
-4. 阶段二（端口 `22`，装完删 `$EXTRA`）：
+3. 阶段一后核对（确认再抹盘，kexec 安装环境无 Tailscale 需连 `<公网IP>`）：`ssh -p 22 root@<公网IP>` 确认 BIOS、`/dev/vda` 与 `network.nix` 地址/MTU 一致
+4. 阶段二（指向 `<公网IP>` 端口 `22`，装完删 `$EXTRA`）：
    ```bash
-   nixos-anywhere -f .#vps-cc --target-host root@vps-cc --build-on local --ssh-port 22 \
+   nixos-anywhere -f .#vps-cc --target-host root@<公网IP> --build-on local --ssh-port 22 \
      --phases disko,install,reboot --extra-files "$EXTRA"
    rm -r "$EXTRA"
    ```

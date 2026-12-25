@@ -30,7 +30,6 @@ in
     };
     environmentFiles = [ config.sops.templates."fluent-bit.env".path ];
     volumes = [
-      "/var/run/docker.sock:/var/run/docker.sock:ro"
       "/var/log/caddy:/var/log/caddy:ro"
       "${dbDir}:/fluent-bit/db"
       "${./fluent-bit.yaml}:/fluent-bit/etc/fluent-bit.yaml:ro"

@@ -18,8 +18,6 @@
   "hosts/sakamoto/apps/default.nix": 7,
   "hosts/vps/vps-cc/apps/anytls/entrypoint.sh": 1,
   "hosts/vps/vps-cc/apps/caddy/default.nix": 1,
-  "hosts/vps/vps-cc/apps/crowdsec-agent/default.nix": 1,
-  "hosts/vps/vps-cc/apps/crowdsec-firewall-bouncer/default.nix": 4,
   "hosts/vps/vps-cc/apps/default.nix": 4,
   "hosts/vps/vps-cc/apps/dnsmasq.nix": 5,
   "hosts/vps/vps-cc/apps/homepage-labels.nix": 6,
