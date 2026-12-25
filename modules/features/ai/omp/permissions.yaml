@@ -56,3 +56,5 @@ deny_paths:
 
   - path: "~/.config/sops-nix/secrets/*"
     reason: "sops-nix secret files"
+  - path: "~/.config/nix/access-tokens.conf"
+    reason: "nix github access token"
