@@ -14,7 +14,7 @@
       manifest = import ./_manifest.nix { inherit config lib mylib; };
 
       guest = import ./_guest.nix {
-        inherit (inputs) nixpkgs;
+        nixpkgs = if pkgs.stdenv.hostPlatform.isDarwin then inputs.nixpkgs-darwin else inputs.nixpkgs;
         inherit
           pkgs
           lib
