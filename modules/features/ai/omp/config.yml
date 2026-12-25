@@ -32,8 +32,8 @@ modelRoles:
   reviewer: "@reviewer-gemini"
   judge: "@gemini-max"
   vision: cpa/gpt-5.6-luna:high
-  commit: mp/workbuddy/hy4flash-free:high
-  tiny: mp/workbuddy/hy4flash-free:high
+  commit: mp/workbuddy/hy4.1-flash:high
+  tiny: mp/workbuddy/hy4.1-flash:high
   memory: cpa/gpt-5.6-luna:high
   web: openai-codex/gpt-6-luna:high
   plan: "@gemini-max"
@@ -127,12 +127,12 @@ retry:
   fallbackChains:
     scout:
       - cpa/workbuddy/glm-5.3:max
-    mp/workbuddy/hy4flash-free:
+    mp/workbuddy/hy4.1-flash:
       - cpa/gpt-5.6-luna:high
     cpa/gpt-5.6-luna:
-      - mp/workbuddy/hy4flash-free:high
+      - mp/workbuddy/hy4.1-flash:high
     memory:
-      - mp/workbuddy/hy4flash-free:high
+      - mp/workbuddy/hy4.1-flash:high
     glm-flash:
       - mp/raccoon/sn-glm-5-3-flash:high
       - cpa/workbuddy/glm-5.3-flash:max

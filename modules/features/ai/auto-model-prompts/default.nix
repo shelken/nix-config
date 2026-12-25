@@ -15,6 +15,7 @@
         "dfmodel" = "deepseek-flash";
         "gemini-3*" = "gemini-3";
         "gemini-4*" = "gemini-4";
+        "*gemini*" = "gemini-4";
         "*glm*" = "glm";
         "gfmodel" = "glm";
         "gpt-5.6*" = "gpt-5.6";
