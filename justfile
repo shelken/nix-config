@@ -189,10 +189,10 @@ check-ifd *args:
 up:
     @nix flake update
 
-[doc('扫描最近官方通道缓存状态，选全设备无缺失的点（--apply <linux_rev> <darwin_rev> 写入 flake.lock）')]
+[doc('按构建计划推荐近期 nixpkgs 发布点，--apply 写入上次推荐的提交')]
 [group('flake')]
 up-check *args:
-    @{{ justfile_directory() }}/utils/script/just/up-check {{ args }}
+    @{{ justfile_directory() }}/utils/script/just/up-check "$@"
 
 # 列出没有被任何主机载入的功能模块文件（仅统计 git 已跟踪的 modules/features、modules/profiles）
 [group('flake')]

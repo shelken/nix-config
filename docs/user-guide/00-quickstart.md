@@ -10,6 +10,19 @@
 
 完整配方运行 `just --list` 查看；静态资源的 rev 钉在 `flake.nix`（见 [ADR 0006](../adr/0006-static-assets-as-flake-inputs.md)），`just up` 不会推动它们，由 Renovate 开 PR 更新
 
+## 选择 nixpkgs 更新版本
+
+在网络和磁盘空间充足的机器上运行。首次检查可能下载多份 nixpkgs 源码
+
+```bash
+just up-check                 # 分别检查两个输入，默认各看最近 6 个发布点
+just up-check nixpkgs-darwin  # 只选 Mac 使用的输入
+```
+
+任选一条命令。核对全部主机的预检结果后，运行 `just up-check --apply` 将本工作区上次推荐的提交写入 `flake.lock`。如果锁文件有改动，重新扫描
+
+预检使用运行命令的机器上的 Nix Store 和缓存源。查看目标主机的构建计划时，运行 `just plan <主机>`
+
 ## 构建前检查编译量
 
 ```bash

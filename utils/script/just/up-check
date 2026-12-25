@@ -1,357 +1,235 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/usr/bin/env python3
+import argparse
+import hashlib
+import json
+import logging
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import xml.etree.ElementTree as ET
+from functools import cache
+from pathlib import Path
+from urllib.request import urlopen
 
-count=6
-use_local=false
-apply_mode=false
-runner=""
-apply_args=()
-while (($#)); do
-  case "$1" in
-    -n) count=$2; shift 2 ;;
-    --local) use_local=true; shift ;;
-    --runner) runner=$2; shift 2 ;;
-    --apply) apply_mode=true; shift ;;
-    -h|--help)
-      echo "用法: just up-check [-n 数量] [--local] [--runner 主机] | just up-check --apply <linux_rev> <darwin_rev>"
-      exit 0 ;;
-    *) apply_args+=("$1"); shift ;;
-  esac
-done
+from deploy_diff import ATTRS, HOSTS_EXPR, error_tail
+from nix_plan import TOOLCHAIN_DRV_RE, classify_built, load_derivations, parse_dry_run, strip_store_name
 
-if $apply_mode; then
-  ((${#apply_args[@]} == 2)) || { echo "需要 2 个参数: <linux_rev> <darwin_rev>" >&2; exit 2; }
-  exec nix flake lock \
-    --override-input nixpkgs "github:NixOS/nixpkgs/${apply_args[0]}" \
-    --override-input nixpkgs-darwin "github:NixOS/nixpkgs/${apply_args[1]}"
-fi
+LOCK = Path("flake.lock")
+SAMPLES = {"nixpkgs": ("homelab-1", "hk1box"), "nixpkgs-darwin": ("mio",)}
 
-cur_nx=$(jq -r '.nodes.nixpkgs.locked.rev' flake.lock)
-cur_np=$(jq -r '.nodes."nixpkgs-darwin".locked.rev' flake.lock)
-hosts_json=$(nix eval --impure --json --expr 'builtins.mapAttrs (_: h: h.type) (import ./hosts)')
-self_host=$(hostname -s)
-probe_dir=$(mktemp -d)
-trap 'rm -rf "$probe_dir"' EXIT
 
-collect_paths() {
-  mkdir -p "$probe_dir/d" "$probe_dir/l"
-  if [[ $(uname -s) == Darwin ]]; then
-    hm=$(readlink -f "$HOME/.local/state/nix/profiles/home-manager" 2>/dev/null || true)
-    nix path-info -rs /run/current-system ${hm:+"$hm"} > "$probe_dir/d/_self" 2>/dev/null &
-  elif [ -e /run/current-system ]; then
-    nix path-info -rs /run/current-system > "$probe_dir/l/_self" 2>/dev/null &
-  fi
-  while IFS= read -r h; do
-    [ -z "$h" ] || [ "$h" = "$self_host" ] && continue
-    ssh -n -o BatchMode=yes -o ConnectTimeout=2 "$h" 'nix path-info -rs /run/current-system' > "$probe_dir/d/$h" 2>/dev/null &
-  done < <(echo "$hosts_json" | jq -r 'to_entries[] | select(.value=="darwin") | .key')
-  while IFS= read -r h; do
-    [ -z "$h" ] || [ "$h" = "$self_host" ] && continue
-    ssh -n -o BatchMode=yes -o ConnectTimeout=2 "$h" \
-      'command -v xz >/dev/null && awk "/MemTotal:/{printf \"#MEM\t%s\n\",\$2}" /proc/meminfo; nix path-info -rs /run/current-system' \
-      > "$probe_dir/l/$h" 2>/dev/null &
-  done < <(echo "$hosts_json" | jq -r 'to_entries[] | select(.value=="nixos") | .key')
-  wait
-}
+def command(*args):
+    start = time.monotonic()
+    result = subprocess.run(args, capture_output=True, text=True)
+    logging.debug("%.2fs %s", time.monotonic() - start, " ".join(args))
+    if result.returncode:
+        logging.debug("%s", result.stderr)
+        raise RuntimeError(error_tail(result.stderr))
+    return result
 
-collect_paths
 
-if ! $use_local && [ -z "$runner" ]; then
-  for f in "$probe_dir"/l/*; do
-    [ -f "$f" ] || continue
-    h=$(basename "$f")
-    [ "$h" = "_self" ] && continue
-    mem=$(awk -F'\t' '$1=="#MEM"{print $2; exit}' "$f" 2>/dev/null || echo 0)
-    [[ $mem =~ ^[0-9]+$ ]] && (( mem > 0 )) && printf '%s\t%s\n' "$mem" "$h" >> "$probe_dir/mems"
-  done
-  [ -f "$probe_dir/mems" ] && runner=$(sort -rn "$probe_dir/mems" | head -n1 | cut -f2 || true)
-fi
+def revisions(channel, limit):
+    with urlopen(f"https://channels.nixos.org/{channel}/git-revision", timeout=15) as response:
+        latest = response.read().decode().strip()
+        release = response.url.removeprefix("https://releases.nixos.org/").removesuffix("git-revision")
+    if not re.fullmatch(r"[0-9a-f]{40}", latest):
+        raise ValueError(f"{channel} 返回的提交号无效")
+    yield latest
+    if limit == 1:
+        return
 
-n_darwin=$(grep -l '^/nix/store/' "$probe_dir"/d/* 2>/dev/null | wc -l | tr -d ' ')
-n_linux=$(grep -l '^/nix/store/' "$probe_dir"/l/* 2>/dev/null | wc -l | tr -d ' ')
+    match = re.fullmatch(r"(.+-)(\d+)\.(05|11)pre(\d+)\.[0-9a-f]+/", release)
+    if not match:
+        raise ValueError(f"无法识别发布目录 {release}")
+    root, year, month, number = match.groups()
+    previous = f"{int(year) - 1}.11" if month == "05" else f"{year}.05"
+    for version in (f"{year}.{month}", previous):
+        prefix = f"{root}{version}pre"
+        url = f"https://nix-releases.s3.amazonaws.com/?list-type=2&prefix={prefix}&delimiter=/"
+        with urlopen(url, timeout=15) as response:
+            entries = ET.parse(response).findall(".//{*}CommonPrefixes/{*}Prefix")
+        releases = []
+        for entry in entries:
+            name = entry.text.removeprefix(prefix)
+            if re.fullmatch(r"\d+\.[0-9a-f]+/", name):
+                index = int(name.split(".")[0])
+                if index < int(number):
+                    releases.append((index, entry.text))
+        for _, directory in sorted(releases, reverse=True):
+            with urlopen(f"https://releases.nixos.org/{directory}git-revision", timeout=15) as response:
+                rev = response.read().decode().strip()
+            if not re.fullmatch(r"[0-9a-f]{40}", rev):
+                raise ValueError(f"{directory} 返回的提交号无效")
+            yield rev
+            limit -= 1
+            if limit == 1:
+                return
 
-remote_script='
-set -euo pipefail
-export LC_ALL=C
-cur_nx=$1 cur_np=$2 count=$3 n_linux=$4 n_darwin=$5
-tmp=$(mktemp -d)
-cache="/tmp/up-check-cache"
-mkdir -p "$cache"
-trap "rm -rf \"$tmp\"" EXIT
-touch "$tmp/darwin.tsv" "$tmp/linux.tsv"
-awk -v d="$tmp" "
-  /^===DARWIN===\$/ { f=d\"/darwin.tsv\"; next }
-  /^===LINUX===\$/  { f=d\"/linux.tsv\"; next }
-  /^\/nix\/store\// && NF>=2 && f!=\"\" { print \$1 \"\t\" \$2 > f }
-"
-sort -u -k1,1 "$tmp/darwin.tsv" -o "$tmp/darwin.tsv"
-sort -u -k1,1 "$tmp/linux.tsv"  -o "$tmp/linux.tsv"
-cut -f1 "$tmp/darwin.tsv" > "$tmp/darwin_paths"
-cut -f1 "$tmp/linux.tsv"  > "$tmp/linux_paths"
 
-to_pnames() { sed -E "s|^/nix/store/[0-9a-z]{32}-||; s|-[0-9].*$||" | sort -u; }
-cur_prefix() {
-  curl -sI "https://channels.nixos.org/$1/store-paths.xz" | grep -i "^location:" | tr -d "\r" \
-    | sed -E "s|.*releases\.nixos\.org/||; s|pre[0-9]+.*|pre|"
-}
-list_recent() {
-  curl -sS "https://nix-releases.s3.amazonaws.com/?list-type=2&prefix=$1&delimiter=/" \
-    | grep -o "<Prefix>[^<]*</Prefix>" | sed "s|<Prefix>||;s|</Prefix>||" \
-    | grep -E "pre[0-9]+\.[0-9a-f]+/$" | sort -V | tail -n "$2"
-}
-find_base() {
-  local dir=$1 rev=${2:0:8} cur_ver=$3
-  local prev_ver=$(awk -v v="$cur_ver" "BEGIN{split(v,a,\".\"); if(a[2]==\"05\") printf \"%d.11\",a[1]-1; else printf \"%d.05\",a[1]}")
-  for v in "$cur_ver" "$prev_ver"; do
-    local p=$(curl -sS "https://nix-releases.s3.amazonaws.com/?list-type=2&prefix=${dir}${v}pre&delimiter=/" \
-      | grep -o "<Prefix>[^<]*${rev}[^<]*</Prefix>" | head -n1 | sed "s|<Prefix>||;s|</Prefix>||" || true)
-    [ -n "$p" ] && { echo "$p"; return 0; }
-  done
-  return 1
-}
-extract_tc() {
-  local p=$1
-  for pat in "glibc-[0-9]+\.[0-9]+-[0-9]+" "gcc-[0-9]+\.[0-9]+\.[0-9]+" "llvm-[0-9]+\.[0-9]+\.[0-9]+" "clang-[0-9]+\.[0-9]+\.[0-9]+" "go-[0-9]+\.[0-9]+\.[0-9]+" "nodejs-[0-9]+\.[0-9]+\.[0-9]+" "python3-[0-9]+\.[0-9]+\.[0-9]+"; do
-    local v=$(grep -Eo "/nix/store/[0-9a-z]{32}-${pat}$" "$p" | sed -E "s|.*/[0-9a-z]{32}-||" | sort -uV | tail -n1 || true)
-    [ -n "$v" ] && printf "%s\n" "$v"
-  done
-}
-tc_diff() {
-  local a=$1 b=$2
-  paste "$a" "$b" 2>/dev/null | awk -F"\t" "
-    \$1 != \$2 && \$1 != \"\" && \$2 != \"\" {
-      n=\$1; sub(/-[0-9].*/,\"\",n)
-      v1=\$1; sub(/^[^0-9]*/,\"\",v1)
-      v2=\$2; sub(/^[^0-9]*/,\"\",v2)
-      out = out (out==\"\"?\"\":\", \") n \" \" v1 \"→\" v2
-    }
-    END { print out }
-  "
-}
-overlap_pct() {
-  local a=$1 b=$2
-  local tot=$(wc -l < "$a")
-  (( tot == 0 )) && { echo 0; return; }
-  local hit=$(comm -12 "$a" "$b" | wc -l)
-  echo $(( hit * 100 / tot ))
-}
-fetch_release() {
-  local rel=$1 out=$2 pn_out=$3 rev_out=$4 dt_out=$5 tc_out=$6
-  local key=$(echo "$rel" | tr "/" "_")
-  if [ ! -f "$cache/${key}.paths" ] || [ ! -f "$cache/${key}.pnames" ] || [ ! -f "$cache/${key}.rev" ] || [ ! -f "$cache/${key}.dt" ] || [ ! -f "$cache/${key}.tc" ]; then
-    local hdr=$(mktemp "$tmp/hdr.XXXXXX")
-    local tp=$(mktemp "$cache/${key}.paths.XXXXXX")
-    local tn=$(mktemp "$cache/${key}.pnames.XXXXXX")
-    local tr=$(mktemp "$cache/${key}.rev.XXXXXX")
-    local td=$(mktemp "$cache/${key}.dt.XXXXXX")
-    local tt=$(mktemp "$cache/${key}.tc.XXXXXX")
-    curl -sSL --retry 2 -D "$hdr" "https://releases.nixos.org/${rel}store-paths.xz" | xz -dc > "$tp"
-    to_pnames < "$tp" > "$tn"
-    extract_tc "$tp" > "$tt"
-    mv "$tp" "$cache/${key}.paths"
-    mv "$tn" "$cache/${key}.pnames"
-    mv "$tt" "$cache/${key}.tc"
-    curl -sSL --retry 2 "https://releases.nixos.org/${rel}git-revision" > "$tr"
-    mv "$tr" "$cache/${key}.rev"
-    local lm=$(grep -i "^last-modified:" "$hdr" | tail -n1 | sed "s/^[^:]*: //" | tr -d "\r" || true)
-    if [ -n "$lm" ]; then
-      date -d "$lm" "+%m-%d" > "$td" 2>/dev/null \
-        || date -j -f "%a, %d %b %Y %H:%M:%S %Z" "$lm" "+%m-%d" > "$td" 2>/dev/null \
-        || echo "??-??" > "$td"
-    else
-      echo "??-??" > "$td"
-    fi
-    mv "$td" "$cache/${key}.dt"
-  fi
-  ln -sf "$cache/${key}.paths" "$out"
-  [ -n "$pn_out" ]  && ln -sf "$cache/${key}.pnames" "$pn_out"
-  [ -n "$rev_out" ] && cp "$cache/${key}.rev" "$rev_out"
-  [ -n "$dt_out" ]  && cp "$cache/${key}.dt" "$dt_out"
-  [ -n "$tc_out" ]  && ln -sf "$cache/${key}.tc" "$tc_out"
-}
+def targets():
+    hosts = json.loads(command("nix", "eval", "--impure", "--json", "--expr", HOSTS_EXPR).stdout)
+    groups = {name: {} for name in SAMPLES}
+    for name, host in hosts.items():
+        kind = host["type"]
+        if kind not in ATTRS:
+            continue
+        target = ".#" + ATTRS[kind].format(name).removesuffix(".drvPath")
+        if host["deploy"]:
+            target = f".#deploy.nodes.{name}.profiles.system.path"
+        key = "nixpkgs-darwin" if kind == "darwin" else "nixpkgs"
+        groups[key][name] = target
+    return groups
 
-cur_prefix nixos-unstable > "$tmp/nx_pref" &
-cur_prefix nixpkgs-unstable > "$tmp/np_pref" &
-wait
-nx_pref=$(cat "$tmp/nx_pref")
-np_pref=$(cat "$tmp/np_pref")
-ver=$(echo "$nx_pref" | sed -E "s|.*nixos-([0-9]+\.[0-9]+)pre|\1|")
 
-list_recent "$nx_pref" "$count" > "$tmp/nx_list" &
-list_recent "$np_pref" "$count" > "$tmp/np_list" &
-(find_base "nixos/unstable/nixos-" "$cur_nx" "$ver" || true) > "$tmp/base_nx_rel" &
-(find_base "nixpkgs/nixpkgs-" "$cur_np" "$ver" || true) > "$tmp/base_np_rel" &
-wait
-mapfile -t nx_list < "$tmp/nx_list"
-mapfile -t np_list < "$tmp/np_list"
-base_nx=$(cat "$tmp/base_nx_rel")
-base_np=$(cat "$tmp/base_np_rel")
+def plan(installables, *options):
+    result = command("nix", "build", "--dry-run", "--no-write-lock-file", "--log-format", "raw",
+                     "--no-allow-import-from-derivation", *options, *installables)
+    built, fetched, summary = parse_dry_run(result.stderr)
+    drvs = load_derivations(built)
+    if drvs.keys() != set(built):
+        raise ValueError("无法读取完整的待构建派生")
+    _, compiled, _, _ = classify_built(drvs)
+    return set(compiled), summary or f"下载 {len(fetched)} 个路径"
 
-mkdir -p "$tmp/nx" "$tmp/nx_pn" "$tmp/nx_tc" "$tmp/np" "$tmp/darwin_pn" "$tmp/meta"
-[ -n "$base_nx" ] && fetch_release "$base_nx" "$tmp/base_nx" "" "$tmp/meta/base_nx_rev" "" "$tmp/base_nx_tc" &
-[ -n "$base_np" ] && fetch_release "$base_np" "$tmp/base_np" "" "$tmp/meta/base_np_rev" "" "" &
-for i in "${!nx_list[@]}"; do
-  fetch_release "${nx_list[$i]}" "$tmp/nx/$i" "$tmp/nx_pn/$i" "$tmp/meta/nx_rev_$i" "$tmp/meta/nx_dt_$i" "$tmp/nx_tc/$i" &
-done
-for i in "${!np_list[@]}"; do
-  fetch_release "${np_list[$i]}" "$tmp/np/$i" "" "$tmp/meta/np_rev_$i" "$tmp/meta/np_dt_$i" "" &
-done
-wait
 
-[ -e "$tmp/base_nx" ] || cp "$tmp/nx/0" "$tmp/base_nx"
-[ -e "$tmp/base_np" ] || cp "$tmp/np/0" "$tmp/base_np"
-[ -e "$tmp/base_nx_tc" ] || cp "$tmp/nx_tc/0" "$tmp/base_nx_tc"
-comm -13 "$tmp/base_nx" "$tmp/base_np" > "$tmp/base_darwin"
-comm -12 "$tmp/darwin_paths" "$tmp/base_darwin" | to_pnames > "$tmp/my_darwin" &
-comm -12 "$tmp/linux_paths"  "$tmp/base_nx"     | to_pnames > "$tmp/my_linux" &
-wait
+@cache
+def baseline(installables):
+    return plan(installables)[0]
 
-nx_gen=(0)
-nx_step=(0)
-for ((i=1; i<${#nx_list[@]}; i++)); do
-  pct=$(overlap_pct "$tmp/nx/$((i-1))" "$tmp/nx/$i")
-  nx_step[$i]=$pct
-  if (( pct >= 50 )); then
-    nx_gen[$i]=${nx_gen[$((i-1))]}
-  else
-    nx_gen[$i]=$(( ${nx_gen[$((i-1))]} + 1 ))
-  fi
-done
-n_gen=$(( ${nx_gen[$((${#nx_list[@]}-1))]} + 1 ))
 
-np_match=()
-np_match_pct=()
-for i in "${!np_list[@]}"; do
-  best_j=0 best_pct=0
-  for j in "${!nx_list[@]}"; do
-    pct=$(overlap_pct "$tmp/nx/$j" "$tmp/np/$i")
-    (( pct > best_pct )) && { best_pct=$pct; best_j=$j; }
-  done
-  np_match[$i]=$best_j
-  np_match_pct[$i]=$best_pct
-  (
-    ck="$cache/dpn_$(basename "$(readlink -f "$tmp/nx/$best_j")" .paths)__$(basename "$(readlink -f "$tmp/np/$i")" .paths)"
-    if [ ! -f "$ck" ]; then
-      tc=$(mktemp "${ck}.XXXXXX")
-      comm -13 "$tmp/nx/$best_j" "$tmp/np/$i" | to_pnames > "$tc"
-      mv "$tc" "$ck"
-    fi
-    ln -sf "$ck" "$tmp/darwin_pn/$i"
-  ) &
-done
-wait
+def describe(paths):
+    names = sorted(map(strip_store_name, paths))
+    if not names:
+        return "无新增编译"
+    return f"新增编译 {len(names)} 项  " + ", ".join(names[:6]) + (" …" if len(names) > 6 else "")
 
-np_step=(0)
-for ((i=1; i<${#np_list[@]}; i++)); do
-  np_step[$i]=$(overlap_pct "$tmp/np/$((i-1))" "$tmp/np/$i")
-done
 
-n_my_nx=$(wc -l < "$tmp/my_linux" | tr -d " ")
-n_my_np=$(wc -l < "$tmp/my_darwin" | tr -d " ")
-echo "扫描节点: ${RUNNER_LABEL}，${n_linux} Linux / ${n_darwin} Mac，覆盖 Linux ${n_my_nx} + Mac ${n_my_np} 个上游包"
-echo "当前锁定: Linux ${cur_nx:0:10}  |  Mac ${cur_np:0:10}"
+def cost(paths):
+    heavy = sum(bool(TOOLCHAIN_DRV_RE.match(strip_store_name(path))) for path in paths)
+    return heavy, len(paths)
 
-best_nx="" best_np="" best_align=0
-for ((g=0; g<n_gen; g++)); do
-  g_nx=() g_np=()
-  for i in "${!nx_list[@]}"; do
-    (( nx_gen[i] == g )) && g_nx+=("$i")
-  done
-  for i in "${!np_list[@]}"; do
-    (( np_match_pct[i] >= 50 && nx_gen[np_match[i]] == g )) && g_np+=("$i")
-  done
 
-  first_nx=${g_nx[0]}
-  if (( g == 0 )); then
-    wall_pct=$(overlap_pct "$tmp/base_nx" "$tmp/nx/$first_nx")
-    diff_txt=$(tc_diff "$tmp/base_nx_tc" "$tmp/nx_tc/$first_nx")
-    if (( wall_pct < 50 )); then
-      wall_note="与当前锁定隔重建墙（${wall_pct}% 复用${diff_txt:+；$diff_txt}）"
-    else
-      wall_note="与当前锁定同代（${wall_pct}% 复用${diff_txt:+；$diff_txt}）"
-    fi
-  else
-    prev_last=$(( first_nx - 1 ))
-    diff_txt=$(tc_diff "$tmp/nx_tc/$prev_last" "$tmp/nx_tc/$first_nx")
-    wall_note="与世代 $g 隔重建墙（${nx_step[$first_nx]}% 复用${diff_txt:+；$diff_txt}）"
-  fi
+def select(name, current, hosts, candidates):
+    sample = [hosts[host] for host in SAMPLES[name]]
+    remaining = [target for host, target in hosts.items() if host not in SAMPLES[name]]
+    print(f"{name}  {current[:12]}  优先预检 {' '.join(SAMPLES[name])}", flush=True)
+    best = None
+    for rev in candidates:
+        if rev == current:
+            if best is None:
+                print("  保留当前版本")
+                return current
+            break
+        options = ("--override-input", name, f"github:nixos/nixpkgs/{rev}")
+        try:
+            compiled, _ = plan(sample, *options)
+            if best and remaining and cost(compiled - baseline(tuple(hosts.values()))) >= best[0]:
+                print(f"  {rev[:12]}  代表主机的编译成本不低于当前最佳，跳过余下主机", flush=True)
+                continue
+            if remaining:
+                others, _ = plan(remaining, *options)
+                compiled.update(others)
+        except RuntimeError as error:
+            print(f"  {rev[:12]}  预检失败  {error}", file=sys.stderr)
+            continue
+        extra = compiled - baseline(tuple(hosts.values())) if compiled else set()
+        print(f"  {rev[:12]}  {describe(extra)}", flush=True)
+        if not extra:
+            return rev
+        score = cost(extra)
+        if best is None or score < best[0]:
+            best = score, rev
+    if best is None:
+        raise RuntimeError(f"{name} 没有通过预检的发布点")
+    return best[1]
 
-  echo ""
-  echo "─── 世代 $((g+1))  ← ${wall_note}"
 
-  cat "${g_nx[@]/#/$tmp/nx_pn/}" | sort -u > "$tmp/g_nx_union"
-  g_nx_drop=$(comm -23 "$tmp/my_linux" "$tmp/g_nx_union" | tr "\n" " " | sed "s/ *$//")
-  g_best_nx=""
-  echo "  Linux:"
-  for idx in "${!g_nx[@]}"; do
-    i=${g_nx[$idx]}
-    rev=$(cat "$tmp/meta/nx_rev_$i")
-    dt=$(cat "$tmp/meta/nx_dt_$i")
-    miss=$(comm -23 "$tmp/my_linux" "$tmp/nx_pn/$i" | comm -12 - "$tmp/g_nx_union" | tr "\n" " " | sed "s/ *$//")
-    step=""
-    (( idx > 0 )) && step="同代复用 ${nx_step[$i]}%  "
-    if [ -z "$miss" ]; then
-      g_best_nx=$rev
-      printf "    %s  %-10s  %s✅ 代内无缺包\n" "$dt" "${rev:0:10}" "$step"
-    else
-      printf "    %s  %-10s  %s⚠️ 代内少: %s\n" "$dt" "${rev:0:10}" "$step" "$miss"
-    fi
-  done
+def lock_node(lock, name):
+    nodes = lock["nodes"]
+    return nodes[nodes[lock["root"]]["inputs"][name]]
 
-  g_best_np="" g_np_drop=""
-  if (( ${#g_np[@]} > 0 )); then
-    cat "${g_np[@]/#/$tmp/darwin_pn/}" | sort -u > "$tmp/g_np_union"
-    g_np_drop=$(comm -23 "$tmp/my_darwin" "$tmp/g_np_union" | tr "\n" " " | sed "s/ *$//")
-    echo "  Mac:"
-    for idx in "${!g_np[@]}"; do
-      i=${g_np[$idx]}
-      rev=$(cat "$tmp/meta/np_rev_$i")
-      dt=$(cat "$tmp/meta/np_dt_$i")
-      miss=$(comm -23 "$tmp/my_darwin" "$tmp/darwin_pn/$i" | comm -12 - "$tmp/g_np_union" | tr "\n" " " | sed "s/ *$//")
-      step=""
-      (( idx > 0 )) && step="同代复用 ${np_step[$i]}%  "
-      if [ -z "$miss" ]; then
-        g_best_np=$rev
-        printf "    %s  %-10s  %s✅ 代内无缺包\n" "$dt" "${rev:0:10}" "$step"
-      else
-        printf "    %s  %-10s  %s⚠️ 代内少: %s\n" "$dt" "${rev:0:10}" "$step" "$miss"
-      fi
-    done
-  fi
 
-  if [ -n "$g_nx_drop" ] || [ -n "$g_np_drop" ]; then
-    echo "  跨代改名/移除（该代所有点均无）: ${g_nx_drop:+Linux[$g_nx_drop] }${g_np_drop:+Mac[$g_np_drop]}"
-  fi
+def check_combination(hosts, lock, updates, original, apply):
+    for name, rev in updates.items():
+        if name not in SAMPLES or not re.fullmatch(r"[0-9a-f]{40}", rev):
+            raise ValueError("推荐记录无效，请重新扫描")
+        metadata = command("nix", "flake", "metadata", "--json", f"github:nixos/nixpkgs/{rev}")
+        locked = json.loads(metadata.stdout)["locked"]
+        if locked["rev"] != rev:
+            raise ValueError(f"{name} 解析出的提交与推荐不符")
+        lock_node(lock, name)["locked"] = locked
+        print(f"{name}  {rev}", flush=True)
 
-  if [ -n "$g_best_nx" ] && [ -n "$g_best_np" ]; then
-    best_nx=$g_best_nx
-    best_np=$g_best_np
-    bn_f="" bp_f=""
-    for i in "${g_nx[@]}"; do [ "$(cat "$tmp/meta/nx_rev_$i")" = "$best_nx" ] && bn_f="$tmp/nx/$i"; done
-    for i in "${g_np[@]}"; do [ "$(cat "$tmp/meta/np_rev_$i")" = "$best_np" ] && bp_f="$tmp/np/$i"; done
-    [ -n "$bn_f" ] && [ -n "$bp_f" ] && best_align=$(overlap_pct "$bn_f" "$bp_f")
-  fi
-done
+    installables = [target for group in hosts.values() for target in group.values()]
+    print(f"预检全部 {len(installables)} 台主机的组合，使用本机 Store 和缓存源", flush=True)
+    with tempfile.NamedTemporaryFile(dir=LOCK.parent, delete=False) as file:
+        candidate = Path(file.name)
+    try:
+        candidate.write_text(json.dumps(lock, indent=2, sort_keys=True, ensure_ascii=False) + "\n")
+        compiled, download = plan(installables, "--reference-lock-file", str(candidate), "--no-update-lock-file")
+        original_builds = set()
+        if compiled:
+            for group in hosts.values():
+                original_builds.update(baseline(tuple(group.values())))
+        print(f"全部主机  {describe(compiled - original_builds)}  {download}")
+        if LOCK.read_bytes() != original:
+            raise RuntimeError("flake.lock 已变化，请重新扫描")
+        if apply:
+            candidate.chmod(LOCK.stat().st_mode)
+            candidate.replace(LOCK)
+    finally:
+        candidate.unlink(missing_ok=True)
 
-echo ""
-if [ -n "$best_nx" ] && [ -n "$best_np" ]; then
-  echo "同代推荐（Linux ∩ Mac = ${best_align}%，全设备代内无缺包）:"
-  echo "  just up-check --apply $best_nx $best_np"
-else
-  echo "未找到同代完整配对，请增大 -n 数量或检查上方世代。"
-fi
-echo "提示: 锁定后跑 just plan <主机> 查看该对 commit 的精确编译链与下载 MiB。"
-'
 
-emit_paths() {
-  echo "===DARWIN==="
-  cat "$probe_dir"/d/* 2>/dev/null || true
-  echo "===LINUX==="
-  cat "$probe_dir"/l/* 2>/dev/null || true
-}
+def main():
+    parser = argparse.ArgumentParser(prog="just up-check", description="从新到旧预检官方发布点，优先选择无新增编译的提交。首次运行可能下载多份 nixpkgs 源码。")
+    parser.add_argument("input", nargs="?", choices=SAMPLES, help="默认分别检查两个输入")
+    parser.add_argument("-n", type=int, help="每个频道最多检查的发布点数，默认 6")
+    parser.add_argument("--apply", action="store_true", help="重新预检并写入本工作区上次推荐的提交")
+    parser.add_argument("--debug", action="store_true", help="显示命令、耗时和错误详情")
+    args = parser.parse_args()
+    if args.n is not None and args.n < 1:
+        parser.error("-n 必须是正整数")
+    if args.apply and (args.input or args.n):
+        parser.error("--apply 只使用上次推荐，不接受输入名或 -n")
+    logging.basicConfig(level=logging.DEBUG if args.debug else logging.WARNING, format="%(message)s")
+    state = Path(command("git", "rev-parse", "--git-path", "up-check.json").stdout.strip())
+    original = LOCK.read_bytes()
+    digest = hashlib.sha256(original).hexdigest()
+    lock = json.loads(original)
+    if args.apply:
+        if not state.exists():
+            raise RuntimeError("没有推荐记录，请先运行 just up-check")
+        saved = json.loads(state.read_text())
+        if saved["base"] != digest:
+            raise RuntimeError("flake.lock 已变化，请重新扫描")
+        check_combination(targets(), lock, saved["updates"], original, True)
+        state.unlink()
+        print("已更新 flake.lock")
+        return
 
-if [ -n "$runner" ]; then
-  emit_paths | ssh -o BatchMode=yes "$runner" "RUNNER_LABEL=$(printf %q "$runner（0 本机流量）") bash -c $(printf %q "$remote_script") _ $cur_nx $cur_np $count $n_linux $n_darwin"
-else
-  emit_paths | RUNNER_LABEL="本机" bash -c "$remote_script" _ "$cur_nx" "$cur_np" "$count" "$n_linux" "$n_darwin"
-fi
+    state.unlink(missing_ok=True)
+    hosts = targets()
+    updates = {}
+    for name in [args.input] if args.input else SAMPLES:
+        node = lock_node(lock, name)
+        candidates = revisions(node["original"]["ref"], args.n or 6)
+        rev = select(name, node["locked"]["rev"], hosts[name], candidates)
+        if rev != node["locked"]["rev"]:
+            updates[name] = rev
+    if not updates:
+        print("没有可用更新")
+        return
+    check_combination(hosts, lock, updates, original, False)
+    state.write_text(json.dumps({"base": digest, "updates": updates}))
+    print("确认后运行 just up-check --apply")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, RuntimeError, ValueError, ET.ParseError) as error:
+        sys.exit(f"up-check: {error}")
