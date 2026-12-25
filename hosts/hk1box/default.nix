@@ -43,11 +43,21 @@ in
   };
 
   networking = {
+    interfaces.${interface}.tempAddress = "disabled";
     nftables = {
       enable = true;
       # 开启 flushRuleset 会在重载时清空整个规则集，连 sing-box（auto_redirect）自己建的表一起删掉，导致代理中断；
       # 关掉后 NixOS 只删除、重建它自己声明的表
       flushRuleset = false;
+      tables.tailscale-singbox-bypass = {
+        family = "inet";
+        content = ''
+          chain output {
+            type route hook output priority mangle; policy accept;
+            meta mark & 0x00ff0000 == 0x00080000 counter meta mark set meta mark & 0xffffdfda | 0x00002024
+          }
+        '';
+      };
     };
     firewall = {
       trustedInterfaces = [ interface ];
