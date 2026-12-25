@@ -25,7 +25,6 @@
   "hosts/vps/vps-cc/apps/openlist.nix": 2,
   "hosts/vps/vps-cc/default.nix": 3,
   "lib/deployNode.nix": 3,
-  "lib/deployRsLib.nix": 1,
   "lib/tasks.nix": 1,
   "modules/features/ai/agents/default.nix": 1,
   "modules/features/ai/omp/e2e/postinstall.sh": 1,

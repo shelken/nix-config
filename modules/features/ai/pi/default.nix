@@ -27,6 +27,12 @@
 
       piSettings = builtins.fromJSON (builtins.readFile ./settings.json);
       sandboxExclude = map unversioned (piSettings.sandboxExclude or [ ]);
+      excludeSet = builtins.listToAttrs (
+        map (name: {
+          inherit name;
+          value = true;
+        }) sandboxExclude
+      );
       unversioned =
         s:
         let
@@ -45,7 +51,7 @@
           builtins.toJSON (
             builtins.removeAttrs piSettings [ "sandboxExclude" ]
             // {
-              packages = builtins.filter (p: !(builtins.elem (entrySource p) sandboxExclude)) piSettings.packages;
+              packages = builtins.filter (p: !(excludeSet ? ${entrySource p})) piSettings.packages;
             }
           )
         );

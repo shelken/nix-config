@@ -47,7 +47,13 @@
       cfg = config.shelken.secrets;
 
       invalidOpRefs = lib.filterAttrs (_: ref: !lib.hasPrefix "Agent/" ref) cfg.opEnv;
-      invalidWrapperEnvNames = lib.filter (name: !(builtins.elem name wrapperNames)) (
+      wrapperSet = builtins.listToAttrs (
+        map (name: {
+          inherit name;
+          value = true;
+        }) wrapperNames
+      );
+      invalidWrapperEnvNames = builtins.filter (name: !(wrapperSet ? ${name})) (
         builtins.attrNames cfg.wrapperEnv
       );
       invalidWrapperEnvKeys = lib.concatMap (
