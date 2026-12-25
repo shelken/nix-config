@@ -110,11 +110,8 @@ if [[ $prep_only == true ]]; then
   exec nix copy "${copy_args[@]}" "$out"
 fi
 
-secrets_path=$(nix eval --raw --impure --expr 'builtins.getFlake (toString ./.)' \
-  --apply 'f: f.inputs.secrets.outPath')
-
 dry_run=false
-for arg in "${deploy_args[@]}"; do
+for arg in ${deploy_args[@]+"${deploy_args[@]}"}; do
   [[ $arg == --dry-activate ]] && dry_run=true
 done
 
@@ -123,43 +120,53 @@ if [[ $type == nixos ]]; then
   key_file=$(nix eval --raw ".#nixosConfigurations.${host}.config" \
     --apply 'c: if (c ? sops) && (c.sops.age.keyFile or null) != null then toString c.sops.age.keyFile else ""')
 elif [[ $type == darwin ]]; then
-  user=$(nix eval --json ".#darwinConfigurations.${host}.config.home-manager.users" \
-    --apply 'u: builtins.head (builtins.attrNames u)' 2>/dev/null | tr -d '"' || true)
-  key_file=$(nix eval --raw ".#darwinConfigurations.${host}.config.home-manager.users.${user}" \
-    --apply 'u: if (u ? sops) && (u.sops.age.keyFile or null) != null then toString u.sops.age.keyFile else ""')
+  IFS=$'\t' read -r user key_file < <(
+    nix eval --raw ".#darwinConfigurations.${host}.config.home-manager.users" --apply '
+      us: let
+        name = builtins.head (builtins.attrNames us);
+        u = us.${name};
+        kf = if (u ? sops) && (u.sops.age.keyFile or null) != null then toString u.sops.age.keyFile else "";
+      in "${name}\t${kf}\n"
+    '
+  )
   owner=$user
   ssh_user=$user
 fi
 
 ssh_host=$host
 ssh_opts=()
+bootstrap_kh=""
 if [[ -n $bootstrap_ip ]]; then
+  bootstrap_kh=$(mktemp /tmp/deploy-bootstrap-kh.XXXXXX)
+  trap 'rm -f "$bootstrap_kh"' EXIT
   ssh_host=$bootstrap_ip
-  ssh_opts=(-p 22 -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no)
+  ssh -p 22 -o "UserKnownHostsFile=$bootstrap_kh" -o StrictHostKeyChecking=ask \
+    "${ssh_user}@${ssh_host}" true
+  ssh_opts=(-p 22 -o "UserKnownHostsFile=$bootstrap_kh" -o StrictHostKeyChecking=yes)
+  deploy_args=(
+    --hostname "$bootstrap_ip"
+    --ssh-opts "-p 22 -o UserKnownHostsFile=$bootstrap_kh -o StrictHostKeyChecking=yes"
+    --magic-rollback false
+    --auto-rollback false
+    ${deploy_args[@]+"${deploy_args[@]}"}
+  )
 fi
 
 if [[ -n $key_file && $dry_run == false ]]; then
+  secrets_path=$(nix eval --raw --impure --expr 'builtins.getFlake (toString ./.)' \
+    --apply 'f: f.inputs.secrets.outPath')
   key=$(sops -d --output-type json "$secrets_path/sops/secrets/age.yaml" \
     | jq -er --arg host "$host" '.[$host] | select(type == "string" and length > 0)')
   expected_hash=$(printf '%s\n' "$key" | sha256sum | awk '{print $1}')
-  remote_hash=$(ssh "${ssh_opts[@]}" "${ssh_user}@${ssh_host}" \
+  remote_hash=$(ssh ${ssh_opts[@]+"${ssh_opts[@]}"} "${ssh_user}@${ssh_host}" \
     "test -f '$key_file' && sha256sum '$key_file' | awk '{print \$1}' || true")
   if [[ $remote_hash == "$expected_hash" ]]; then
     echo "deploy-host: ${host} 的 age 私钥已一致，跳过下发"
   else
-    printf '%s\n' "$key" | ssh "${ssh_opts[@]}" "${ssh_user}@${ssh_host}" \
+    printf '%s\n' "$key" | ssh ${ssh_opts[@]+"${ssh_opts[@]}"} "${ssh_user}@${ssh_host}" \
       "umask 077; mkdir -p '${key_file%/*}' && cat > '$key_file' && chmod 600 '$key_file'${owner:+ && chown '$owner' '$key_file'}"
   fi
   unset key expected_hash remote_hash
 fi
 
-if [[ -n $bootstrap_ip ]]; then
-  exec deploy --skip-checks ".#${host}" \
-    --hostname "$bootstrap_ip" \
-    --ssh-opts "-p 22 -o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no" \
-    --magic-rollback false \
-    --auto-rollback false \
-    "${deploy_args[@]}"
-fi
-
-exec deploy --skip-checks ".#${host}" "${deploy_args[@]}"
+deploy --skip-checks ".#${host}" ${deploy_args[@]+"${deploy_args[@]}"}

@@ -51,9 +51,23 @@ fi
 
 attr=".#packages.${host_system}.vm-image"
 toplevel_attr="${attr}.passthru.config.system.build.toplevel"
-out_dir="${HOME}/.local/share/nix-images"
+out_dir="${XDG_DATA_HOME:-$HOME/.local/share}/nix-images"
 mkdir -p "$out_dir"
 dest="${out_dir}/nixos-efi-${arch}.qcow2"
+part="${dest}.part"
+ssh_target=""
+remote_tmp=""
+
+cleanup() {
+  rm -f "$part"
+  if [[ -n $remote_tmp && -n $ssh_target ]]; then
+    ssh -- "$ssh_target" "rm -f '$remote_tmp'" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
+
+file_path=$(nix eval --raw "${attr}.passthru.filePath")
+toplevel_path=$(nix eval --raw "${toplevel_attr}.outPath")
 self_host=$(hostname -s)
 
 if [[ -n $builder && ${builder#*@} != "$self_host" ]]; then
@@ -66,14 +80,12 @@ if [[ -n $builder && ${builder#*@} != "$self_host" ]]; then
   echo "gen-image: 在 ${ssh_target} 上构建 vm-image (${host_system})"
   store_out=$(nix build --eval-store auto --store "ssh-ng://${ssh_target}" \
     --no-link --print-out-paths "$attr")
-  toplevel_path=$(nix eval --raw "${toplevel_attr}.outPath")
-  remote_img=$(ssh -- "$ssh_target" "find '$store_out' -maxdepth 2 -type f ! -path '*/nix-support/*' | head -n 1")
-  [[ -n $remote_img ]] || { echo "gen-image: 未在 ${store_out} 找到镜像文件" >&2; exit 1; }
+  remote_img="${store_out}/${file_path}"
 
-  builder_system="$(ssh -- "$ssh_target" uname -m)-linux"
+  builder_system=$(ssh -- "$ssh_target" 'nix --extra-experimental-features nix-command config show system')
   qemu_utils=$(nix build --eval-store auto --store "ssh-ng://${ssh_target}" \
-    --no-link --print-out-paths --impure \
-    --expr "(import (builtins.getFlake (toString ./.)).inputs.nixpkgs { system = \"${builder_system}\"; }).qemu-utils")
+    --no-link --print-out-paths --inputs-from . \
+    "nixpkgs#legacyPackages.${builder_system}.qemu-utils")
   qemu_img="${qemu_utils}/bin/qemu-img"
 
   echo "gen-image: 闭包与镜像体积："
@@ -86,22 +98,20 @@ if [[ -n $builder && ${builder#*@} != "$self_host" ]]; then
 
   if ((compress)); then
     remote_tmp="/tmp/gen-image-${arch}-$$.qcow2"
-    trap 'ssh -- "$ssh_target" "rm -f '\''$remote_tmp'\''" 2>/dev/null || true' EXIT
     echo "gen-image: 在 ${ssh_target} 压缩 qcow2..."
     ssh -- "$ssh_target" "'$qemu_img' convert -c -O qcow2 '$remote_img' '$remote_tmp' && ls -lh '$remote_tmp'"
-    scp -- "${ssh_target}:${remote_tmp}" "${dest}.part"
+    scp -- "${ssh_target}:${remote_tmp}" "$part"
   else
-    scp -- "${ssh_target}:${remote_img}" "${dest}.part"
+    scp -- "${ssh_target}:${remote_img}" "$part"
   fi
 else
   echo "gen-image: 本地构建 vm-image (${host_system})"
   store_out=$(nix build --no-link --print-out-paths "$attr")
-  toplevel_path=$(nix eval --raw "${toplevel_attr}.outPath")
-  local_img=$(find "$store_out" -maxdepth 2 -type f ! -path '*/nix-support/*' | head -n 1)
-  [[ -n $local_img ]] || { echo "gen-image: 未在 ${store_out} 找到镜像文件" >&2; exit 1; }
+  local_img="${store_out}/${file_path}"
 
-  qemu_utils=$(nix build --no-link --print-out-paths --impure \
-    --expr "(import (builtins.getFlake (toString ./.)).inputs.nixpkgs { system = builtins.currentSystem; }).qemu-utils")
+  local_system=$(nix --extra-experimental-features nix-command config show system)
+  qemu_utils=$(nix build --no-link --print-out-paths --inputs-from . \
+    "nixpkgs#legacyPackages.${local_system}.qemu-utils")
   qemu_img="${qemu_utils}/bin/qemu-img"
 
   echo "gen-image: 闭包与镜像体积："
@@ -110,13 +120,16 @@ else
   "$qemu_img" info "$local_img" | grep -E '^(file format|virtual size|disk size):' || true
 
   if ((compress)); then
-    "$qemu_img" convert -c -O qcow2 "$local_img" "${dest}.part"
+    "$qemu_img" convert -c -O qcow2 "$local_img" "$part"
   else
-    cp -f "$local_img" "${dest}.part"
-    chmod 644 "${dest}.part"
+    install -m 644 "$local_img" "$part"
   fi
 fi
 
-mv -f "${dest}.part" "$dest"
+mv -f "$part" "$dest"
 ls -lh "$dest"
-shasum -a 256 "$dest"
+if command -v sha256sum >/dev/null 2>&1; then
+  sha256sum "$dest"
+else
+  shasum -a 256 "$dest"
+fi

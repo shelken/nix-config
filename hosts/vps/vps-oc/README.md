@@ -54,7 +54,7 @@ just gen-image --compress
    ```bash
    just deploy vps-oc-amd --bootstrap <公网IP>
    ```
-   命令自动从 `age.yaml` 写入 `/var/lib/sops-nix/key.txt`、在 `homelab-1` 构建并激活正式生产配置（自动解密 `tailscale.yaml` 入网、切 SSH `:60223`、关闭公网 SSH 并启用 `zram0`）
+   首次连接公网 IP 时会提示核对并确认主机 SSH 指纹（可对照 OCI Serial Console 校验），确认后在本次流程内锁定该指纹，随后自动从 `age.yaml` 写入 `/var/lib/sops-nix/key.txt` 并在 `homelab-1` 构建激活正式配置（自动解密 `tailscale.yaml` 入网、切 SSH `:60223`、关闭公网 SSH 并启用 `zram0`）。若首次激活因外部凭据异常中途失败导致未入网，可通过 OCI Serial Console 使用 sops root 口令登录排查，或重建实例重跑上述命令
 6. 在 Tailscale 控制台确认新节点 IP 后，将 `~/.ssh/specific` 的 `vps-oc-amd` 指向该 Tailscale IP 与端口 `60223`，登录核对 `df -h /` 与 `swapon --show`
 
 ## 日常部署

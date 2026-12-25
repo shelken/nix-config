@@ -14,14 +14,14 @@ merged_extra=""
 if [[ -n "$extra" || -n "$key_file" ]]; then
   merged_extra=$(mktemp -d)
   trap 'rm -rf "$merged_extra"' EXIT
-  chmod 755 "$merged_extra"
 
   if [[ -n "$extra" ]]; then
     cp -a "$extra"/. "$merged_extra"/
     find "$merged_extra" -name .DS_Store -delete
   fi
+  chmod 755 "$merged_extra"
 
-  if [[ -n "$key_file" ]]; then
+  if [[ -n "$key_file" && ! -f "$merged_extra/${key_file#/}" ]]; then
     command -v sops >/dev/null || { echo "PATH 里没有 sops：先 nix develop" >&2; exit 1; }
     command -v jq >/dev/null || { echo "PATH 里没有 jq：先 nix develop" >&2; exit 1; }
     secrets_path=$(nix eval --raw --impure --expr 'builtins.getFlake (toString ./.)' \

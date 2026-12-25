@@ -37,12 +37,12 @@ deploy host mach:
 [group('build')]
 [macos]
 deploy host *args:
-    @{{ justfile_directory() }}/utils/script/just/deploy-host {{ host }} {{ args }}
+    @{{ justfile_directory() }}/utils/script/just/deploy-host "$@"
 
 [doc('生成通用 NixOS UEFI VM 磁盘镜像（默认 x86_64），用法: just gen-image [x86_64|aarch64] [--builder <构建机>] [--compress]')]
 [group('build')]
-gen-image arch="x86_64" *args:
-    @{{ justfile_directory() }}/utils/script/just/gen-image {{ arch }} {{ args }}
+gen-image *args:
+    @{{ justfile_directory() }}/utils/script/just/gen-image "$@"
 
 [doc('各主机部署当前工作区后会变什么（只求值不构建），用法: just deploy-diff [主机...]')]
 [group('build')]
