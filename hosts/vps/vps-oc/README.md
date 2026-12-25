@@ -36,7 +36,7 @@ rm -r "$EXTRA"
 
 1c1g 内存不足以在目标机运行 `nixos-anywhere` 或本机编译，在 `homelab-1` 上生成 `.qcow2` 镜像后通过 OCI Custom Image 创建实例
 
-因 `vps` 角色已关闭公网 SSH 且镜像不内置主机 age 私钥，首次引导需临时放开一次公网 SSH：生成镜像前在 [amd-jp.nix](./amd-jp.nix) 临时加入 `services.openssh.openFirewall = lib.mkForce true;`（勿提交），待首次开机注入密钥并完成 Tailscale 入网后再撤销
+因 `vps` 角色已关闭公网 SSH 且镜像不内置主机 age 私钥，首次引导需临时放开一次公网 SSH：生成镜像前在 [amd-jp.nix](./amd-jp.nix) 临时加入 `networking.firewall.allowedTCPPorts = [ 60223 ];`（勿提交），待首次开机注入密钥并完成 Tailscale 入网后再撤销
 
 ```bash
 # 生成 UEFI QCOW2 镜像（自动走 hosts/default.nix 中声明的 buildHost = homelab-1）
@@ -63,9 +63,9 @@ just gen-image vps-oc-amd qemu-efi --compress
 4. 使用该 Custom Image 直接 **Create Instance**（OCI 不允许跨操作系统原地执行 Replace Boot Volume）
 5. 开机后完成首次引导与收口：
    - 经临时公网端口 `ssh -p 60223 root@<公网IP>` 登录，确认 `df -h /` 已自动扩容至完整引导卷且 `swapon --show` 显示 `zram0`
-   - 写入主机 age 私钥至 `/var/lib/sops-nix/key.txt`（目录 `700`、文件 `600`）并执行 `systemctl restart sops-install-secrets tailscaled-autoconnect`
+   - 写入主机 age 私钥至 `/var/lib/sops-nix/key.txt`（目录 `700`、文件 `600`）后执行 `reboot` 重启实例，触发完整激活脚本解密密文并自动加入 tailnet
    - 确认节点已在 Tailscale 入网且可经 `ssh -p 60223 root@<tailscale-ip>` 登录，将 `~/.ssh/specific` 的 `vps-oc-amd` 指向该 Tailscale IP 与端口 `60223`
-   - 撤销 [amd-jp.nix](./amd-jp.nix) 的临时 `openFirewall` 覆盖，执行 `just deploy vps-oc-amd` 关闭公网 SSH 并补齐 deploy-rs 激活器
+   - 撤销 [amd-jp.nix](./amd-jp.nix) 的临时 `allowedTCPPorts` 配置，执行 `just deploy vps-oc-amd` 关闭公网 SSH 并补齐 deploy-rs 激活器
 
 ## 日常部署
 
