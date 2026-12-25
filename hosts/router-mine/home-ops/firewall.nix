@@ -5,7 +5,6 @@ let
     qbit = "::1a:7cff:fe8e:4fb3/::ffff:ffff:ffff:ffff";
     ss-rust = "::2f:3eff:fee3:c3b0/::ffff:ffff:ffff:ffff";
     tailscale = "::2e:5fff:feae:6a65/::ffff:ffff:ffff:ffff";
-    hk1box-tailscale = "::2e5:ff:fe00:15eb/::ffff:ffff:ffff:ffff";
   };
 in
 {
@@ -83,17 +82,6 @@ in
         dest_port = "44555";
         family = "ipv6";
         name = "tailscale";
-        proto = "udp";
-        src = "wan";
-        target = "ACCEPT";
-      }
-      {
-        _type = "rule";
-        dest = "lan";
-        dest_ip = [ ext.hk1box-tailscale ];
-        dest_port = "41641";
-        family = "ipv6";
-        name = "hk1box-tailscale";
         proto = "udp";
         src = "wan";
         target = "ACCEPT";
