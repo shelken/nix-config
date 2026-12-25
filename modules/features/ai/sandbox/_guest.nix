@@ -20,12 +20,9 @@ let
 
   baseTools = [ linuxPkgs.dig ];
 
-  sharedTools = lib.concatMap (
-    tool:
-    lib.optional (tool.package != null) (
-      if lib.isFunction tool.package then tool.package linuxPkgs else linuxPkgs.${tool.package}
-    )
-  ) (builtins.attrValues toolsCfg);
+  sharedTools = builtins.map (
+    tool: if lib.isFunction tool.package then tool.package linuxPkgs else linuxPkgs.${tool.package}
+  ) (builtins.filter (tool: tool.package != null) (builtins.attrValues toolsCfg));
 
   hostCommandStubs = pkgs.runCommand "sandbox-host-command-stubs" { } (
     ''
