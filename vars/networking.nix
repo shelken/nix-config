@@ -33,7 +33,7 @@ let
         router-mine = "192.168.6.1";
         router-old = "192.168.8.1";
         vps-cc-ts = {
-          address = "100.97.0.8";
+          address = "100.97.2.1";
           port = 60223;
         };
       };
