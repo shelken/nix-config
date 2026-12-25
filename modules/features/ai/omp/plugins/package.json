@@ -12,6 +12,6 @@
     "@shelken/simple-plannotator": "npm:@shelken/simple-plannotator@0.1.13",
     "@shelken/pi-auto-model-prompts": "npm:@shelken/pi-auto-model-prompts@0.4.0",
     "@shelken/pi-sounds": "npm:@shelken/pi-sounds@0.1.2",
-    "omp-antigravity-bridge": "github:trozzelle/omp-antigravity-bridge#v1.23.12-omp.2"
+    "omp-antigravity-bridge": "github:shelken/omp-antigravity-bridge#1238162ce0e072df8bbc3b86992c7d468ae5f2c5"
   }
 }
