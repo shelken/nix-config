@@ -26,7 +26,7 @@
         };
         authSecretFile = lib.mkOption {
           type = lib.types.str;
-          default = "vps.yaml";
+          default = "tailscale.yaml";
           description = "存放 Tailscale OAuth Client Secret 的 sops 密文文件名";
         };
         authSecretKey = lib.mkOption {
