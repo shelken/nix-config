@@ -4,7 +4,7 @@ let
   socketPath = "/run/niks3/upload-to-cache.sock";
 in
 {
-  # EXTERNAL: 上游 Mic92/niks3 的 nixosModules.niks3-auto-upload 需新增 flake input 才能引用，nixpkgs 已收录同版本 1.19.0 的 niks3 包（含 niks3-hook），故按上游模块同等接线自维护，避免多一个 input 与 lock 节点
+  # EXTERNAL: 上游 Mic92/niks3 的 nixosModules.niks3-auto-upload 需新增 flake input 才能引用，nixpkgs 的 niks3 包已包含 niks3-hook，故按上游模块同等接线自维护，避免多一个 input 与 lock 节点
   flake.modules.nixos.nix-niks3-upload =
     {
       config,
