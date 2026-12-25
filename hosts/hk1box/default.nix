@@ -25,6 +25,7 @@ in
     authSecretFile = "hosts/hk1box.yaml";
     acceptRoutes = false;
     routingFeatures = "server";
+    advertiseRoutes = [ ];
     snatSubnetRoutes = true;
   };
 
