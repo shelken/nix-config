@@ -11,6 +11,7 @@
     let
       cfg = config.shelken.tailscale;
       hasAutoAuth = cfg.authTags != [ ];
+      isRouter = cfg.routingFeatures == "server" || cfg.routingFeatures == "both";
     in
     {
       options.shelken.tailscale = {
@@ -23,6 +24,31 @@
           type = lib.types.bool;
           default = true;
           description = "是否接受 Tailnet 中其他节点通告的子网路由";
+        };
+        routingFeatures = lib.mkOption {
+          type = lib.types.enum [
+            "none"
+            "client"
+            "server"
+            "both"
+          ];
+          default = "client";
+          description = "Tailscale 路由特性模式（server/both 会开启内核 IPv4/IPv6 转发）";
+        };
+        advertiseRoutes = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = "对外通告的子网路由 CIDR 列表（仅在 routingFeatures 为 server 或 both 时生效）";
+        };
+        snatSubnetRoutes = lib.mkOption {
+          type = lib.types.bool;
+          default = true;
+          description = "作为子网路由器转发流量时是否启用 SNAT";
+        };
+        port = lib.mkOption {
+          type = lib.types.port;
+          default = 41641;
+          description = "Tailscale 隧道监听 UDP 端口";
         };
         authSecretFile = lib.mkOption {
           type = lib.types.str;
@@ -38,6 +64,13 @@
 
       config = lib.mkMerge [
         {
+          assertions = [
+            {
+              assertion = cfg.advertiseRoutes == [ ] || isRouter;
+              message = "tailscale: 通告 advertiseRoutes 时 routingFeatures 必须为 server 或 both";
+            }
+          ];
+
           networking.firewall = {
             trustedInterfaces = [ "tailscale0" ];
             checkReversePath = "loose";
@@ -45,11 +78,16 @@
 
           services.tailscale = {
             enable = true;
-            useRoutingFeatures = "client";
+            useRoutingFeatures = cfg.routingFeatures;
+            inherit (cfg) port;
             openFirewall = true;
             extraSetFlags = [
               (if cfg.acceptRoutes then "--accept-routes" else "--accept-routes=false")
               "--accept-dns=false"
+            ]
+            ++ lib.optionals isRouter [
+              "--advertise-routes=${lib.concatStringsSep "," cfg.advertiseRoutes}"
+              "--snat-subnet-routes=${lib.boolToString cfg.snatSubnetRoutes}"
             ];
           };
         }
