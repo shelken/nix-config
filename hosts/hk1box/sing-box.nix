@@ -59,7 +59,7 @@ in
       networking.proxy = {
         httpProxy = "http://127.0.0.1:2080";
         httpsProxy = "http://127.0.0.1:2080";
-        noProxy = "127.0.0.1,localhost,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,.int.ooooo.space,.lan";
+        noProxy = "127.0.0.1,localhost,::1,100.64.0.0/10,fd7a:115c:a1e0::/48,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,.int.ooooo.space,.lan";
       };
 
       systemd.tmpfiles.rules = [

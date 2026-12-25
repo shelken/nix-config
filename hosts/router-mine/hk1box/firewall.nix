@@ -47,5 +47,16 @@ in
       src = "iot";
       target = "ACCEPT";
     }
+    {
+      _type = "rule";
+      dest = "lan";
+      dest_ip = [ "::2e5:ff:fe00:15eb/::ffff:ffff:ffff:ffff" ];
+      dest_port = "41641";
+      family = "ipv6";
+      name = "hk1box-tailscale";
+      proto = "udp";
+      src = "wan";
+      target = "ACCEPT";
+    }
   ];
 }
