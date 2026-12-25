@@ -6,6 +6,11 @@ service:
   http_listen: 0.0.0.0
   http_port: 2020
   health_check: on
+  storage.path: /fluent-bit/storage
+  storage.sync: normal
+  storage.max_chunks_up: 64
+  storage.backlog.mem_limit: 5M
+  storage.metrics: on
 pipeline:
   inputs:
     - name: tail
@@ -15,6 +20,7 @@ pipeline:
       parser: json
       refresh_interval: 3
       db: /fluent-bit/db/caddy.db
+      storage.type: filesystem
   filters:
     - name: nest
       match: caddy.*
@@ -32,6 +38,7 @@ pipeline:
         - hostname ${HOSTNAME}
   outputs:
     - name: http
+      alias: victoria-logs
       match: caddy.*
       host: ${VICTORIA_LOGS_HOST}
       port: ${VICTORIA_LOGS_PORT}
@@ -40,7 +47,11 @@ pipeline:
       json_date_format: iso8601
       compress: gzip
       log_response_payload: off
-      retry_limit: 5
+      net.connect_timeout: 10
+      net.keepalive_idle_timeout: 15
+      # 配合文件系统缓冲无限重试，由磁盘队列上限控制兜底而非按次数丢弃
+      retry_limit: no_limits
+      storage.total_limit_size: 256M
 parsers:
   - name: json
     format: json
