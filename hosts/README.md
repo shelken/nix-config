@@ -14,10 +14,10 @@
 | `ling`              | 物理机（独立桌面机，`gui`）           | nix-darwin (`aarch64-darwin`) | [ling/](./ling/default.nix)                         | `just deploy ling`                                                |
 | `sakamoto`          | 物理机（Mac 宿主，`desktop+homelab`） | nix-darwin (`aarch64-darwin`) | [sakamoto/](./sakamoto/default.nix)                 | `just deploy sakamoto`                                            |
 | `yuuko`             | 物理机（Mac mini，`desktop+homelab`） | nix-darwin (`aarch64-darwin`) | [yuuko/](./yuuko/default.nix)                       | `just deploy yuuko`                                               |
-| `sakamoto-k8s`      | Lima vz VM（宿于 `sakamoto`）         | NixOS (`aarch64-linux`)       | [k8s/sakamoto-k8s/](./k8s/sakamoto-k8s/default.nix) | `just k8s::deploy`（`remoteBuild`）                               |
-| `yuuko-k8s`         | Lima vz VM（宿于 `yuuko`）            | NixOS (`aarch64-linux`)       | [k8s/yuuko-k8s/](./k8s/yuuko-k8s/default.nix)       | `just k8s::deploy`（`remoteBuild`）                               |
-| `homelab-1`         | QEMU VM（宿于 `pve`）                 | NixOS (`x86_64-linux`)        | [k8s/homelab-1/](./k8s/homelab-1/default.nix)       | `just k8s::deploy`（`remoteBuild`）                               |
-| `hk1box`            | 物理机（ARM 盒子，旁路由）            | NixOS (`aarch64-linux`)       | [hk1box/](./hk1box/default.nix)                     | `just deploy hk1box`（`remoteBuild`）                             |
+| `sakamoto-k8s`      | Lima vz VM（宿于 `sakamoto`）         | NixOS (`aarch64-linux`)       | [k8s/sakamoto-k8s/](./k8s/sakamoto-k8s/default.nix) | `comin` 自动 `switch` / `just k8s::deploy`（`remoteBuild`）       |
+| `yuuko-k8s`         | Lima vz VM（宿于 `yuuko`）            | NixOS (`aarch64-linux`)       | [k8s/yuuko-k8s/](./k8s/yuuko-k8s/default.nix)       | `comin` 自动 `switch` / `just k8s::deploy`（`remoteBuild`）       |
+| `homelab-1`         | QEMU VM（宿于 `pve`）                 | NixOS (`x86_64-linux`)        | [k8s/homelab-1/](./k8s/homelab-1/default.nix)       | `comin` 自动 `switch` / `just k8s::deploy`（`remoteBuild`）       |
+| `hk1box`            | 物理机（ARM 盒子，旁路由）            | NixOS (`aarch64-linux`)       | [hk1box/](./hk1box/default.nix)                     | `comin` 自动 `switch` / `just deploy hk1box`（`remoteBuild`）     |
 | `vps-cc`            | 云主机（公网边缘）                    | NixOS (`x86_64-linux`)        | [vps/vps-cc/](./vps/vps-cc/default.nix)             | `comin` 自动 `switch` / `just deploy vps-cc`（`remoteBuild`）     |
 | `vps-oc-amd`        | 云主机（Oracle AMD 1c1g）             | NixOS (`x86_64-linux`)        | [vps/vps-oc/amd-jp.nix](./vps/vps-oc/amd-jp.nix)    | `just deploy vps-oc-amd`（`homelab-1` 构建）                      |
 | `vps-oc-arm`        | 云主机（Oracle ARM 2c12g）            | NixOS (`aarch64-linux`)       | [vps/vps-oc/arm-jp.nix](./vps/vps-oc/arm-jp.nix)    | `comin` 自动 `switch` / `just deploy vps-oc-arm`（`remoteBuild`） |

@@ -24,6 +24,8 @@ in
     exporterListenAddress = myvars.networking.hostAddress.hk1box.address;
   };
 
+  systemd.services.comin.after = [ "sing-box.service" ];
+
   networking = {
     nftables = {
       enable = true;
