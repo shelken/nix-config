@@ -28,12 +28,19 @@
       ],
       packageNameTemplate: "https://github.com/{{{packageName}}}",
       datasourceTemplate: "git-refs",
+      versioningTemplate: "git",
     },
   ],
   packageRules: [
     {
       matchManagers: ["nix"],
       matchDepNames: ["secrets"],
+      enabled: false,
+    },
+    {
+      description: "nixpkgs-vgpu 由下方 git-refs 正则规则按月追踪 nixos-unstable，禁用原生 nix 管理器以免无 ref 时回退到 master 并归入每周组",
+      matchManagers: ["nix"],
+      matchDepNames: ["nixpkgs-vgpu"],
       enabled: false,
     },
     {

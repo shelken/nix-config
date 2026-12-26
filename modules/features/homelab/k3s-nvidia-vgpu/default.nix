@@ -12,6 +12,8 @@
         inherit (pkgs.stdenv.hostPlatform) system;
         config.allowUnfree = true;
       };
+      vgpuGlibc = lib.getLib vgpuPkgs.glibc;
+      hostGlibc = lib.getLib pkgs.glibc;
     in
     {
       imports = [ inputs.vgpu4nixos.nixosModules.guest ];
@@ -20,13 +22,11 @@
       # 整卡直通不可用、vGPU 无法再升级。6.12 LTS 维护到 2028-12，之后这套硬件的 vGPU 路线到头
       boot.kernelPackages = vgpuPkgs.linuxPackages_6_12;
       hardware.nvidia = {
-        # EXTERNAL: vgpu4nixos 通过主系统 nixpkgs.overlays 挂出 grid_17_6，而驱动本身在 vgpu4nixos 内部由 inputs.nixpkgs（即 nixpkgs-vgpu）与 config.boot.kernelPackages.kernel 构建
+        # EXTERNAL: vgpu4nixos 仅通过主系统 nixpkgs.overlays 挂出 grid_17_6，其实际派生由 vgpu4nixos 内部的 inputs.nixpkgs（nixpkgs-vgpu）与 config.boot.kernelPackages.kernel 构建
         package =
-          ((pkgs.linuxKernel.packagesFor config.boot.kernelPackages.kernel).nvidiaPackages.grid_17_6.override
-            {
-              disable32Bit = true;
-            }
-          ).overrideAttrs
+          (pkgs.linuxPackages.nvidiaPackages.grid_17_6.override {
+            disable32Bit = true;
+          }).overrideAttrs
             (
               finalAttrs: prevAttrs: {
                 nativeBuildInputs = builtins.filter (
@@ -65,6 +65,17 @@
           "/etc"
           "--config-search-path"
           "${lib.getLib config.hardware.nvidia.package}/share"
+        ];
+        # EXTERNAL: vgpu4nixos 将降频 nixpkgs-vgpu 的 glibc 加载器写入 nvidia-smi 等二进制；两套 glibc 路径分离时补挂到 CDI 容器，避免容器内找不到加载器
+        mounts = lib.optionals ("${vgpuGlibc}" != "${hostGlibc}") [
+          {
+            hostPath = "${vgpuGlibc}/lib";
+            containerPath = "${vgpuGlibc}/lib";
+          }
+          {
+            hostPath = "${vgpuGlibc}/lib64";
+            containerPath = "${vgpuGlibc}/lib64";
+          }
         ];
       };
       # 默认 auto 模式在创建容器时现场生成 CDI 规格，靠 ldcache 找驱动库，NixOS 上找不到；
