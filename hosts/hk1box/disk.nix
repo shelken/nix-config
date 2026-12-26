@@ -5,12 +5,11 @@
   pkgs,
   ...
 }:
-#  不用 modules/features/system/disko.nix 的现成布局：那里都是 GPT。晶晨的 bootloader
-#  从 eMMC 的 LBA 1（第 512 字节）开始，GPT 头恰好也写在 LBA 1，一写就把厂商 u-boot 覆盖掉；
-#  MBR 只占 LBA 0（disko 抹盘时清零的前 440 字节也在这里），所以只能用 MBR，
-#  disko 里 MBR 只有旧式 table 类型（求值时会打印一条 legacy 警告，属预期）。
-#  前 68MiB 留空：厂商 bootloader、env 与 Android 的保留分区表都在这一段，
-#  与 ophub 的 openwrt-install-amlogic 对 s905x3 的布局一致（BLANK1=68）。
+#  不用 GPT：保留晶晨硬件 bootloader（mmcblk1boot0/1）与 36MiB 处 MPT 分区表时须用 MBR
+#  （disko 旧式 table 求值会打印 legacy 警告，属预期）。
+#  分区空档参照 ophub 的 BLANK1+BOOT+BLANK2 并按实机 MPT 留足余量（装机前须核对 36MiB MPT）：
+#  0–108MiB 避开 reserved（36–100MiB）；108–620MiB 落在 cache 空档；
+#  620–1500MiB 避开厂商 u-boot 读写的 env（1236MiB）/misc（1300MiB）至 tee（1486MiB）。
 #  设备用 by-path：eMMC 固定挂在 sd_emmc_c（mmc@ffe07000）上，插不插 SD 卡都不会变号
 let
   bootfs = pkgs.callPackage ./bootfs.nix { };
@@ -27,8 +26,8 @@ in
       partitions = [
         {
           name = "boot";
-          start = "68MiB";
-          end = "580MiB";
+          start = "108MiB";
+          end = "620MiB";
           fs-type = "fat32";
           bootable = true;
           content = {
@@ -40,7 +39,7 @@ in
         }
         {
           name = "root";
-          start = "580MiB";
+          start = "1500MiB";
           end = "100%";
           content = {
             type = "filesystem";
