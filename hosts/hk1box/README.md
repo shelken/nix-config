@@ -28,15 +28,17 @@ diskutil list && diskutil unmountDisk /dev/diskN
 sudo /bin/dd if=hk1box-usb.img of=/dev/rdiskN bs=4m   # Ctrl-T 看进度
 ```
 
-插 U 盘（USB 2.0 口更稳）通电进试机镜像；若 MAC 不符改 `base.nix` 的 `networking.interfaces.eth0.macAddress`（不要改 `dts/`，u-boot 会覆写 `local-mac-address`）；启动失败接 TTL 串口（115200）排查。重装前备份 eMMC 前 68MiB 与硬件引导分区并 `scp` 回 Mac，eMMC 故障时插 U 盘 `dd` 写回即可：
+插 U 盘（USB 2.0 口更稳）通电进试机镜像；若 MAC 不符改 `base.nix` 的 `networking.interfaces.eth0.macAddress`（不要改 `dts/`，u-boot 会覆写 `local-mac-address`）；启动失败接 TTL 串口（115200）排查。重装前备份 eMMC 前 108MiB 与硬件引导分区并 `scp` 回 Mac，eMMC 故障时插 U 盘 `dd` 写回即可：
 
 ```bash
 E=$(readlink -f /dev/disk/by-path/platform-ffe07000.mmc)
-dd if=$E of=/root/emmc-head-68M.img bs=1M count=68
-for p in boot0 boot1; do [ -b ${E}-$p ] && dd if=${E}-$p of=/root/emmc-$p.img; done
+dd if=$E of=/root/emmc-head-108M.img bs=1M count=108
+for p in boot0 boot1; do [ -b ${E}$p ] && dd if=${E}$p of=/root/emmc-$p.img; done
 ```
 
 ## 装进 eMMC
+
+`disk.nix` 的 `108–620MiB`（`/boot`）与 `1500MiB–100%`（`/`）按本机 `36MiB` 处出厂 MPT 偏移测定，用以避开 `reserved`、`env` 与 `misc` 等厂商保留区。不同批次同型号装机前应核对实机 MPT 偏移；存量设备调整分区表时使用 `sfdisk --wipe never --wipe-partitions never` 保留用户区前段数据，避免 `parted mklabel` 清理首尾扇区
 
 在运行中的 U 盘系统直接走 `disko,install`（仅带 age 私钥 `$EXTRA/var/lib/sops-nix/key.txt`，权限 400）：
 
