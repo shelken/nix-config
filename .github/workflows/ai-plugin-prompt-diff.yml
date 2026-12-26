@@ -1,0 +1,89 @@
+name: AI Plugin Prompt Diff
+
+on:
+  pull_request:
+    paths:
+      - modules/features/ai/pi/settings.json
+      - modules/features/ai/pi/extensions/**
+      - modules/features/ai/omp/plugins/package.json
+      - modules/features/ai/omp/extensions/**
+      - modules/features/ai/omp/config.yml
+      - utils/script/ai_prompt_diff.ts
+      - utils/script/ai_prompt_probe.ts
+      - .github/workflows/ai-plugin-prompt-diff.yml
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  prompt-diff:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect affected harnesses
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            pi:
+              - 'modules/features/ai/pi/settings.json'
+              - 'modules/features/ai/pi/extensions/**'
+              - 'modules/features/ai/omp/extensions/subdir-context.ts'
+              - 'modules/features/ai/omp/extensions/guard/**'
+            omp:
+              - 'modules/features/ai/omp/plugins/package.json'
+              - 'modules/features/ai/omp/extensions/**'
+              - 'modules/features/ai/omp/config.yml'
+
+      - name: Setup Bun
+        if: steps.filter.outputs.pi == 'true' || steps.filter.outputs.omp == 'true'
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+
+      - name: Install pi CLI
+        if: steps.filter.outputs.pi == 'true'
+        run: bun add -g @earendil-works/pi-coding-agent
+
+      - name: Install omp CLI
+        if: steps.filter.outputs.omp == 'true'
+        run: bun add -g @oh-my-pi/pi-coding-agent
+
+      - name: Compute system prompt diff
+        if: steps.filter.outputs.pi == 'true' || steps.filter.outputs.omp == 'true'
+        env:
+          PI_CHANGED: ${{ steps.filter.outputs.pi }}
+          OMP_CHANGED: ${{ steps.filter.outputs.omp }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          targets=""
+          if [[ "$PI_CHANGED" == "true" ]]; then targets="pi"; fi
+          if [[ "$OMP_CHANGED" == "true" ]]; then targets="${targets:+$targets,}omp"; fi
+          bun utils/script/ai_prompt_diff.ts \
+            --base "$BASE_SHA" \
+            --head "$HEAD_SHA" \
+            --targets "$targets" \
+            --output "$RUNNER_TEMP/prompt-diff.md" \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            --run-url "$RUN_URL"
+
+      - name: Post or update PR comment
+        if: steps.filter.outputs.pi == 'true' || steps.filter.outputs.omp == 'true'
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
+        with:
+          header: ai-plugin-prompt-diff
+          path: ${{ runner.temp }}/prompt-diff.md
