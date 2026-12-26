@@ -132,16 +132,17 @@
             tsPort = toString config.services.tailscale.port;
           in
           {
-            networking.firewall = {
-              extraCommands = ''
-                iptables -w -t raw -D PREROUTING -i wg0 -p udp --dport ${tsPort} -j DROP 2>/dev/null || true
-                iptables -w -t raw -I PREROUTING 1 -i wg0 -p udp --dport ${tsPort} -j DROP
-                iptables -w -t raw -D OUTPUT -o wg0 -p udp --sport ${tsPort} -j DROP 2>/dev/null || true
-                iptables -w -t raw -I OUTPUT 1 -o wg0 -p udp --sport ${tsPort} -j DROP
-              '';
-              extraStopCommands = ''
-                iptables -w -t raw -D PREROUTING -i wg0 -p udp --dport ${tsPort} -j DROP 2>/dev/null || true
-                iptables -w -t raw -D OUTPUT -o wg0 -p udp --sport ${tsPort} -j DROP 2>/dev/null || true
+            networking.nftables.tables.wg-tailscale-guard = {
+              family = "inet";
+              content = ''
+                chain prerouting {
+                  type filter hook prerouting priority raw; policy accept;
+                  iifname "wg0" udp dport ${tsPort} counter drop
+                }
+                chain output {
+                  type filter hook output priority raw; policy accept;
+                  oifname "wg0" udp sport ${tsPort} counter drop
+                }
               '';
             };
           }
