@@ -1,6 +1,6 @@
 # hk1box
 
-HK1 Box（Amlogic S905X3，4G 内存，千兆网口）单臂旁路由，只跑 sing-box，eMMC 已装 NixOS。`dts/meson-sm1-hk1box-vontar-x3.dts` 取自 [unifreq/linux-6.12.y](https://github.com/unifreq/linux-6.12.y) `d23ed3d1`（GPL-2.0+ OR MIT），未修改
+HK1 Box（Amlogic S905X3，4G 内存，千兆网口）单臂旁路由，运行 sing-box 透明代理与 Tailscale 子网路由，eMMC 已装 NixOS。`dts/meson-sm1-hk1box-vontar-x3.dts` 取自 [unifreq/linux-6.12.y](https://github.com/unifreq/linux-6.12.y) `d23ed3d1`（GPL-2.0+ OR MIT），未修改
 
 ## 引导入口
 
@@ -16,7 +16,15 @@ HK1 Box（Amlogic S905X3，4G 内存，千兆网口）单臂旁路由，只跑 s
 singbox-config router --push hk1box
 ```
 
-重装 eMMC 后该文件不存在，`sing-box-sub-update` 会失败，推送一次即恢复；`cfsm-agent` 凭据走共享 `sops/secrets/cfsm.yaml`
+重装 eMMC 后该文件不存在，`sing-box-sub-update` 会失败，推送一次即恢复；`cfsm-agent` 凭据走共享 `sops/secrets/cfsm.yaml`，Tailscale OAuth 凭据独立存放在 `sops/secrets/hosts/hk1box.yaml`（仅绑定 `tag:router`，与 `tag:vps` 隔离）
+
+## Tailscale 子网路由与透明代理共存
+
+完整声明见 [default.nix](./default.nix)，关键取舍如下：
+
+- **双入口原生 HA 与防环**：本机以 `tag:router` 身份通告 `192.168.6.0/24` 与 `192.168.69.0/24`，与集群内 `k8s-router` 同前缀组成双入口 HA，关闭 `acceptRoutes` 避免双方互学同前缀内网路由成环；本机离线时由 `k8s-router` 经 Multus IPv6 独立兜底回源
+- **nftables fwmark 绕过**：保持 `networking.nftables.flushRuleset = false` 防止重载防火墙清空 `sing-box`（`auto_redirect`）自建表，通过独立表 `tailscale-singbox-bypass` 在 `mangle` 链将 `tailscaled` 出站流量叠加透明代理放行标记，避免探测与隧道包被代理劫持
+- **固定 IPv6 后缀直连**：禁用 `eth0` 的 `tempAddress`，保持稳定 EUI-64 地址以匹配主路由放行的 Tailscale UDP 入站规则
 
 ## 救援 U 盘与 eMMC 备份
 
