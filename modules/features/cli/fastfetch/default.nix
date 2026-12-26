@@ -1,6 +1,6 @@
 { config, ... }:
 {
-  flake.modules.homeManager.core.imports = [ config.flake.modules.homeManager.fastfetch ];
+  flake.modules.homeManager.tui.imports = [ config.flake.modules.homeManager.fastfetch ];
 
   flake.modules.homeManager.fastfetch =
     { pkgs, ... }:

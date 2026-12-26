@@ -74,7 +74,6 @@
   "modules/features/system/disko.nix": 1,
   "modules/features/system/macos/_hotkeys.nix": 1,
   "modules/features/system/macos/_settings.nix": 1,
-  "modules/features/system/server-minimal.nix": 1,
   "modules/features/system/system-packages.nix": 1,
   "modules/features/system/tasks/_cli/task.py": 3,
   "modules/features/system/tasks/_cli/test_task.py": 1,

@@ -6,6 +6,7 @@
   nixos-modules,
   home-modules ? [ ],
   myvars,
+  withHomeManager ? true,
   ...
 }:
 let
@@ -13,8 +14,10 @@ let
 in
 nixpkgs.lib.nixosSystem {
   inherit system specialArgs;
-  modules = nixos-modules ++ [
-    home-manager.nixosModules.home-manager
-    (mylib.mkHomeManagerModule { inherit myvars specialArgs home-modules; })
-  ];
+  modules =
+    nixos-modules
+    ++ [ home-manager.nixosModules.home-manager ]
+    ++ nixpkgs.lib.optionals withHomeManager [
+      (mylib.mkHomeManagerModule { inherit myvars specialArgs home-modules; })
+    ];
 }

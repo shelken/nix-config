@@ -46,8 +46,8 @@
       environment.systemPackages = lib.mkBefore (
         with pkgs;
         [
-          neovim
-          git
+          neovim-unwrapped
+          gitMinimal
 
           zip
           xz

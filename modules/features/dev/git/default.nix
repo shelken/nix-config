@@ -11,14 +11,17 @@
       pkgs,
       ...
     }:
+    let
+      gitPackage = if pkgs.stdenv.hostPlatform.isLinux then pkgs.gitMinimal else pkgs.git;
+    in
     {
       home.packages = [
         (pkgs.writeShellApplication {
           name = "git-scan";
-          runtimeInputs = with pkgs; [
-            git
-            findutils
-            coreutils
+          runtimeInputs = [
+            gitPackage
+            pkgs.findutils
+            pkgs.coreutils
           ];
           text = builtins.readFile ./git-scan.sh;
         })
@@ -29,6 +32,7 @@
 
       programs.git = {
         enable = true;
+        package = gitPackage;
         ignores = [
           ".DS_Store"
           ".idea"

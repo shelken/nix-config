@@ -32,6 +32,7 @@ in
             specialArgs
             system
             ;
+          withHomeManager = false;
           nixos-modules = [
             self.modules.nixos.core
             self.modules.nixos.server-minimal
