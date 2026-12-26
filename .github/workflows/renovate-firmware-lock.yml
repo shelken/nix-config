@@ -26,7 +26,6 @@ jobs:
       LOCK_PATH: hosts/router-mine/firmware.lock.json
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       GH_TOKEN: ${{ github.token }}
-      PR_NUMBER: ${{ github.event.pull_request.number }}
     steps:
       - name: Checkout PR branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -73,16 +72,17 @@ jobs:
           git commit -m "chore(deps): sync firmware.lock.json"
           GH_TOKEN="$PUSH_TOKEN" git -c 'credential.helper=!gh auth git-credential' push
 
-      - name: Update PR comment
+      - name: Render firmware diff
         run: |
           set -euo pipefail
-          cmp -s "$RUNNER_TEMP/base.lock.json" "$LOCK_PATH" && exit 0
-          body="$RUNNER_TEMP/comment.md"
-          python3 utils/script/renovate_firmware_diff.py "$RUNNER_TEMP/base.lock.json" "$LOCK_PATH" > "$body"
-          comment_id=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
-            --jq 'add | map(select(.user.login == "github-actions[bot]" and (.body | contains("<!-- renovate-firmware-diff -->")))) | .[0].id // empty')
-          if [[ -n "$comment_id" ]]; then
-            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" -F body=@"$body" >/dev/null
-          else
-            gh pr comment "$PR_NUMBER" --body-file "$body"
+          if ! cmp -s "$RUNNER_TEMP/base.lock.json" "$LOCK_PATH"; then
+            python3 utils/script/renovate_firmware_diff.py "$RUNNER_TEMP/base.lock.json" "$LOCK_PATH" > "$RUNNER_TEMP/firmware-comment.md"
           fi
+
+      - name: Post firmware diff comment
+        uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
+        with:
+          header: renovate-firmware-diff
+          path: ${{ runner.temp }}/firmware-comment.md
+          ignore_empty: true
+          skip_unchanged: true

@@ -83,6 +83,5 @@
   "modules/features/terminal/kitty/default.nix": 3,
   "utils/script/adapt_pstack_skills.py": 1,
   "utils/script/just/deploy_diff.py": 1,
-  "utils/script/just/sync-mp-models.sh": 2,
-  "utils/script/renovate_input_diff.py": 2
+  "utils/script/just/sync-mp-models.sh": 2
 }

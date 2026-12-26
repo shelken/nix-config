@@ -4,7 +4,6 @@ import json
 import re
 import sys
 
-MARKER = "<!-- renovate-firmware-diff -->"
 SHA_RE = re.compile(r"~([0-9a-f]{7,40})(?:$|-)")
 IMMORTALWRT_LUCI = "https://github.com/immortalwrt/luci"
 UPSTREAM_LINKS = {
@@ -49,7 +48,6 @@ def render(base: dict, head: dict) -> str:
             other_rows.append(row)
 
     sections = [
-        MARKER,
         "### router-mine 固件锁文件已同步",
         f"`firmware.lock.json` 已通过 ASU 重建（`{head['version_code']}`）。",
         f"#### 显式声明的包变化（{len(explicit_rows)}）",
