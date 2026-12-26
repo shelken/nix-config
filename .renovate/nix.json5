@@ -50,6 +50,7 @@
       matchDepNames: ["nixpkgs-vgpu"],
       groupName: null,
       schedule: ["* 0-3 1 * *"],
+      updateNotScheduled: false,
       automerge: false,
       prBodyNotes: [
         "合并后会触发 `homelab-1`（comin）重编闭源 `nvidia-vgpu` 驱动并切换 6.12 内核，新内核需重启 `homelab-1` 生效。",
