@@ -12,6 +12,7 @@ in
     ./disk.nix
     ./image.nix
     ./sing-box.nix
+    ./ts-stage2-probe.nix
     self.modules.nixos.server
     self.modules.nixos.zram
     self.modules.nixos.cfsm-agent
