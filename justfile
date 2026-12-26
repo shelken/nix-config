@@ -162,7 +162,7 @@ hm-build *args:
 hm *args:
     nh home switch -c {{ profile }} . -- {{ args }}
 
-# 仅推送无上游签名的本机编译产物到内网 niks3 缓存（不推整系统闭包、不创建 pin，离线快速失败）
+# 推送经原生派生属性过滤的本机编译产物到内网 niks3 缓存（不推整系统闭包、不创建 pin，离线快速失败）
 [group('build')]
 [macos]
 cache-push target="/run/current-system":
@@ -170,10 +170,33 @@ cache-push target="/run/current-system":
     set -euo pipefail
     url="${NIKS3_SERVER_URL:-https://niks3.int.ooooo.space}"
     curl -fsS -m 2 "$url/health" >/dev/null || { echo "cache-push: niks3 不可达（不在内网？），中止" >&2; exit 1; }
-    out=$("{{ justfile_directory() }}/utils/script/just/nix_plan.py" --compiled "{{ target }}")
-    [ -n "$out" ] || { echo "cache-push: 无本机编译产物需要上传"; exit 0; }
+    info=$(nix path-info --json --json-format 2 --recursive "{{ target }}")
+    ult_paths=$(jq -r '.info | to_entries[] | select(.value.ultimate and .value.deriver) | "/nix/store/" + .key' <<< "$info" | LC_ALL=C sort -u)
+    drvs=()
+    while IFS= read -r d; do [ -f "$d" ] && drvs+=("$d"); done < <(
+        jq -r '.info | to_entries[] | select(.value.ultimate and .value.deriver) | "/nix/store/" + .value.deriver' <<< "$info" | LC_ALL=C sort -u
+    )
+    (( ${#drvs[@]} )) || { echo "cache-push: 无需要上传的本机编译产物"; exit 0; }
     paths=()
-    while IFS= read -r p; do paths+=("$p"); done <<< "$out"
+    while IFS= read -r p; do [ -n "$p" ] && paths+=("$p"); done < <(
+        LC_ALL=C comm -12 <(printf '%s\n' "$ult_paths") <(
+            printf '%s\n' "${drvs[@]}" | xargs -n 100 nix derivation show \
+            | jq -r '
+                (.derivations // .) | to_entries[] | .value |
+                ((.env // {}) + (.structuredAttrs // {})) as $a |
+                select(
+                  ($a.allowSubstitutes | . != false and . != "" and . != "0") and
+                  ($a.preferLocalBuild | . != true and . != "1") and
+                  (($a.outputHash // "") == "") and
+                  (($a.buildCommand // "") == "")
+                ) |
+                .outputs[].path // empty | if startswith("/nix/store/") then . else "/nix/store/" + . end
+              ' | LC_ALL=C sort -u
+        )
+    )
+    (( ${#paths[@]} )) || { echo "cache-push: 无需要上传的本机编译产物"; exit 0; }
+    printf 'cache-push: 上传 %d 个路径:\n' "${#paths[@]}"
+    printf '  %s\n' "${paths[@]}"
     niks3 push --server-url "$url" "${paths[@]}"
 
 # 本地联动调试构建：直接挂载本地 secrets.nix，无需等待 push 到 GitHub 和 upp

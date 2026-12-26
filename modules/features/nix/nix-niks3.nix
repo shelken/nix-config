@@ -22,12 +22,7 @@ in
               ($a.allowSubstitutes | . != false and . != "" and . != "0") and
               ($a.preferLocalBuild | . != true and . != "1") and
               (($a.outputHash // "") == "") and
-              (($a.buildCommand // "") == "") and
-              (
-                (($a.stdenv // "") | test("stdenv-(linux|darwin)") and (test("-no-cc") | not)) or
-                (([$a.nativeBuildInputs, $a.depsBuildBuild, $a.depsBuildTarget] | flatten | map(tostring) | join(" "))
-                  | test("(rustc|cargo|go|ghc|swift|zig|gcc|clang|nodejs|openjdk|jdk|cmake|meson|ninja)(-wrapper|-wrapped)?-[0-9]"))
-              )
+              (($a.buildCommand // "") == "")
             ' >/dev/null || exit 0
         exec ${lib.getExe' pkgs.niks3 "niks3-hook"} send --socket ${socketPath} "$@"
       '';
