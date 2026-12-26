@@ -78,6 +78,10 @@
               message = "k3s-remote-agent: kubelet 默认拒绝在开启 swap 时启动，不得启用 zramSwap 或 swapDevices";
             }
             {
+              assertion = config.networking.nftables.enable;
+              message = "k3s-remote-agent: 必须启用 networking.nftables，trustedInterfaces 通配符与 wg-tailscale-guard 表依赖 nftables 后端";
+            }
+            {
               assertion = options ? sops;
               message = "k3s-remote-agent: 必须导入 self.modules.nixos.sops 以解密 WireGuard 密钥与 k3s-token";
             }
@@ -101,7 +105,7 @@
               "wg0"
               "cilium_host"
               "cilium_net"
-              "lxc+"
+              "lxc*"
             ];
             allowedTCPPorts = [
               80
@@ -132,16 +136,17 @@
             tsPort = toString config.services.tailscale.port;
           in
           {
-            networking.firewall = {
-              extraCommands = ''
-                iptables -w -t raw -D PREROUTING -i wg0 -p udp --dport ${tsPort} -j DROP 2>/dev/null || true
-                iptables -w -t raw -I PREROUTING 1 -i wg0 -p udp --dport ${tsPort} -j DROP
-                iptables -w -t raw -D OUTPUT -o wg0 -p udp --sport ${tsPort} -j DROP 2>/dev/null || true
-                iptables -w -t raw -I OUTPUT 1 -o wg0 -p udp --sport ${tsPort} -j DROP
-              '';
-              extraStopCommands = ''
-                iptables -w -t raw -D PREROUTING -i wg0 -p udp --dport ${tsPort} -j DROP 2>/dev/null || true
-                iptables -w -t raw -D OUTPUT -o wg0 -p udp --sport ${tsPort} -j DROP 2>/dev/null || true
+            networking.nftables.tables.wg-tailscale-guard = {
+              family = "inet";
+              content = ''
+                chain prerouting {
+                  type filter hook prerouting priority raw; policy accept;
+                  iifname "wg0" udp dport ${tsPort} counter drop
+                }
+                chain output {
+                  type filter hook output priority raw; policy accept;
+                  oifname "wg0" udp sport ${tsPort} counter drop
+                }
               '';
             };
           }
