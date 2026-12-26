@@ -38,7 +38,10 @@ LANG_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(^| )stdenv-(linux|darwin)(?!-no-cc)"), "c/c++"),
 ]
 BINARY_ARCHIVE_SUFFIXES = (".pkg", ".dmg", ".deb", ".rpm", ".appimage")
-BUILD_COMMAND = re.compile(r"\b(?:CC|CXX|NIX_CC|cc|gcc|clang|make|gmake|cmake|ninja|cargo|rustc|go build|swiftc|zig)\b|\b(?:c|g|clang)\+\+")
+BUILD_COMMAND = re.compile(
+    r"(?<![\w-])make(?![\w-])|\b(?:c|g|clang)\+\+|"
+    r"\b(?:CC|CXX|NIX_CC|cc|gcc|clang|gmake|cmake|ninja|cargo|rustc|go build|swiftc|zig)\b"
+)
 BUILD_TOOL_ATTRS = (
     "nativeBuildInputs",
     "depsBuildBuild",
@@ -179,7 +182,8 @@ def is_binary_repack(attrs: dict, tools: list[str]) -> bool:
                 return False
         if key in ("configurePhase", "buildPhase") and str(value).strip() not in (":", "true"):
             return False
-        if isinstance(value, str) and BUILD_COMMAND.search(value):
+        is_script = key.endswith(("Phase", "Cmd")) or key.startswith(("pre", "post")) or key == "setSourceRoot"
+        if is_script and isinstance(value, str) and BUILD_COMMAND.search(value):
             return False
     return True
 

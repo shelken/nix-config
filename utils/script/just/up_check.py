@@ -114,6 +114,8 @@ def evaluate(batches, options, cutoff=None):
     for label, batch, platform in batches:
         if not batch:
             continue
+        if cutoff and score >= cutoff:
+            return score, "编译成本不低于当前最佳，跳过剩余批次"
         compiled, packed, download = plan(batch, *options)
         if label:
             print(f"  {label:<7} {len(batch)} 台   {download}", flush=True)
@@ -123,8 +125,6 @@ def evaluate(batches, options, cutoff=None):
         extra.update(compiled - baseline(platform))
         heavy = sum(bool(TOOLCHAIN_DRV_RE.match(strip_store_name(path))) for path in extra)
         score = heavy, len(extra)
-        if cutoff and score >= cutoff:
-            return score, "编译成本不低于当前最佳，跳过"
     text = f"新增编译 {len(extra)} 项  {names(extra)}" if extra else "无新增编译"
     if repacks:
         text += f"（重打包 {len(repacks)} 项  {names(repacks)}）"
