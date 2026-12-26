@@ -162,18 +162,11 @@ hm-build *args:
 hm *args:
     nh home switch -c {{ profile }} . -- {{ args }}
 
-# 推送当前系统闭包到内网 niks3 缓存（构建后手动执行，离线快速失败）
+# 仅推送无上游签名的本机编译产物到内网 niks3 缓存（不推整系统闭包、不创建 pin，离线快速失败）
 [group('build')]
 [macos]
-cache-push:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    url="https://niks3.int.ooooo.space"
-    if ! curl -fsS -m 2 "$url/health" >/dev/null; then
-        echo "cache-push: niks3 不可达（不在内网？），中止" >&2
-        exit 1
-    fi
-    niks3 push --server-url "$url" --pin "{{ profile }}-$(date +%Y%m%d)" "$(readlink /run/current-system)"
+cache-push *args:
+    @{{ justfile_directory() }}/utils/script/just/cache_push.py "$@"
 
 # 本地联动调试构建：直接挂载本地 secrets.nix，无需等待 push 到 GitHub 和 upp
 [group('build')]
