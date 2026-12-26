@@ -443,6 +443,33 @@ def _container_high_matches(doc: dict) -> list[dict]:
     ]
 
 
+def _openwrt_alert_ids(doc: dict) -> set[str]:
+    return {
+        str(v.get("id") or "")
+        for m in doc.get("matches", [])
+        if (v := m.get("vulnerability", {})).get("severity") == "Critical" or v.get("knownExploited")
+    } - {""}
+
+
+def _filter_openwrt_sarif(sarif_path: Path, json_path: Path) -> None:
+    alert_ids = _openwrt_alert_ids(_strict_json(json_path))
+    doc = _strict_json(sarif_path)
+    for run in doc.get("runs", []):
+        driver = run.get("tool", {}).get("driver")
+        rules = {r["id"]: r for r in driver.get("rules", []) if "id" in r} if isinstance(driver, dict) else {}
+        results = []
+        for result in run.get("results", []):
+            rule_id = str(result.get("ruleId") or "")
+            desc = str(rules.get(rule_id, {}).get("shortDescription", {}).get("text", ""))
+            if desc.split(" ", 1)[0] in alert_ids or any(rule_id == vid or rule_id.startswith(f"{vid}-") for vid in alert_ids):
+                results.append(result)
+        kept_rule_ids = {result.get("ruleId") for result in results}
+        run["results"] = results
+        if isinstance(driver, dict):
+            driver["rules"] = [r for r in driver.get("rules", []) if r.get("id") in kept_rule_ids]
+    _wjson(sarif_path, doc)
+
+
 def _rewrite_sarif(path: Path, prefix: str, default_uri: str, npm_map: dict[str, str] | None = None, default_line: int = 1, force_default_location: bool = False) -> dict:
     doc = json.loads(path.read_text(encoding="utf-8"))
     for run in doc.get("runs", []):
@@ -516,6 +543,7 @@ def scan(repo: Path, out: Path, summary_path: Path | None) -> None:
     try:
         subprocess.run(["grype", f"sbom:{out / 'openwrt.cdx.json'}", "-o", f"sarif={out / 'grype-openwrt.sarif'}", "-o", f"json={out / 'grype-openwrt.json'}"], check=True)
         _rewrite_sarif(out / "grype-openwrt.sarif", prefix, meta["openwrt_source"])
+        _filter_openwrt_sarif(out / "grype-openwrt.sarif", out / "grype-openwrt.json")
         grype_targets.append(("openwrt", out / "grype-openwrt.json"))
     except Exception as exc:
         errors.append(f"openwrt: {exc}")
