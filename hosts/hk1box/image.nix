@@ -28,8 +28,10 @@ let
       specialArgs
       ;
     system = pkgs.stdenv.hostPlatform.system;
+    withHomeManager = false;
     nixos-modules = [
-      self.modules.nixos.image-minimal
+      self.modules.nixos.core
+      self.modules.nixos.server-minimal
       ./base.nix
       (
         {
