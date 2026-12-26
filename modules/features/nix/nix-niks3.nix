@@ -15,6 +15,15 @@ in
     }:
     let
       postBuildHook = pkgs.writeShellScript "niks3-post-build-hook" ''
+        [ -n "''${DRV_PATH:-}" ] && [ -f "$DRV_PATH" ] || exit 0
+        ${config.nix.package}/bin/nix --extra-experimental-features nix-command derivation show "$DRV_PATH" 2>/dev/null \
+          | ${lib.getExe pkgs.jq} -e '
+              ((.derivations // .) | to_entries[0].value | (.env // {}) + (.structuredAttrs // {})) as $a |
+              ($a.allowSubstitutes | . != false and . != "" and . != "0") and
+              ($a.preferLocalBuild | . != true and . != "1") and
+              (($a.outputHash // "") == "") and
+              (($a.buildCommand // "") == "")
+            ' >/dev/null || exit 0
         exec ${lib.getExe' pkgs.niks3 "niks3-hook"} send --socket ${socketPath} "$@"
       '';
     in

@@ -11,4 +11,4 @@
 - npm 静态基础配置经 `NPM_CONFIG_GLOBALCONFIG` 指向 `~/.config/npm/base.npmrc`（供 `npm` 读取），`~/.npmrc` 留给 `nix-icache` 动态写删 `registry`（供 `npm`、`pnpm` 与 `bun` 读取）；同时写删 `~/.config/npm/icache.npmrc` 专供沙箱 `sb` 读取，避免误读用户自定义的 `~/.npmrc`
 - 远端装机传 `--no-use-machine-substituters`，防止 `nixos-anywhere` 把本机源追加进 `extra-substituters`，改为求值目标主机配置写入目标机 root 的 `~/.config/nix/nix.conf`
 - 首次 switch 写入 `/etc/nix/nix.custom.conf` 后需执行 `sudo launchctl kickstart -k system/systems.determinate.nix-daemon` 才生效；以 root 运行的 Nix 命令不读普通用户的 `icache.conf`
-- niks3 读端随同一开关进出：`icache.conf` 同时写 `extra-trusted-public-keys`，NixOS 系统层写 `trusted-public-keys`；写端（post-build-hook / `just cache-push`）在 `modules/features/nix/nix-niks3.nix`，token 只发 homelab-1、yuuko-k8s、mio
+- niks3 读端随同一开关进出：`icache.conf` 同时写 `extra-trusted-public-keys`，NixOS 系统层写 `trusted-public-keys`；写端（NixOS `post-build-hook` 在 `modules/features/nix/nix-niks3.nix`，Darwin 手动 `just cache-push` 在 `justfile`）均按 `allowSubstitutes` / `preferLocalBuild` / `outputHash` / `buildCommand` 过滤本机编译产物、不推整系统闭包、不创建 `pin`（按所传包运行时闭包上传，靠服务端定时 GC 回收），token 只发 homelab-1、yuuko-k8s、mio
