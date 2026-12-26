@@ -29,7 +29,12 @@ let
       ;
     system = pkgs.stdenv.hostPlatform.system;
     nixos-modules = [
-      self.modules.nixos.core
+      self.modules.nixos.account
+      self.modules.nixos.openssh
+      self.modules.nixos.locale
+      self.modules.nixos.nix-settings
+      self.modules.nixos.overlays
+      self.modules.nixos.server-minimal
       ./base.nix
       (
         {
@@ -43,6 +48,20 @@ let
           imports = [ "${modulesPath}/installer/sd-card/sd-image.nix" ];
 
           hardware.enableAllHardware = lib.mkForce false;
+          home-manager.users = lib.mkForce { };
+
+          system.tools = {
+            nixos-install.enable = true;
+            nixos-enter.enable = true;
+          };
+
+          xdg = {
+            autostart.enable = false;
+            icons.enable = false;
+            mime.enable = false;
+            sounds.enable = false;
+          };
+
           image.baseName = "hk1box-usb";
           sdImage = {
             populateFirmwareCommands = ''
