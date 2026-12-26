@@ -29,6 +29,7 @@
 
   networking = {
     hostName = "vps-oc-amd";
+    nftables.enable = true;
     useDHCP = true;
   };
 

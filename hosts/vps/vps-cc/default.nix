@@ -33,6 +33,7 @@ in
 
   networking = {
     hostName = "vps-cc";
+    nftables.enable = true;
     usePredictableInterfaceNames = false;
     useDHCP = false;
     nameservers = [
