@@ -18,7 +18,7 @@
     sshPort = 60123;
     cpus = 6;
     memory = "12G";
-    disk = "40G";
+    disk = "60G";
   };
 
   shelken.k3s = {
