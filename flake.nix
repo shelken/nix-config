@@ -81,6 +81,9 @@
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     # EXTERNAL: nixpkgs-unstable 不等待 NixOS 测试套件，避免 darwin 修复被无关的 NixOS 测试失败阻塞
     nixpkgs-darwin.url = "github:nixos/nixpkgs/nixpkgs-unstable";
+    # EXTERNAL: homelab-1 的 6.12 内核与 vGPU 驱动降频输入；不用 ADR 0006 的 git+https，避免 nixpkgs 走 git 拉取拖慢 comin 与 CI，由 Renovate git-refs 按月独立推进
+    # renovate: datasource=git-refs depName=nixpkgs-vgpu branch=nixos-unstable
+    nixpkgs-vgpu.url = "github:nixos/nixpkgs/cdaea047fcab9e534ffff5011e32872ec500665d";
     flake-parts = {
       url = "github:hercules-ci/flake-parts";
       inputs.nixpkgs-lib.follows = "nixpkgs";
@@ -123,7 +126,7 @@
 
     vgpu4nixos = {
       url = "github:shelken/vgpu4nixos";
-      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.nixpkgs.follows = "nixpkgs-vgpu";
     };
 
     secrets = {

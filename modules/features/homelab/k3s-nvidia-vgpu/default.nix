@@ -7,17 +7,26 @@
       pkgs,
       ...
     }:
+    let
+      vgpuPkgs = import inputs.nixpkgs-vgpu {
+        inherit (pkgs.stdenv.hostPlatform) system;
+        config.allowUnfree = true;
+      };
+    in
     {
       imports = [ inputs.vgpu4nixos.nixosModules.guest ];
 
       # GRID 17.6 是已停止维护的 550 驱动，编不过 6.15 以后的内核；硬件是 Pascal 消费卡，
       # 整卡直通不可用、vGPU 无法再升级。6.12 LTS 维护到 2028-12，之后这套硬件的 vGPU 路线到头
-      boot.kernelPackages = pkgs.linuxPackages_6_12;
+      boot.kernelPackages = vgpuPkgs.linuxPackages_6_12;
       hardware.nvidia = {
+        # EXTERNAL: vgpu4nixos 通过主系统 nixpkgs.overlays 挂出 grid_17_6，而驱动本身在 vgpu4nixos 内部由 inputs.nixpkgs（即 nixpkgs-vgpu）与 config.boot.kernelPackages.kernel 构建
         package =
-          (config.boot.kernelPackages.nvidiaPackages.grid_17_6.override {
-            disable32Bit = true;
-          }).overrideAttrs
+          ((pkgs.linuxKernel.packagesFor config.boot.kernelPackages.kernel).nvidiaPackages.grid_17_6.override
+            {
+              disable32Bit = true;
+            }
+          ).overrideAttrs
             (
               finalAttrs: prevAttrs: {
                 nativeBuildInputs = builtins.filter (
