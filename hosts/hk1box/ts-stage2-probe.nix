@@ -22,27 +22,41 @@ let
     ];
     text = ''
       query_peer() {
-        tailscale status --json 2>/dev/null \
-          | jq -c --arg host "${peerHost}" --arg ip "${tsTarget}" '
-              ([.Peer[]? | select(.HostName == $host or ((.TailscaleIPs // []) | index($ip)))] | first) as $p
-              | if $p == null then
-                  {cur_addr: "", relay: "", active: false, online: false}
-                else
-                  {
-                    cur_addr: ($p.CurAddr // ""),
-                    relay: ($p.Relay // ""),
-                    active: ($p.Active // false),
-                    online: ($p.Online // false)
-                  }
-                end
-            ' 2>/dev/null \
-          || printf '{"cur_addr":"","relay":"","active":false,"online":false}'
+        local status_json out
+        if ! status_json=$(tailscale status --json 2>/dev/null) || [ -z "$status_json" ]; then
+          printf '{"query_ok":false,"peer_found":null,"cur_addr":null,"relay":null,"active":null,"online":null}'
+          return 0
+        fi
+        if ! out=$(
+          printf '%s\n' "$status_json" \
+            | jq -ce --arg host "${peerHost}" --arg ip "${tsTarget}" '
+                if type != "object" then error("invalid status payload") else . end
+                | ([.Peer[]? | select(.HostName == $host or ((.TailscaleIPs // []) | index($ip)))] | first) as $p
+                | if $p == null then
+                    {query_ok: true, peer_found: false, cur_addr: null, relay: null, active: null, online: null}
+                  else
+                    {
+                      query_ok: true,
+                      peer_found: true,
+                      cur_addr: ($p.CurAddr // ""),
+                      relay: ($p.Relay // ""),
+                      active: ($p.Active // false),
+                      online: ($p.Online // false)
+                    }
+                  end
+              ' 2>/dev/null
+        ); then
+          printf '{"query_ok":false,"peer_found":null,"cur_addr":null,"relay":null,"active":null,"online":null}'
+          return 0
+        fi
+        printf '%s' "$out"
       }
 
       parse_ping() {
         local file="$1"
-        local tx rx loss rtt_min rtt_avg rtt_max rtt_mdev
-        read -r tx rx loss < <(
+        local rc="$2"
+        local found tx rx loss rtt_min rtt_avg rtt_max rtt_mdev err
+        read -r found tx rx loss < <(
           awk '
             /packets transmitted/ {
               tx = $1 + 0
@@ -55,12 +69,20 @@ let
                   break
                 }
               }
-              printf "%d %d %s\n", tx, rx, loss
+              printf "1 %d %d %s\n", tx, rx, loss
               found = 1
             }
-            END { if (!found) print "5 0 100" }
+            END { if (!found) print "0 null null null" }
           ' "$file"
         )
+        if [ "$found" != "1" ]; then
+          err=$(head -n 1 "$file" 2>/dev/null | cut -c 1-160 || true)
+          jq -cn \
+            --argjson rc "$rc" \
+            --arg err "$err" \
+            '{probe_ok: false, exit_code: $rc, tx: null, rx: null, loss_pct: null, min_ms: null, avg_ms: null, max_ms: null, mdev_ms: null, error: $err}'
+          return 0
+        fi
         read -r rtt_min rtt_avg rtt_max rtt_mdev < <(
           awk '
             /^(rtt|round-trip)/ {
@@ -72,6 +94,7 @@ let
           ' "$file"
         )
         jq -cn \
+          --argjson rc "$rc" \
           --argjson tx "$tx" \
           --argjson rx "$rx" \
           --argjson loss "$loss" \
@@ -79,7 +102,7 @@ let
           --argjson avg "$rtt_avg" \
           --argjson max "$rtt_max" \
           --argjson mdev "$rtt_mdev" \
-          '{tx: $tx, rx: $rx, loss_pct: $loss, min_ms: $min, avg_ms: $avg, max_ms: $max, mdev_ms: $mdev}'
+          '{probe_ok: true, exit_code: $rc, tx: $tx, rx: $rx, loss_pct: $loss, min_ms: $min, avg_ms: $avg, max_ms: $max, mdev_ms: $mdev}'
       }
 
       tmp=$(mktemp -d)
@@ -92,12 +115,14 @@ let
       pid_ts=$!
       ping -c 5 -W 2 "${wgTarget}" >"$tmp/wg.out" 2>&1 &
       pid_wg=$!
-      wait "$pid_ts" || true
-      wait "$pid_wg" || true
+      rc_ts=0
+      rc_wg=0
+      wait "$pid_ts" || rc_ts=$?
+      wait "$pid_wg" || rc_wg=$?
 
       peer_after=$(query_peer)
-      ts_ping=$(parse_ping "$tmp/ts.out")
-      wg_ping=$(parse_ping "$tmp/wg.out")
+      ts_ping=$(parse_ping "$tmp/ts.out" "$rc_ts")
+      wg_ping=$(parse_ping "$tmp/wg.out" "$rc_wg")
 
       mkdir -p "${stateDir}"
       jq -cn \
