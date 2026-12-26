@@ -128,6 +128,8 @@ def merge_attrs(drv: dict) -> dict:
 def is_build_env(drv: dict, attrs: dict) -> bool:
     if attrs.get("paths") or attrs.get("pkgs"):
         return True
+    if attrs.get("pathsToLink") and ("manifest" in attrs or "chosenOutputs" in attrs):
+        return True
     return any("buildenv" in str(a) for a in (drv.get("args") or []))
 
 
