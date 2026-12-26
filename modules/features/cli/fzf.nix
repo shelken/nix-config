@@ -1,7 +1,7 @@
 { config, ... }:
 {
   flake.modules.homeManager.core.imports = [ config.flake.modules.homeManager.fzf ];
-  flake.modules.homeManager.tui.imports = [ config.flake.modules.homeManager.fzf-dev ];
+  flake.modules.darwin.desktop.imports = [ config.flake.modules.darwin.fzf-dev ];
 
   flake.modules.homeManager.fzf = {
     programs.fzf = {

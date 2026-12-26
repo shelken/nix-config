@@ -29,7 +29,6 @@ let
 in
 {
   flake.modules.darwin.desktop.imports = [ config.flake.modules.darwin.fonts ];
-  flake.modules.nixos.gui.imports = [ config.flake.modules.nixos.fonts ];
 
   flake.modules.darwin.fonts =
     { pkgs, ... }:

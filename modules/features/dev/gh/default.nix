@@ -2,10 +2,7 @@
 {
   flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.gh-auth ];
 
-  flake.modules.homeManager.tui.imports = [
-    config.flake.modules.homeManager.gh
-    config.flake.modules.homeManager.gh-dash
-  ];
+  flake.modules.darwin.dev-base.imports = [ config.flake.modules.darwin.gh ];
 
   flake.modules.homeManager.gh =
     {
@@ -58,40 +55,6 @@
         };
       };
     };
-
-  flake.modules.homeManager.gh-dash = {
-    programs.gh-dash.enable = true;
-    programs.gh-dash.settings = {
-      prSections = [
-        {
-          title = "Pull Requests";
-          filters = "is:open";
-        }
-        {
-          title = "My Pull Requests";
-          filters = "is:open author:@me";
-        }
-        {
-          title = "Needs My Review";
-          filters = "is:open review-requested:@me";
-        }
-        {
-          title = "Involved";
-          filters = "is:open involves:@me -author:@me";
-        }
-      ];
-      keybindings.universal = [
-        {
-          key = "pgup";
-          builtin = "pageUp";
-        }
-        {
-          key = "pgdown";
-          builtin = "pageDown";
-        }
-      ];
-    };
-  };
 
   flake.modules.homeManager.gh-auth =
     {

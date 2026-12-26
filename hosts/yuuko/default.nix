@@ -6,6 +6,7 @@ in
   imports = with self.modules.darwin; [
     desktop
     homelab
+    dev-base
     disable-spotlight
     ai
     lm-studio

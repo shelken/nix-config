@@ -1,6 +1,6 @@
 { config, ... }:
 {
-  flake.modules.homeManager.tui.imports = [ config.flake.modules.homeManager.nix-tools ];
+  flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.nix-tools ];
 
   flake.modules.homeManager.nix-tools =
     { lib, pkgs, ... }:
@@ -13,7 +13,6 @@
           nix-output-monitor
         ]
         ++ lib.optionals stdenv.hostPlatform.isDarwin [
-          comma
           nix-search-tv
         ];
       home.shellAliases = lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {

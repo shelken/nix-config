@@ -1,6 +1,6 @@
 { config, ... }:
 {
-  flake.modules.homeManager.tui.imports = [ config.flake.modules.homeManager.direnv ];
+  flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.direnv ];
 
   flake.modules.homeManager.direnv =
     { config, ... }:

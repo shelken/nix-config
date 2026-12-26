@@ -3,7 +3,7 @@ let
   hostname = "lingmac";
 in
 {
-  imports = [ self.modules.darwin.gui ];
+  imports = [ self.modules.darwin.desktop ];
 
   networking.hostName = hostname;
   networking.computerName = hostname;

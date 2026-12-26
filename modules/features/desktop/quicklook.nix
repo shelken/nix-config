@@ -1,6 +1,6 @@
 { config, ... }:
 {
-  flake.modules.darwin.gui.imports = [ config.flake.modules.darwin.quicklook ];
+  flake.modules.darwin.desktop.imports = [ config.flake.modules.darwin.quicklook ];
 
   flake.modules.darwin.quicklook.homebrew.casks = [
     "qlmarkdown"

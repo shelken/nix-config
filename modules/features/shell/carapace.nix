@@ -1,6 +1,6 @@
 { config, ... }:
 {
-  flake.modules.homeManager.tui.imports = [ config.flake.modules.homeManager.carapace ];
+  flake.modules.darwin.desktop.imports = [ config.flake.modules.darwin.carapace ];
 
   flake.modules.homeManager.carapace =
     {

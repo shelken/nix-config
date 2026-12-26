@@ -1,6 +1,6 @@
 { config, ... }:
 {
-  flake.modules.homeManager.tui.imports = [ config.flake.modules.homeManager.nh ];
+  flake.modules.darwin.desktop.imports = [ config.flake.modules.darwin.nh ];
 
   flake.modules.homeManager.nh =
     { pkgs, ... }:

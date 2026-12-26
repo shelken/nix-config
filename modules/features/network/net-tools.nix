@@ -1,13 +1,10 @@
 { config, ... }:
 {
-  flake.modules.homeManager.tui.imports = [ config.flake.modules.homeManager.net-tools ];
+  flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.net-tools ];
 
   flake.modules.homeManager.net-tools =
     { pkgs, ... }:
     {
-      home.packages = with pkgs; [
-        q
-        nali
-      ];
+      home.packages = [ pkgs.q ];
     };
 }

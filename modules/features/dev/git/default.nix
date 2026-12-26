@@ -1,7 +1,7 @@
 { config, ... }:
 {
   flake.modules.homeManager.core.imports = [ config.flake.modules.homeManager.git ];
-  flake.modules.homeManager.tui.imports = [ config.flake.modules.homeManager.git-tools ];
+  flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.git-tools ];
 
   flake.modules.homeManager.git =
     {
@@ -109,8 +109,6 @@
 
       home.packages = with pkgs; [
         onefetch
-        git-cliff
-        git-filter-repo
         tig
       ];
 

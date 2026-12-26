@@ -1,6 +1,6 @@
 { config, ... }:
 {
-  flake.modules.homeManager.tui.imports = [ config.flake.modules.homeManager.yazi ];
+  flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.yazi ];
 
   flake.modules.homeManager.yazi =
     {

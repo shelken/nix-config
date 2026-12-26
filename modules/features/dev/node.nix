@@ -1,10 +1,9 @@
 { config, ... }:
 {
-  flake.modules.homeManager.tui.imports = [ config.flake.modules.homeManager.node ];
+  flake.modules.darwin.dev-base.imports = [ config.flake.modules.darwin.node ];
 
   flake.modules.homeManager.node =
     {
-      pkgs,
       lib,
       config,
       ...
@@ -15,8 +14,6 @@
     {
       programs.zsh.envExtra = lib.mkIf config.programs.zsh.enable pathExtra;
       programs.bash.bashrcExtra = lib.mkIf config.programs.bash.enable pathExtra;
-
-      home.packages = [ pkgs.pnpm ];
       xdg.configFile."npm/base.npmrc".text = lib.generators.toKeyValue { } {
         prefix = "\${HOME}/.npm-global";
         min-release-age = 3;

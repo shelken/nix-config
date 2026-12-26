@@ -1,7 +1,6 @@
 { config, ... }:
 {
-  flake.modules.darwin.gui.imports = [ config.flake.modules.darwin.kitty ];
-  flake.modules.nixos.gui.imports = [ config.flake.modules.nixos.kitty ];
+  flake.modules.darwin.desktop.imports = [ config.flake.modules.darwin.kitty ];
 
   flake.modules.homeManager.kitty =
     {

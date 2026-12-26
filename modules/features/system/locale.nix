@@ -1,7 +1,6 @@
 { config, ... }:
 {
   flake.modules.nixos.core.imports = [ config.flake.modules.nixos.locale ];
-  flake.modules.nixos.gui.imports = [ config.flake.modules.nixos.locale-gui ];
 
   flake.modules.nixos.locale = {
     time.timeZone = "Asia/Shanghai";

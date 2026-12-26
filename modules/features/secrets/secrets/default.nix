@@ -1,7 +1,7 @@
 { config, ... }:
 {
   flake.modules.darwin.core.imports = [ config.flake.modules.darwin.secrets ];
-  flake.modules.homeManager.tui.imports = [ config.flake.modules.homeManager.secrets-cli ];
+  flake.modules.darwin.desktop.imports = [ config.flake.modules.darwin.secrets-cli ];
   flake.modules.nixos.core.imports = [ config.flake.modules.nixos.secrets ];
 
   flake.modules.darwin.secrets =

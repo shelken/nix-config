@@ -87,15 +87,15 @@
       '';
     in
     {
-      home.packages =
-        (with pkgs; [
-          dive
-          lazydocker
-          skopeo
-        ])
-        ++ [
-          skopeo-image-size
-        ];
+      home.file.".kube/config" = {
+        text = "";
+        force = true;
+      };
+
+      home.packages = [
+        pkgs.skopeo
+        skopeo-image-size
+      ];
 
       programs.k9s = {
         enable = true;

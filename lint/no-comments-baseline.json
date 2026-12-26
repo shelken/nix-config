@@ -48,7 +48,6 @@
   "modules/features/backup/time-machine.nix": 6,
   "modules/features/browser/helium/default.nix": 2,
   "modules/features/browser/helium/sync-ext-storage.sh": 2,
-  "modules/features/cli/fastfetch/default.nix": 2,
   "modules/features/desktop/tinycast/_hm.nix": 4,
   "modules/features/dev/gh/default.nix": 1,
   "modules/features/dev/mise.nix": 2,

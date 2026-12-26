@@ -1,6 +1,6 @@
 { config, ... }:
 {
-  flake.modules.darwin.gui.imports = [ config.flake.modules.darwin.helium ];
+  flake.modules.darwin.desktop.imports = [ config.flake.modules.darwin.helium ];
 
   flake.modules.darwin.helium = {
     homebrew.casks = [ "helium-browser" ];

@@ -20,7 +20,8 @@ let
     };
 in
 {
-  flake.modules.darwin.desktop.imports = [ config.flake.modules.darwin.docker ];
+  flake.modules.darwin.homelab.imports = [ config.flake.modules.darwin.docker ];
+  flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.docker ];
 
   flake.modules.darwin.docker =
     { mylib, ... }:

@@ -1,7 +1,4 @@
-{ config, ... }:
 {
-  flake.modules.homeManager.tui.imports = [ config.flake.modules.homeManager.asciinema ];
-
   flake.modules.homeManager.asciinema =
     { pkgs, ... }:
     {

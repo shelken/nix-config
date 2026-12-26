@@ -26,8 +26,6 @@
           };
           # renovate: datasource=npm depName=@llamaindex/liteparse
           "npm:@llamaindex/liteparse" = "2.23.4";
-          # renovate: datasource=github-releases depName=rtk-ai/rtk
-          rtk = "1.3";
         };
       };
     };

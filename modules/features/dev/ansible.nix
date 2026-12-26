@@ -1,6 +1,6 @@
 { config, ... }:
 {
-  flake.modules.homeManager.tui.imports = [ config.flake.modules.homeManager.ansible ];
+  flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.ansible ];
 
   flake.modules.homeManager.ansible =
     { pkgs, ... }:

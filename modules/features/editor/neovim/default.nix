@@ -36,7 +36,7 @@ let
 in
 {
   flake.modules.homeManager.core.imports = [ hmModules.neovim-minimal ];
-  flake.modules.homeManager.tui.imports = [ hmModules.neovim ];
+  flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.neovim ];
 
   flake.modules.homeManager.neovim-minimal =
     {

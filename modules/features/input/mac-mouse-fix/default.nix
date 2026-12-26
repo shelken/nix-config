@@ -1,6 +1,6 @@
 { config, ... }:
 {
-  flake.modules.darwin.gui.imports = [ config.flake.modules.darwin.mac-mouse-fix ];
+  flake.modules.darwin.desktop.imports = [ config.flake.modules.darwin.mac-mouse-fix ];
 
   flake.modules.darwin.mac-mouse-fix.homebrew.casks = [ "mac-mouse-fix" ];
 
