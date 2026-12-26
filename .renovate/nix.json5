@@ -19,12 +19,42 @@
       ],
       datasourceTemplate: "github-releases",
     },
+    {
+      customType: "regex",
+      description: "flake.nix 中用 github:<owner>/<repo>/<rev> 降频追踪分支的 input",
+      managerFilePatterns: ["/(^|/)flake\\.nix$/"],
+      matchStrings: [
+        '# renovate: datasource=git-refs depName=(?<depName>\\S+) branch=(?<currentValue>\\S+)[ \\t]*\\n[^\\n=]+=[ \\t]*"github:(?<packageName>[^/"\\s]+/[^/"\\s]+)/(?<currentDigest>[a-f0-9]{40})";',
+      ],
+      packageNameTemplate: "https://github.com/{{{packageName}}}",
+      datasourceTemplate: "git-refs",
+      versioningTemplate: "git",
+    },
   ],
   packageRules: [
     {
       matchManagers: ["nix"],
       matchDepNames: ["secrets"],
       enabled: false,
+    },
+    {
+      description: "nixpkgs-vgpu 由下方 git-refs 正则规则按月追踪 nixos-unstable，禁用原生 nix 管理器以免无 ref 时回退到 master 并归入每周组",
+      matchManagers: ["nix"],
+      matchDepNames: ["nixpkgs-vgpu"],
+      enabled: false,
+    },
+    {
+      description: "homelab-1 降频 nixpkgs 输入：每月 1 号独立开 PR，手动合并",
+      matchManagers: ["custom.regex"],
+      matchFileNames: ["flake.nix"],
+      matchDepNames: ["nixpkgs-vgpu"],
+      groupName: null,
+      schedule: ["* 0-3 1 * *"],
+      updateNotScheduled: false,
+      automerge: false,
+      prBodyNotes: [
+        "合并后会触发 `homelab-1`（comin）重编闭源 `nvidia-vgpu` 驱动并切换 6.12 内核，新内核需重启 `homelab-1` 生效。",
+      ],
     },
     {
       description: "skill 静态资源（除 rime-main / kitty-icon 外的固定 rev 输入）：每周合为一个 PR 手动合并",
