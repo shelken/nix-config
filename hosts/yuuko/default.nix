@@ -20,4 +20,5 @@ in
     secrets.enable = true;
     limaHost.node = "yuuko-k8s";
   };
+  homebrew.onActivation.autoUpdate = true;
 }

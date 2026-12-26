@@ -14,6 +14,7 @@ in
   networking.hostName = hostname;
   networking.computerName = hostname;
   system.defaults.smb.NetBIOSName = hostname;
+  homebrew.onActivation.autoUpdate = true;
   shelken = {
     secrets.enable = true;
     docker.imageGc.enable = true;
