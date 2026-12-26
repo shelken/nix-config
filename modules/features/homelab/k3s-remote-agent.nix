@@ -89,6 +89,10 @@
                 );
               message = "k3s-remote-agent: 不得与 Tailscale --accept-routes 共存，否则 table 52 会抢占 WireGuard 的家庭网段路由";
             }
+            {
+              assertion = !config.networking.firewall.enable || config.networking.firewall.backend == "nftables";
+              message = "k3s-remote-agent: 开启防火墙时必须使用 nftables 后端（trustedInterfaces 与 wg0 隔离规则依赖 nftables）";
+            }
           ];
 
           zramSwap.enable = lib.mkForce false;
@@ -101,8 +105,10 @@
               "wg0"
               "cilium_host"
               "cilium_net"
-              "lxc+"
             ];
+            extraInputRules = ''
+              iifname "lxc*" accept
+            '';
             allowedTCPPorts = [
               80
               443
@@ -132,16 +138,18 @@
             tsPort = toString config.services.tailscale.port;
           in
           {
-            networking.firewall = {
-              extraCommands = ''
-                iptables -w -t raw -D PREROUTING -i wg0 -p udp --dport ${tsPort} -j DROP 2>/dev/null || true
-                iptables -w -t raw -I PREROUTING 1 -i wg0 -p udp --dport ${tsPort} -j DROP
-                iptables -w -t raw -D OUTPUT -o wg0 -p udp --sport ${tsPort} -j DROP 2>/dev/null || true
-                iptables -w -t raw -I OUTPUT 1 -o wg0 -p udp --sport ${tsPort} -j DROP
-              '';
-              extraStopCommands = ''
-                iptables -w -t raw -D PREROUTING -i wg0 -p udp --dport ${tsPort} -j DROP 2>/dev/null || true
-                iptables -w -t raw -D OUTPUT -o wg0 -p udp --sport ${tsPort} -j DROP 2>/dev/null || true
+            networking.nftables.tables.k3s-remote-ts-wg-isolation = {
+              family = "inet";
+              content = ''
+                chain prerouting {
+                  type filter hook prerouting priority raw; policy accept;
+                  iifname "wg0" udp dport ${tsPort} drop
+                }
+
+                chain output {
+                  type filter hook output priority raw; policy accept;
+                  oifname "wg0" udp sport ${tsPort} drop
+                }
               '';
             };
           }

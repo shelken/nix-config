@@ -10,6 +10,10 @@ in
     ];
 
     shelken.tailscale.authTags = [ "tag:vps" ];
+    networking.nftables = {
+      enable = true;
+      flushRuleset = false;
+    };
     services.openssh = {
       ports = [ 60223 ];
       openFirewall = lib.mkForce false;
