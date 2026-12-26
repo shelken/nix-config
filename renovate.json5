@@ -16,7 +16,7 @@
   commitMessagePrefix: "chore(deps):",
   commitMessageAction: "update",
   rebaseWhen: "conflicted",
-  gitIgnoredAuthors: ["178633873+my-action-bot[bot]@users.noreply.github.com"],
+  gitIgnoredAuthors: ["renovate-flake-lock@users.noreply.github.com"],
   prConcurrentLimit: 20,
   prHourlyLimit: 0,
   platformAutomerge: true,
