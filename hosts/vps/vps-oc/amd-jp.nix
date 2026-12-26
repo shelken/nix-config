@@ -29,7 +29,10 @@
 
   networking = {
     hostName = "vps-oc-amd";
-    nftables.enable = true;
+    nftables = {
+      enable = true;
+      flushRuleset = false;
+    };
     useDHCP = true;
   };
 
