@@ -33,8 +33,7 @@ in
             system
             ;
           nixos-modules = [
-            self.modules.nixos.core
-            self.modules.nixos.server-minimal
+            self.modules.nixos.image-minimal
             self.modules.nixos.qemu-guest
             {
               boot.kernelParams = [
