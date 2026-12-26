@@ -29,11 +29,10 @@ singbox-config router --push hk1box
 ## 救援 U 盘与 eMMC 备份
 
 ```bash
-# 构建并写入 U 盘（SD 卡同理；确认目标盘符再写）
-nix build .#nixosConfigurations.hk1box.config.system.build.usbImage
-nix shell nixpkgs#zstd -c zstd -d result/sd-image/hk1box-usb*.img.zst -o hk1box-usb.img
-diskutil list && diskutil unmountDisk /dev/diskN
-sudo /bin/dd if=hk1box-usb.img of=/dev/rdiskN bs=4m   # Ctrl-T 看进度
+just gen-image hk1box-usb --builder hk1box
+just mac::disks
+# 刷写会覆盖整盘，包括已有的 eMMC 备份。核对型号、容量和分区后，将 diskN 换成当前盘号
+just mac::flash ~/Downloads/hk1box-usb.img.zst diskN
 ```
 
 插 U 盘（USB 2.0 口更稳）通电进试机镜像；若 MAC 不符改 `base.nix` 的 `networking.interfaces.eth0.macAddress`（不要改 `dts/`，u-boot 会覆写 `local-mac-address`）；启动失败接 TTL 串口（115200）排查。重装前备份 eMMC 前 108MiB 与硬件引导分区并 `scp` 回 Mac，eMMC 故障时插 U 盘 `dd` 写回即可：

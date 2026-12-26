@@ -39,7 +39,7 @@ deploy host mach:
 deploy host *args:
     @{{ justfile_directory() }}/utils/script/just/deploy-host.sh "$@"
 
-[doc('生成通用 NixOS UEFI VM 磁盘镜像（默认 x86_64），用法: just gen-image [x86_64|aarch64] [--builder <构建机>] [--compress]')]
+[doc('生成 UEFI VM 或 HK1 救援镜像，用法: just gen-image [x86_64|aarch64|hk1box-usb] [--builder <构建机>] [--compress] [--dry-run]')]
 [group('build')]
 gen-image *args:
     @{{ justfile_directory() }}/utils/script/just/gen-image.sh "$@"
@@ -251,7 +251,7 @@ view:
 [group('modules')]
 mod anywhere 'just/anywhere.just'
 
-# macOS 专用：brew-diff（just mac::<配方>）
+# macOS 专用（just mac::<配方>）
 [group('modules')]
 [macos]
 mod mac 'just/mac.just'

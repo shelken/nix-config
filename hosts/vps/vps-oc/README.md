@@ -35,7 +35,7 @@ just anywhere::install vps-oc-arm <ip>
 just gen-image --compress
 ```
 
-镜像落盘到 `~/.local/share/nix-images/nixos-efi-x86_64.qcow2`，脚本同时输出闭包体积、虚拟容量与实际磁盘占用
+镜像落盘到 `~/Downloads/nixos-efi-x86_64.qcow2`，脚本同时输出闭包体积、虚拟容量与实际磁盘占用
 
 ### OCI 控制台导入与首次接管
 
