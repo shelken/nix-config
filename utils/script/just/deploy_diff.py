@@ -9,7 +9,7 @@
 
 主机名单：hosts/default.nix 里带 deploy 的主机，排除 deployDiff = false 的
 
---deploy：未显式指定主机时自动跳过启用 comin 的节点；检查完后列出需部署的主机，回车确认后按
+--deploy：未显式指定主机时自动跳过启用 comin 的节点（加 --keep 保留）；检查完后列出需部署的主机，回车确认后按
   deploy.nodes 的 interactiveSudo 分流：免交互非 k3s 主机直接并发部署，交互主机同步在同池按配置并发
   预构建/推送（最多并发 3 台），随后逐台交互激活，最后由 just k8s::deploy 滚动部署 k3s；单机失败不
   阻断其余主机，最后逐项汇总
@@ -415,14 +415,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("hosts", nargs="*", help="只检查这些主机，默认全部")
     parser.add_argument("--deploy", action="store_true", help="检查完后部署需部署的主机")
+    parser.add_argument("--keep", action="store_true", help="部署时保留启用 comin 的节点，不自动跳过")
     args = parser.parse_args()
 
     hosts = list_hosts(args.hosts)
-    if args.deploy and not args.hosts:
+    if args.deploy and not args.hosts and not args.keep:
         comin = eval_host_set(".#nixosConfigurations", COMIN_EXPR, " comin 节点")
         skipped = sorted(h for h in hosts if h in comin)
         if skipped:
-            print(f"已跳过启用 comin 的节点：{' '.join(skipped)}", flush=True)
+            print(f"已跳过启用 comin 的节点：{' '.join(skipped)}（如需一起部署，加 --keep）", flush=True)
             hosts = {h: k for h, k in hosts.items() if h not in comin}
     if not hosts:
         print("没有需要检查或部署的主机")

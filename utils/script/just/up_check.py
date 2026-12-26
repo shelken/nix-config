@@ -6,267 +6,459 @@ import re
 import subprocess
 import sys
 import time
+import unicodedata
 import xml.etree.ElementTree as ET
-from functools import cache
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+from email.utils import parsedate_to_datetime
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-from deploy_diff import ATTRS, HOSTS_EXPR, error_tail
-from nix_plan import TOOLCHAIN_DRV_RE, classify_built, load_derivations, parse_dry_run, strip_store_name
+from deploy_diff import (
+    ATTRS,
+    PACKAGE_ENVS,
+    chosen_outputs,
+    error_tail,
+    name_of,
+    store_query,
+)
+from nix_plan import classify_built, load_derivations, parse_dry_run, strip_store_name
 
+LOG = logging.getLogger(__name__)
 LOCK = Path("flake.lock")
-SAMPLES = {"nixpkgs": ("homelab-1", "hk1box"), "nixpkgs-darwin": ("mio",)}
+INPUT_ARCHES = {
+    "nixpkgs-darwin": ("aarch64-darwin",),
+    "nixpkgs": ("x86_64-linux", "aarch64-linux", "aarch64-darwin"),
+}
+HOSTS_EXPR = "builtins.mapAttrs (_: h: { inherit (h) type; system = h.system or null; deploy = h ? deploy; }) (import ./hosts)"
+SIZE_RE = re.compile(r"([\d.]+)\s*([KMGT]?i?B)\s+download", re.IGNORECASE)
+SIZE_UNITS = {"b": 1, "kib": 1024, "kb": 1000, "mib": 1024**2, "mb": 1000**2, "gib": 1024**3, "gb": 1000**3, "tib": 1024**4, "tb": 1000**4}
+PKG_RE = re.compile(r"^(.+?)-(\d[0-9a-zA-Z._+-]*?)(?:-(?:bin|man|info|doc|dev|lib|out|debug))?$")
+TAG_RE = re.compile(r"^v?\d+\.\d+")
 
 
-def command(*args):
+def run_cmd(*args: str) -> str:
     start = time.monotonic()
-    result = subprocess.run(args, capture_output=True, text=True)
-    logging.debug("%.2fs %s", time.monotonic() - start, " ".join(args))
-    if result.returncode:
-        logging.debug("%s", result.stderr)
-        raise RuntimeError(error_tail(result.stderr))
-    return result
+    res = subprocess.run(args, check=False, capture_output=True, text=True)
+    LOG.debug("%.2fs %s", time.monotonic() - start, " ".join(args))
+    if res.returncode:
+        LOG.debug("%s", res.stderr)
+        raise RuntimeError(error_tail(res.stderr))
+    return res.stdout
 
 
-def release_dirs(prefix, latest):
-    params = {"list-type": "2", "prefix": prefix, "delimiter": "/"}
-    while True:
-        with urlopen(f"https://nix-releases.s3.amazonaws.com/?{urlencode(params)}", timeout=15) as response:
-            root = ET.parse(response)
-        for entry in root.findall(".//{*}CommonPrefixes/{*}Prefix"):
-            match = re.fullmatch(r"(\d+)\.[0-9a-f]+/", entry.text.removeprefix(prefix))
-            if match and int(match[1]) < latest:
-                yield int(match[1]), entry.text
-        token = root.findtext(".//{*}NextContinuationToken")
-        if not token:
-            return
-        params["continuation-token"] = token
+def pad(text: str, width: int, right: bool = False) -> str:
+    w = sum(2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in text)
+    gap = " " * max(0, width - w)
+    return gap + text if right else text + gap
 
 
-def revision(url):
-    with urlopen(url + "git-revision", timeout=15) as response:
-        rev = response.read().decode().strip()
+def fmt_date(ts: int) -> str:
+    return datetime.fromtimestamp(ts).astimezone().strftime("%Y-%m-%d")
+
+
+def parse_bytes(summary: str) -> int:
+    m = SIZE_RE.search(summary) if summary else None
+    return round(float(m[1]) * SIZE_UNITS[m[2].lower()]) if m else 0
+
+
+def fmt_bytes(n: int) -> str:
+    for limit, unit, scale in ((1024, "B", 1), (1024**2, "KiB", 1024), (1024**3, "MiB", 1024**2)):
+        if n < limit:
+            return f"{n} B" if scale == 1 else f"{n / scale:.1f} {unit}"
+    return f"{n / 1024**3:.1f} GiB"
+
+
+def lock_node(lock: dict, name: str) -> dict:
+    return lock["nodes"][lock["nodes"][lock["root"]]["inputs"][name]]
+
+
+def override(lock: dict, name: str, rev: str) -> tuple[str, str, str]:
+    src = lock_node(lock, name)["locked"]
+    return "--override-input", name, f"github:{src['owner']}/{src['repo']}/{rev}"
+
+
+def fetch_rev(url: str) -> tuple[str, str, str]:
+    with urlopen(url + "git-revision", timeout=15) as r:
+        rev = r.read().decode().strip()
         if not re.fullmatch(r"[0-9a-f]{40}", rev):
             raise ValueError(f"{url} 返回的提交号无效")
-        return rev, response.url
+        lm = r.headers.get("Last-Modified")
+        date = parsedate_to_datetime(lm).astimezone().strftime("%Y-%m-%d") if lm else "-"
+        return rev, date, r.url
 
 
-def revisions(channel, limit):
-    latest, url = revision(f"https://channels.nixos.org/{channel}/")
-    yield latest
+def revisions(channel: str, limit: int):
+    rev, date, url = fetch_rev(f"https://channels.nixos.org/{channel}/")
+    yield rev, date
     if limit == 1:
         return
-    release = url.removeprefix("https://releases.nixos.org/")
-    match = re.fullmatch(r"(.+-)(\d+)\.(05|11)pre(\d+)\.[0-9a-f]+/git-revision", release)
-    if not match:
-        raise ValueError(f"无法识别发布目录 {release}")
-    root, year, month, number = match.groups()
-    previous = f"{int(year) - 1}.11" if month == "05" else f"{year}.05"
+    rel = url.removeprefix("https://releases.nixos.org/")
+    m = re.fullmatch(r"(.+-)(\d+)\.(05|11)pre(\d+)\.[0-9a-f]+/git-revision", rel)
+    if not m:
+        raise ValueError(f"无法识别发布目录 {rel}")
+    root, year, month, num = m.groups()
+    prev = f"{int(year) - 1}.11" if month == "05" else f"{year}.05"
     dirs = []
-    for version in (f"{year}.{month}", previous):
-        dirs.extend(release_dirs(f"{root}{version}pre", int(number)))
-    for _, directory in sorted(dirs, reverse=True)[:limit - 1]:
-        rev, _ = revision(f"https://releases.nixos.org/{directory}")
-        yield rev
+    for ver in (f"{year}.{month}", prev):
+        params = {"list-type": "2", "prefix": f"{root}{ver}pre", "delimiter": "/"}
+        while True:
+            with urlopen(f"https://nix-releases.s3.amazonaws.com/?{urlencode(params)}", timeout=15) as r:
+                tree = ET.parse(r)
+            for p in tree.findall(".//{*}CommonPrefixes/{*}Prefix"):
+                dm = re.fullmatch(r"(\d+)\.[0-9a-f]+/", p.text.removeprefix(params["prefix"]))
+                if dm and int(dm[1]) < int(num):
+                    dirs.append((int(dm[1]), p.text))
+            tok = tree.findtext(".//{*}NextContinuationToken")
+            if not tok:
+                break
+            params["continuation-token"] = tok
+    for _, d in sorted(dirs, reverse=True)[: limit - 1]:
+        r_rev, r_date, _ = fetch_rev(f"https://releases.nixos.org/{d}")
+        yield r_rev, r_date
 
 
-def targets():
-    hosts = json.loads(command("nix", "eval", "--impure", "--json", "--expr", HOSTS_EXPR).stdout)
-    groups = {name: {} for name in SAMPLES}
-    for name, host in hosts.items():
-        kind = host["type"]
-        if kind not in ATTRS:
-            continue
-        target = ".#" + ATTRS[kind].format(name).removesuffix(".drvPath")
-        if host["deploy"]:
-            target = f".#deploy.nodes.{name}.profiles.system.path"
-        groups["nixpkgs-darwin" if kind == "darwin" else "nixpkgs"][name] = target
-    return groups
+def dry_run(installables: list[str], options: tuple[str, ...] = ()) -> tuple[list[str], int]:
+    res = subprocess.run(
+        ["nix", "build", "--dry-run", "--no-write-lock-file", "--log-format", "raw", "--no-allow-import-from-derivation", *options, *installables],
+        check=False, capture_output=True, text=True,
+    )
+    if res.returncode:
+        raise RuntimeError(error_tail(res.stderr))
+    built, _, summary = parse_dry_run(res.stderr)
+    return built, parse_bytes(summary)
 
 
-def plan(targets, *options):
-    result = command("nix", "build", "--dry-run", "--no-write-lock-file", "--log-format", "raw",
-                     "--no-allow-import-from-derivation", *options, *targets)
-    built, fetched, summary = parse_dry_run(result.stderr)
+def eval_arch(arch: str, targets: dict[str, str], options: tuple[str, ...]) -> dict:
+    built, total_dl = dry_run(list(targets.values()), options)
     drvs = load_derivations(built)
     if drvs.keys() != set(built):
         raise ValueError("无法读取完整的待构建派生")
-    classified = classify_built(drvs)
-    return set(classified.compile_drvs), classified.repack_drvs, summary or f"下载 {len(fetched)} 个路径"
+    cls = classify_built(drvs)
+    cdrv_list = sorted(cls.compile_drvs)
+    build_dl, pkgs = 0, []
+    if cdrv_list:
+        _, build_dl = dry_run([f"{d}^*" for d in cdrv_list])
+        head, tail = cdrv_list[:20], cdrv_list[20:]
+        with ThreadPoolExecutor(max_workers=min(4, len(head))) as pool:
+            sizes = list(pool.map(lambda d: dry_run([f"{d}^*"])[1], head))
+        pkgs = sorted(((strip_store_name(d), s) for d, s in zip(head, sizes, strict=True)), key=lambda x: (-x[1], x[0]))
+        pkgs.extend((strip_store_name(d), None) for d in tail)
+    return {
+        "arch": arch, "hosts": sorted(targets), "build_dl": build_dl, "total_dl": total_dl,
+        "pkgs": pkgs, "repacks": sorted(strip_store_name(p) for p in cls.repack_drvs),
+    }
 
 
-@cache
-def baseline(targets):
-    return plan(targets)[0]
-
-
-def names(paths):
-    items = sorted(map(strip_store_name, paths))
-    return ", ".join(items[:6]) + (" …" if len(items) > 6 else "")
-
-
-def evaluate(batches, options, cutoff=None):
-    extra, repacks = set(), set()
-    score = (0, 0)
-    for label, batch, platform in batches:
-        if not batch:
-            continue
-        if cutoff and score >= cutoff:
-            return score, "编译成本不低于当前最佳，跳过剩余批次"
-        compiled, packed, download = plan(batch, *options)
-        if label:
-            print(f"  {label:<7} {len(batch)} 台   {download}", flush=True)
-        repacks.update(packed)
-        if not compiled:
-            continue
-        extra.update(compiled - baseline(platform))
-        heavy = sum(bool(TOOLCHAIN_DRV_RE.match(strip_store_name(path))) for path in extra)
-        score = heavy, len(extra)
-    text = f"新增编译 {len(extra)} 项  {names(extra)}" if extra else "无新增编译"
-    if repacks:
-        text += f"（重打包 {len(repacks)} 项  {names(repacks)}）"
-    return score, text
-
-
-def lock_node(lock, name):
-    nodes = lock["nodes"]
-    return nodes[nodes[lock["root"]]["inputs"][name]]
-
-
-def override(lock, name, rev):
-    source = lock_node(lock, name)["locked"]
-    return "--override-input", name, f"github:{source['owner']}/{source['repo']}/{rev}"
-
-
-def select(name, lock, groups, candidates):
-    current = lock_node(lock, name)["locked"]["rev"]
-    hosts = groups[name]
-    platform = tuple(hosts.values())
-    sample = tuple(hosts[h] for h in SAMPLES[name])
-    remaining = tuple(t for t in platform if t not in sample)
-    batches = [(None, sample, platform), (None, remaining, platform)]
-    if name == "nixpkgs":
-        darwin = tuple(groups["nixpkgs-darwin"].values())
-        batches.append((None, darwin, darwin))
-    print(f"{name}  {current[:12]}  优先预检 {' '.join(SAMPLES[name])}", flush=True)
-    best_score = best_rev = None
-    for rev in candidates:
-        if rev == current:
-            return best_rev or current
+def scan_input(name: str, lock: dict, by_arch: dict[str, dict[str, str]], limit: int) -> list[dict]:
+    node = lock_node(lock, name)
+    cur_rev, cur_date = node["locked"]["rev"], fmt_date(node["locked"]["lastModified"])
+    arches = [a for a in INPUT_ARCHES[name] if by_arch.get(a)]
+    newer = []
+    for rev, date in revisions(node["original"]["ref"], limit):
+        if rev == cur_rev:
+            break
+        newer.append((rev, date))
+    if not newer:
+        print(f"  {name:<15} {cur_date}  {cur_rev[:12]}  已是最新", flush=True)
+        return []
+    host_total = sum(len(by_arch[a]) for a in arches)
+    print(f"  {name:<15} {cur_date}  {cur_rev[:12]}  发现 {len(newer)} 个新发布点，检测 {host_total} 台（{', '.join(arches)}）...", flush=True)
+    rows = []
+    for idx, (rev, date) in enumerate(newer):
         try:
-            score, text = evaluate(batches, override(lock, name, rev), best_score)
-        except RuntimeError as error:
-            print(f"  {rev[:12]}  预检失败  {error}", file=sys.stderr)
+            plans = [eval_arch(a, by_arch[a], override(lock, name, rev)) for a in arches]
+        except (RuntimeError, ValueError) as err:
+            print(f"    {date} {rev[:12]}  预检失败  {err}", file=sys.stderr)
             continue
-        print(f"  {rev[:12]}  {text}", flush=True)
-        if score == (0, 0):
-            return rev
-        if best_score is None or score < best_score:
-            best_score, best_rev = score, rev
-    if not best_rev:
+        rows.append({
+            "input": name, "rev": rev, "date": date, "idx": idx, "plans": plans,
+            "key": (sum(p["build_dl"] for p in plans), sum(p["total_dl"] for p in plans), idx),
+        })
+    if not rows:
         raise RuntimeError(f"{name} 没有通过预检的发布点")
-    return best_rev
+    return sorted(rows, key=lambda r: r["key"])
 
 
-def validate(original, candidate, updates):
+def fmt_pkgs(plan: dict, verbose: bool) -> str:
+    pkgs, repacks = plan["pkgs"], plan["repacks"]
+    if pkgs:
+        shown = pkgs if verbose else pkgs[:5]
+        s = ", ".join(f"{n} ({fmt_bytes(b)})" if b is not None else n for n, b in shown)
+        if not verbose and len(pkgs) > 5:
+            s += f", 等 {len(pkgs)} 项"
+    else:
+        s = "无"
+    if repacks:
+        shown_r = repacks if verbose else repacks[:3]
+        tail = f" 等 {len(repacks)} 项" if not verbose and len(repacks) > 3 else ""
+        s += f"（重打包: {', '.join(shown_r)}{tail}）"
+    return s
+
+
+def print_table(results: list[dict], best: dict[str, str], verbose: bool) -> None:
+    headers = ("", "input", "发布日期", "hash", "架构（台数）", "编译依赖下载", "总下载量", "引发编译的包")
+    rows = [
+        ("*" if best.get(r["input"]) == r["rev"] else " ", r["input"], r["date"], r["rev"][:12],
+         f"{p['arch']} ({len(p['hosts'])})", fmt_bytes(p["build_dl"]), fmt_bytes(p["total_dl"]), fmt_pkgs(p, verbose))
+        for r in results for p in r["plans"]
+    ]
+    widths = [max(sum(2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in cell) for cell in col) for col in zip(headers, *rows, strict=True)][:7]
+    fmt = lambda row: "  ".join(pad(row[i], widths[i], right=(i in (5, 6))) for i in range(7)) + f"  {row[7]}"
+    print("\n候选对比（排序：编译依赖下载最少 → 总下载最少 → 日期最新）", flush=True)
+    print(fmt(headers), flush=True)
+    for row in rows:
+        print(fmt(row), flush=True)
+
+
+def eval_platform_packages(kind: str, extra: tuple[str, ...]) -> dict[str, dict[str, set[str]]]:
+    attr, expr = (".#darwinConfigurations", "cs: builtins.mapAttrs (_: v: v.system.drvPath) cs") if kind == "darwin" else (
+        ".#nixosConfigurations", "cs: builtins.mapAttrs (_: v: v.config.system.build.toplevel.drvPath) cs"
+    )
+    drvs = list(json.loads(run_cmd("nix", "eval", "--json", *extra, attr, "--apply", expr)).values())
+    if not drvs:
+        return {}
+    envs = sorted({p for p in store_query("-R", *drvs) if p.endswith(".drv") and name_of(p).removesuffix(".drv") in PACKAGE_ENVS})
+    if not envs:
+        return {}
+    shown = json.loads(run_cmd("nix", "derivation", "show", *envs))
+    grouped: dict[str, dict[str, set[str]]] = {}
+    for drv_path, info in shown.get("derivations", shown).items():
+        env = name_of(drv_path).removesuffix(".drv")
+        for path in chosen_outputs(json.dumps({drv_path: info})):
+            m = PKG_RE.match(name_of(path))
+            pname, ver = (m[1], m[2]) if m else (name_of(path), "")
+            grouped.setdefault(env, {}).setdefault(pname, set()).add(ver)
+    return grouped
+
+
+def print_pkg_diff(name: str, hosts: list[str], candidate_lock: Path, verbose: bool) -> None:
+    kind = "darwin" if name == "nixpkgs-darwin" else "nixos"
+    old_p = eval_platform_packages(kind, ("--no-write-lock-file",))
+    new_p = eval_platform_packages(kind, ("--reference-lock-file", str(candidate_lock), "--no-update-lock-file"))
+    up, add, rm = set(), set(), set()
+    for env in old_p.keys() | new_p.keys():
+        om, nm = old_p.get(env, {}), new_p.get(env, {})
+        for k in om.keys() & nm.keys():
+            if om[k] != nm[k]:
+                ov = ",".join(sorted(v for v in om[k] if v)) or "?"
+                nv = ",".join(sorted(v for v in nm[k] if v)) or "?"
+                up.add(f"{k} {ov}→{nv}")
+        add.update(nm.keys() - om.keys())
+        rm.update(om.keys() - nm.keys())
+    print(f"\n包变更（{name} 全部 {len(hosts)} 台：{', '.join(hosts)}）", flush=True)
+    if not (up or add or rm):
+        print("  无包版本变化", flush=True)
+        return
+    for label, items in (("升级", sorted(up)), ("新增", sorted(add)), ("删除", sorted(rm))):
+        if items:
+            text = "、".join(items if verbose or len(items) <= 20 else items[:20])
+            if not verbose and len(items) > 20:
+                text += f" 等 {len(items)} 项（加 -v 查看全部）"
+            print(f"  {label} ({len(items)})：{text}", flush=True)
+
+
+def validate(original: bytes, candidate: dict, updates: dict[str, str]) -> None:
     expected = json.loads(original)
-    if not updates or not updates.keys() <= SAMPLES.keys():
+    if not updates or not updates.keys() <= INPUT_ARCHES.keys():
         raise ValueError("推荐记录无效，请重新扫描")
     for name, rev in updates.items():
-        locked = lock_node(expected, name)["locked"]
-        new = lock_node(candidate, name)["locked"]
+        locked, new = lock_node(expected, name)["locked"], lock_node(candidate, name)["locked"]
         if new["rev"] != rev or not re.fullmatch(r"[0-9a-f]{40}", rev):
             raise ValueError(f"{name} 写入的提交与推荐不符")
-        for key in ("rev", "lastModified", "narHash"):
-            locked[key] = new[key]
+        for k in ("rev", "lastModified", "narHash"):
+            locked[k] = new[k]
     if candidate != expected:
         raise ValueError("候选锁文件改动了推荐版本以外的字段，请重新扫描")
 
 
-def preview(original, lock, updates, groups, candidate):
+def build_lock(original: bytes, lock: dict, updates: dict[str, str], target: Path) -> bytes:
     args = ["nix", "flake", "update", *updates]
     for name, rev in updates.items():
-        print(f"{name:<15}  {rev}", flush=True)
         args.extend(override(lock, name, rev))
-    command(*args, "--output-lock-file", str(candidate))
-    data = candidate.read_bytes()
+    run_cmd(*args, "--output-lock-file", str(target))
+    data = target.read_bytes()
     validate(original, json.loads(data), updates)
-    print("\n组合预检（使用本机 Store 和缓存源）", flush=True)
-    darwin = tuple(groups["nixpkgs-darwin"].values())
-    linux = tuple(groups["nixpkgs"].values())
-    batches = [("Darwin", darwin, darwin), ("NixOS", linux, linux)]
-    _, text = evaluate(batches, ("--reference-lock-file", str(candidate), "--no-update-lock-file"))
-    print(text)
-    return sha256(data).hexdigest()
+    return data
 
 
-def apply(state, candidate, original):
-    if not state.exists() or not candidate.exists():
+def other_inputs(lock: dict) -> list[str]:
+    root_inputs = lock["nodes"][lock["root"]]["inputs"]
+    names = []
+    for name, node_id in sorted(root_inputs.items()):
+        if name in INPUT_ARCHES:
+            continue
+        orig = lock["nodes"][node_id].get("original", {})
+        if "rev" in orig or TAG_RE.match(orig.get("ref", "")):
+            continue
+        names.append(name)
+    return names
+
+
+def write_lock_atomic(original: bytes, data: bytes) -> None:
+    with TemporaryDirectory(dir=LOCK.parent) as tmp:
+        t = Path(tmp) / LOCK.name
+        t.write_bytes(data)
+        t.chmod(LOCK.stat().st_mode)
+        if LOCK.read_bytes() != original:
+            raise RuntimeError("flake.lock 已变化，请重新运行")
+        t.replace(LOCK)
+
+
+def update_others() -> None:
+    original = LOCK.read_bytes()
+    before = json.loads(original)
+    targets = other_inputs(before)
+    if not targets:
+        print("没有需要更新的非底包输入")
+        return
+    base_revs = {k: lock_node(before, k)["locked"]["rev"] for k in INPUT_ARCHES if k in before["nodes"][before["root"]]["inputs"]}
+    print(f"更新非底包输入（{len(targets)} 项）：{', '.join(targets)} ...", flush=True)
+    with TemporaryDirectory(dir=LOCK.parent) as tmp:
+        staged = Path(tmp) / LOCK.name
+        run_cmd("nix", "flake", "update", *targets, "--output-lock-file", str(staged))
+        data = staged.read_bytes()
+    after = json.loads(data)
+    for k, rev in base_revs.items():
+        if lock_node(after, k)["locked"]["rev"] != rev:
+            raise RuntimeError(f"安全校验失败：底包 {k} 被意外改动")
+    changed = [
+        (n, lock_node(before, n)["locked"], lock_node(after, n)["locked"])
+        for n in targets
+        if lock_node(before, n)["locked"].get("rev") != lock_node(after, n)["locked"].get("rev")
+    ]
+    if not changed:
+        print("非底包输入均已是最新")
+        return
+    write_lock_atomic(original, data)
+    for name, ol, nl in changed:
+        print(f"  {name:<15} {fmt_date(ol['lastModified'])} ({ol['rev'][:12]}) → {fmt_date(nl['lastModified'])} ({nl['rev'][:12]})")
+
+
+def resolve_apply_targets(saved: dict, specs: list[str]) -> dict[str, str]:
+    choices = saved.get("choices") or {k: [v] for k, v in saved["updates"].items()}
+    selected: dict[str, str] = {}
+    for spec in specs:
+        if spec in saved["updates"]:
+            matches = [(spec, saved["updates"][spec])]
+        else:
+            matches = [(n, r) for n, revs in choices.items() for r in revs if r.startswith(spec)]
+        if not matches:
+            raise RuntimeError(f"上次扫描结果中找不到匹配 {spec} 的输入或提交")
+        if len(matches) > 1:
+            raise RuntimeError(f"{spec} 匹配到多个候选：{', '.join(f'{n}:{r[:12]}' for n, r in matches)}")
+        n, r = matches[0]
+        if n in selected and selected[n] != r:
+            raise RuntimeError(f"{n} 同时指定了多个提交，请只选一个")
+        selected[n] = r
+    return selected
+
+
+def apply(state: Path, candidate: Path, original: bytes, specs: list[str]) -> None:
+    if not state.exists():
         raise RuntimeError("没有完整的预检记录，请先运行 just up-check")
     saved = json.loads(state.read_text())
     if saved["base"] != sha256(original).hexdigest():
         raise RuntimeError("flake.lock 已变化，请重新扫描")
-    data = candidate.read_bytes()
-    if saved["candidate"] != sha256(data).hexdigest():
-        raise RuntimeError("候选锁文件已损坏或过期，请重新扫描")
-    validate(original, json.loads(data), saved["updates"])
-    with TemporaryDirectory(dir=LOCK.parent) as tmp:
-        target = Path(tmp) / LOCK.name
-        target.write_bytes(data)
-        target.chmod(LOCK.stat().st_mode)
-        if LOCK.read_bytes() != original:
-            raise RuntimeError("flake.lock 已变化，请重新扫描")
-        target.replace(LOCK)
-    for name, rev in saved["updates"].items():
-        print(f"{name:<15}  {rev}")
+    old_lock = json.loads(original)
+    if specs:
+        updates = resolve_apply_targets(saved, specs)
+        with TemporaryDirectory(dir=state.parent) as tmp:
+            data = build_lock(original, old_lock, updates, Path(tmp) / "flake.lock")
+    else:
+        if not candidate.exists():
+            raise RuntimeError("没有完整的预检记录，请先运行 just up-check")
+        data = candidate.read_bytes()
+        if saved["candidate"] != sha256(data).hexdigest():
+            raise RuntimeError("候选锁文件已损坏或过期，请重新扫描")
+        updates = saved["updates"]
+        validate(original, json.loads(data), updates)
+    new_lock = json.loads(data)
+    write_lock_atomic(original, data)
+    for name, rev in updates.items():
+        ol, nl = lock_node(old_lock, name)["locked"], lock_node(new_lock, name)["locked"]
+        print(f"{name:<15} {fmt_date(ol['lastModified'])} ({ol['rev'][:12]}) → {fmt_date(nl['lastModified'])} ({rev[:12]})")
     state.unlink(missing_ok=True)
     candidate.unlink(missing_ok=True)
+    update_others()
     print("已更新 flake.lock")
 
 
-def main():
-    parser = argparse.ArgumentParser(prog="just up-check", description="从新到旧预检官方发布点。首次运行可能下载多份 nixpkgs 源码。")
-    parser.add_argument("input", nargs="?", choices=SAMPLES, help="默认分别检查两个输入")
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="just up-check", description="按架构对比官方发布点的编译依赖下载量与总下载量，优先推荐最省流量的提交。")
+    parser.add_argument("targets", nargs="*", help="扫描模式：输入名 (nixpkgs / nixpkgs-darwin)；--apply 模式：可选输入名或 hash 前缀")
     parser.add_argument("-n", type=int, help="每个频道最多检查的发布点数，默认 6")
-    parser.add_argument("--apply", action="store_true", help="写入本工作区上次预检通过的候选锁文件")
+    parser.add_argument("-v", "--verbose", action="store_true", help="显示完整的编译包与升级包清单")
+    parser.add_argument("--apply", action="store_true", help="写入上次预检推荐的底包，并自动更新其余非底包输入到最新")
+    parser.add_argument("--others", action="store_true", help="只更新非底包输入（排除 nixpkgs 与 nixpkgs-darwin）")
     parser.add_argument("--debug", action="store_true", help="显示命令、耗时和错误详情")
     args = parser.parse_args()
     if args.n is not None and args.n < 1:
         parser.error("-n 必须是正整数")
-    if args.apply and (args.input or args.n):
-        parser.error("--apply 只使用上次推荐，不接受输入名或 -n")
+    if (args.apply or args.others) and args.n:
+        parser.error("--apply / --others 不接受 -n")
+    if args.others and (args.apply or args.targets):
+        parser.error("--others 不能与其他参数混用")
     logging.basicConfig(level=logging.DEBUG if args.debug else logging.WARNING, format="%(message)s")
-    state = Path(command("git", "rev-parse", "--git-path", "up-check.json").stdout.strip())
+
+    if args.others:
+        return update_others()
+
+    state = Path(run_cmd("git", "rev-parse", "--git-path", "up-check.json").strip())
     candidate = state.with_suffix(".lock")
     original = LOCK.read_bytes()
     if args.apply:
-        return apply(state, candidate, original)
+        return apply(state, candidate, original, args.targets)
+    if len(args.targets) > 1 or (args.targets and args.targets[0] not in INPUT_ARCHES):
+        parser.error(f"输入名只接受：{' / '.join(INPUT_ARCHES)}")
 
     state.unlink(missing_ok=True)
     candidate.unlink(missing_ok=True)
     lock = json.loads(original)
-    groups = targets()
-    updates = {}
-    for name in [args.input] if args.input else SAMPLES:
-        node = lock_node(lock, name)
-        candidates = revisions(node["original"]["ref"], args.n or 6)
-        rev = select(name, lock, groups, candidates)
-        if rev != node["locked"]["rev"]:
-            updates[name] = rev
+    raw_hosts = json.loads(run_cmd("nix", "eval", "--impure", "--json", "--expr", HOSTS_EXPR))
+    by_arch: dict[str, dict[str, str]] = {}
+    by_kind: dict[str, list[str]] = {"darwin": [], "nixos": []}
+    for h, info in raw_hosts.items():
+        if info["type"] not in ATTRS or not info["system"]:
+            continue
+        t = f".#deploy.nodes.{h}.profiles.system.path" if info["deploy"] else ".#" + ATTRS[info["type"]].format(h).removesuffix(".drvPath")
+        by_arch.setdefault(info["system"], {})[h] = t
+        by_kind[info["type"]].append(h)
+
+    print("当前状态", flush=True)
+    names = [args.targets[0]] if args.targets else list(INPUT_ARCHES)
+    all_rows, updates, choices = [], {}, {}
+    for name in names:
+        rows = scan_input(name, lock, by_arch, args.n or 6)
+        if rows:
+            all_rows.extend(rows)
+            updates[name] = rows[0]["rev"]
+            choices[name] = [r["rev"] for r in rows]
     if not updates:
-        print("没有可用更新")
+        print("\n没有可用更新")
         return
+
+    print_table(all_rows, updates, args.verbose)
     with TemporaryDirectory(dir=state.parent) as tmp:
         staged = Path(tmp) / "flake.lock"
-        digest = preview(original, lock, updates, groups, staged)
+        data = build_lock(original, lock, updates, staged)
+        new_lock = json.loads(data)
+        print("\n拟更新", flush=True)
+        for name, rev in updates.items():
+            ol, nl = lock_node(lock, name)["locked"], lock_node(new_lock, name)["locked"]
+            days = round((nl["lastModified"] - ol["lastModified"]) / 86400)
+            print(f"  {name:<15} {fmt_date(ol['lastModified'])} ({ol['rev'][:12]}) → {fmt_date(nl['lastModified'])} ({rev[:12]})  {'+' if days >= 0 else ''}{days} 天", flush=True)
+        for name in updates:
+            print_pkg_diff(name, sorted(by_kind["darwin" if name == "nixpkgs-darwin" else "nixos"]), staged, args.verbose)
         if LOCK.read_bytes() != original:
             raise RuntimeError("flake.lock 已变化，请重新扫描")
         staged.replace(candidate)
-    state.write_text(json.dumps({"base": sha256(original).hexdigest(), "candidate": digest, "updates": updates}))
-    print("确认后运行 just up-check --apply")
+
+    state.write_text(json.dumps({"base": sha256(original).hexdigest(), "candidate": sha256(data).hexdigest(), "updates": updates, "choices": choices}))
+    print("\n确认后运行 just up-check --apply（会同时更新其余非底包输入；只更其中一个底包：--apply <input名|hash>）")
 
 
 if __name__ == "__main__":

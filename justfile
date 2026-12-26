@@ -49,11 +49,11 @@ gen-image *args:
 deploy-diff *hosts:
     @{{ justfile_directory() }}/utils/script/just/deploy_diff.py {{ hosts }}
 
-[doc('先 deploy-diff（默认跳过 comin 节点），确认后并发部署免交互主机并同步预热交互主机、逐台激活、滚动部署 k3s，用法: just deploy-all [主机...]')]
+[doc('先 deploy-diff（默认跳过 comin 节点，加 --keep 保留），确认后并发部署免交互主机并同步预热交互主机、逐台激活、滚动部署 k3s，用法: just deploy-all [--keep] [主机...]')]
 [group('build')]
 [macos]
-deploy-all *hosts:
-    @{{ justfile_directory() }}/utils/script/just/deploy_diff.py --deploy {{ hosts }}
+deploy-all *args:
+    @{{ justfile_directory() }}/utils/script/just/deploy_diff.py --deploy "$@"
 
 # 格式化
 [group('flake')]
@@ -222,12 +222,12 @@ hm-timing *args:
 check-ifd *args:
     @{{ justfile_directory() }}/utils/script/just/check_ifd.py {{ args }}
 
-# 更新整个输入
+# 更新非底包输入（排除 nixpkgs 与 nixpkgs-darwin；底包请用 just up-check）
 [group('flake')]
 up:
-    @nix flake update
+    @{{ justfile_directory() }}/utils/script/just/up_check.py --others
 
-[doc('按构建计划推荐近期 nixpkgs 发布点，--apply 写入上次推荐的提交')]
+[doc('按编译依赖下载量与总下载量对比 nixpkgs 发布点，--apply [input|hash] 写入并更新其余输入')]
 [group('flake')]
 up-check *args:
     @{{ justfile_directory() }}/utils/script/just/up_check.py "$@"
