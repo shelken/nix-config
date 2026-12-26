@@ -8,7 +8,6 @@ on:
       - modules/features/ai/omp/plugins/package.json
       - modules/features/ai/omp/extensions/**
       - modules/features/ai/omp/config.yml
-      - utils/script/ai_prompt_diff.ts
       - utils/script/ai_prompt_probe.ts
       - .github/workflows/ai-plugin-prompt-diff.yml
 
@@ -26,12 +25,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
       - name: Detect affected harnesses
         id: filter
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -47,6 +40,22 @@ jobs:
               - 'modules/features/ai/omp/extensions/**'
               - 'modules/features/ai/omp/config.yml'
 
+      - name: Checkout base
+        if: steps.filter.outputs.pi == 'true' || steps.filter.outputs.omp == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+
+      - name: Checkout head
+        if: steps.filter.outputs.pi == 'true' || steps.filter.outputs.omp == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          persist-credentials: false
+
       - name: Setup Bun
         if: steps.filter.outputs.pi == 'true' || steps.filter.outputs.omp == 'true'
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -61,7 +70,7 @@ jobs:
         if: steps.filter.outputs.omp == 'true'
         run: bun add -g @oh-my-pi/pi-coding-agent
 
-      - name: Compute system prompt diff
+      - name: Dump prompts and build diff report
         if: steps.filter.outputs.pi == 'true' || steps.filter.outputs.omp == 'true'
         env:
           PI_CHANGED: ${{ steps.filter.outputs.pi }}
@@ -70,20 +79,148 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          targets=""
-          if [[ "$PI_CHANGED" == "true" ]]; then targets="pi"; fi
-          if [[ "$OMP_CHANGED" == "true" ]]; then targets="${targets:+$targets,}omp"; fi
-          bun utils/script/ai_prompt_diff.ts \
-            --base "$BASE_SHA" \
-            --head "$HEAD_SHA" \
-            --targets "$targets" \
-            --output "$RUNNER_TEMP/prompt-diff.md" \
-            --summary "$GITHUB_STEP_SUMMARY" \
-            --run-url "$RUN_URL"
+          set -euo pipefail
+          PROBE="$PWD/head/utils/script/ai_prompt_probe.ts"
+          WORK="$RUNNER_TEMP/prompt-diff"
+          EMPTY_CWD="$WORK/cwd"
+          BUN_CACHE="$WORK/bun-cache"
+          ATTRS="$WORK/gitattributes"
+          FULL="$WORK/full.md"
+          COMMENT="$RUNNER_TEMP/comment.md"
+          mkdir -p "$EMPTY_CWD" "$BUN_CACHE"
+          printf '*.md diff=prompt\n' > "$ATTRS"
+
+          run_probe() {
+            local target="$1" side="$2" tree="$PWD/$2"
+            local home="$WORK/$target-$side/home" out="$WORK/$target-$side/out"
+            mkdir -p "$home" "$out"
+            if [[ "$target" == "pi" ]]; then
+              mkdir -p "$home/.pi/agent/extensions"
+              [[ -f "$tree/modules/features/ai/pi/settings.json" ]] && cp "$tree/modules/features/ai/pi/settings.json" "$home/.pi/agent/"
+              [[ -d "$tree/modules/features/ai/pi/extensions" ]] && rsync -a --exclude='*.test.ts' --exclude='*.md' "$tree/modules/features/ai/pi/extensions/" "$home/.pi/agent/extensions/"
+              [[ -f "$tree/modules/features/ai/omp/extensions/subdir-context.ts" ]] && cp "$tree/modules/features/ai/omp/extensions/subdir-context.ts" "$home/.pi/agent/extensions/"
+              [[ -d "$tree/modules/features/ai/omp/extensions/guard" ]] && rsync -a --exclude='*.test.ts' --exclude='*.md' "$tree/modules/features/ai/omp/extensions/guard/" "$home/.pi/agent/extensions/guard/"
+              (cd "$EMPTY_CWD" && HOME="$home" XDG_DATA_HOME="$home/.local/share" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
+                BUN_INSTALL_CACHE_DIR="$BUN_CACHE" GIT_TERMINAL_PROMPT=0 AI_PROMPT_PROBE_OUT_DIR="$out" AI_PROMPT_PROBE_HOME="$home" \
+                pi -p --no-session --no-mcp --agent-dir "$home/.pi/agent" --provider openai --model gpt-5 --api-key dummy -e "$PROBE" "hi" \
+                >"$out/run.log" 2>&1 || true)
+            else
+              mkdir -p "$home/.omp/plugins" "$home/.omp/agent/extensions"
+              if [[ -f "$tree/modules/features/ai/omp/plugins/package.json" ]]; then
+                cp "$tree/modules/features/ai/omp/plugins/package.json" "$home/.omp/plugins/"
+                GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=2 \
+                  GIT_CONFIG_KEY_0=url.https://github.com/.insteadOf GIT_CONFIG_VALUE_0=git+ssh://git@github.com/ \
+                  GIT_CONFIG_KEY_1=url.https://github.com/.insteadOf GIT_CONFIG_VALUE_1=ssh://git@github.com/ \
+                  BUN_INSTALL_CACHE_DIR="$BUN_CACHE" bun install --cwd "$home/.omp/plugins" --silent >"$out/run.log" 2>&1 || true
+              fi
+              [[ -f "$tree/modules/features/ai/omp/config.yml" ]] && cp "$tree/modules/features/ai/omp/config.yml" "$home/.omp/agent/"
+              [[ -d "$tree/modules/features/ai/omp/extensions" ]] && rsync -a --exclude='*.test.ts' --exclude='*.md' "$tree/modules/features/ai/omp/extensions/" "$home/.omp/agent/extensions/"
+              (cd "$EMPTY_CWD" && HOME="$home" XDG_DATA_HOME="$home/.local/share" XDG_CONFIG_HOME="$home/.config" XDG_CACHE_HOME="$home/.cache" \
+                BUN_INSTALL_CACHE_DIR="$BUN_CACHE" GIT_TERMINAL_PROMPT=0 AI_PROMPT_PROBE_OUT_DIR="$out" AI_PROMPT_PROBE_HOME="$home" \
+                omp -p --no-session --only-mcp "" --no-lsp --model openai/gpt-5 --api-key dummy -e "$PROBE" "hi" \
+                >>"$out/run.log" 2>&1 || true)
+            fi
+          }
+
+          diff_pair() {
+            local b="$1" h="$2" dst="$3"
+            fold -s -w 100 "$b" | sed 's/ *$//' > "$dst.base.md"
+            fold -s -w 100 "$h" | sed 's/ *$//' > "$dst.head.md"
+            git -c "core.attributesfile=$ATTRS" -c 'diff.prompt.xfuncname=^(#+ .*|<[a-zA-Z0-9_-]+>)$' \
+              diff --no-index -U3 "$dst.base.md" "$dst.head.md" | sed -n '/^@@ /,$p' > "$dst.diff" || true
+            git diff --no-index --numstat "$dst.base.md" "$dst.head.md" | awk 'NR==1{print $1, $2}' > "$dst.stat" || true
+          }
+
+          render_block() {
+            local title="$1" diff_file="$2" stat_file="$3" limit="$4"
+            local add del lines open_attr=""
+            read -r add del < "$stat_file" || true
+            add="${add:-0}"; del="${del:-0}"
+            lines="$(wc -l < "$diff_file" | tr -d ' ')"
+            if (( lines <= limit )); then open_attr=" open"; fi
+            printf '<details%s>\n<summary><b>%s</b>（<code>+%s / -%s</code> 行）</summary>\n\n`````diff\n' "$open_attr" "$title" "$add" "$del"
+            cat "$diff_file"
+            printf '\n`````\n\n</details>\n\n'
+          }
+
+          targets=()
+          [[ "$PI_CHANGED" == "true" ]] && targets+=(pi)
+          [[ "$OMP_CHANGED" == "true" ]] && targets+=(omp)
+
+          rows=""
+          body=""
+          for t in "${targets[@]}"; do
+            run_probe "$t" base
+            run_probe "$t" head
+            b_out="$WORK/$t-base/out"
+            h_out="$WORK/$t-head/out"
+            if [[ ! -f "$b_out/system-prompt.md" || ! -f "$h_out/system-prompt.md" ]]; then
+              rows+="| **\`$t\`** | ⚠️ 采样失败 | - | - |\n"
+              body+=$'\n'"### \`$t\`"$'\n\n'"> [!WARNING]"$'\n'"> 探针采样失败，日志见 [Workflow Run]($RUN_URL)。"$'\n'
+              continue
+            fi
+            diff_pair "$b_out/system-prompt.md" "$h_out/system-prompt.md" "$WORK/$t-prompt"
+            diff_pair "$b_out/tools.md" "$h_out/tools.md" "$WORK/$t-tools"
+            b_ch="$(wc -c < "$b_out/system-prompt.md" | tr -d ' ')"
+            h_ch="$(wc -c < "$h_out/system-prompt.md" | tr -d ' ')"
+            d_ch=$(( h_ch - b_ch ))
+            d_tok=$(( d_ch / 4 ))
+            read -r p_add p_del < "$WORK/$t-prompt.stat" || true
+            read -r t_add t_del < "$WORK/$t-tools.stat" || true
+            p_add="${p_add:-0}"; p_del="${p_del:-0}"; t_add="${t_add:-0}"; t_del="${t_del:-0}"
+            b_tc="$(cat "$b_out/tool-count")"; h_tc="$(cat "$h_out/tool-count")"
+            secs="$(awk -v bt='`' '/^@@ .+ @@ .+/{sub(/^@@ .+ @@ /, ""); if (!seen[$0]++ && ++n <= 4) out = out (out ? " " : "") bt $0 bt} END{print out ? out : "-"}' "$WORK/$t-prompt.diff")"
+            if (( d_ch == 0 && p_add == 0 && p_del == 0 )); then
+              p_cell="\`$h_ch\`（无变化）"
+            else
+              p_cell="\`$b_ch → $h_ch\` (**\`$(printf '%+d' "$d_ch")\`** / \`~$(printf '%+d' "$d_tok") tok\`, \`+$p_add/-$p_del\` 行)"
+            fi
+            if (( t_add == 0 && t_del == 0 )); then
+              t_cell="\`$h_tc\`（无变化）"
+            else
+              t_cell="\`$b_tc → $h_tc\`（\`+$t_add/-$t_del\` 行）"
+            fi
+            rows+="| **\`$t\`** | $p_cell | $secs | $t_cell |\n"
+            body+=$'\n'"### \`$t\`"$'\n\n'
+            if [[ ! -s "$WORK/$t-prompt.diff" && ! -s "$WORK/$t-tools.diff" ]]; then
+              body+="> [!NOTE]"$'\n'"> 系统提示词与活跃工具均无变化。"$'\n'
+            else
+              if [[ -s "$WORK/$t-prompt.diff" ]]; then
+                body+="$(render_block "系统提示词 Diff（按 100 列软折行）" "$WORK/$t-prompt.diff" "$WORK/$t-prompt.stat" 45)"
+              else
+                body+="> [!NOTE]"$'\n'"> 系统提示词正文无变化（仅活跃工具变动）。"$'\n\n'
+              fi
+              if [[ -s "$WORK/$t-tools.diff" ]]; then
+                body+="$(render_block "活跃工具描述 Diff" "$WORK/$t-tools.diff" "$WORK/$t-tools.stat" 25)"
+              fi
+            fi
+          done
+
+          {
+            cat <<EOF
+          ## 🧩 AI 插件系统提示词变更
+
+          > [!TIP]
+          > 基线 \`${BASE_SHA:0:7}\` → \`${HEAD_SHA:0:7}\`｜隔离空工作区（仅含插件与内置扩展，不含本机 \`AGENTS.md\` / 全局 skills / MCP）｜基准模型 \`openai/gpt-5\`
+
+          | Harness | 系统提示词 | 受影响区块 | 活跃工具 |
+          | --- | --- | --- | --- |
+          EOF
+            printf '%b' "$rows"
+            printf '%s\n' "$body"
+          } > "$FULL"
+
+          cat "$FULL" >> "$GITHUB_STEP_SUMMARY"
+          if (( $(wc -c < "$FULL") > 60000 )); then
+            head -c 59000 "$FULL" > "$COMMENT"
+            printf '\n\n> [!WARNING]\n> 完整 diff 超过评论字数上限，请查看 [Job Summary](%s)。\n' "$RUN_URL" >> "$COMMENT"
+          else
+            cp "$FULL" "$COMMENT"
+          fi
 
       - name: Post or update PR comment
         if: steps.filter.outputs.pi == 'true' || steps.filter.outputs.omp == 'true'
         uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe # v4.0.2
         with:
           header: ai-plugin-prompt-diff
-          path: ${{ runner.temp }}/prompt-diff.md
+          path: ${{ runner.temp }}/comment.md

@@ -1,14 +1,14 @@
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
-type ToolLike = { name?: string; description?: string }
-type AgentApi = {
-  on: (event: string, handler: (event: unknown, ctx: unknown) => void) => void
-  getAllTools?: () => ToolLike[]
+type Tool = { name?: string; description?: string }
+type Api = {
+  on: (event: string, fn: (_e: unknown, ctx: unknown) => void) => void
+  getAllTools?: () => Tool[]
   getActiveTools?: () => string[]
 }
 
-const safeReal = (p: string): string => {
+const real = (p: string) => {
   try {
     return realpathSync(p)
   } catch {
@@ -16,44 +16,37 @@ const safeReal = (p: string): string => {
   }
 }
 
-export default function (pi: AgentApi): void {
-  pi.on("agent_start", (_event, ctx) => {
-    const outDir = process.env.AI_PROMPT_PROBE_OUT_DIR
-    if (!outDir) process.exit(2)
-    const raw = (
-      ctx as { getSystemPrompt?: () => string | string[] } | undefined
-    )?.getSystemPrompt?.()
+export default function (pi: Api): void {
+  pi.on("agent_start", (_e, ctx) => {
+    const out = process.env.AI_PROMPT_PROBE_OUT_DIR
+    if (!out) process.exit(2)
     const home = process.env.AI_PROMPT_PROBE_HOME ?? process.env.HOME ?? ""
     const cwd = process.cwd()
     const pairs: Array<[string, string]> = [
-      [safeReal(cwd), "<CWD>"],
+      [real(cwd), "<CWD>"],
       [cwd, "<CWD>"],
-      [safeReal(home), "<HOME>"],
+      [real(home), "<HOME>"],
       [home, "<HOME>"],
     ]
     const clean = (s: string) =>
-      pairs.reduce((acc, [from, to]) => (from.length > 1 ? acc.split(from).join(to) : acc), s)
-
+      pairs.reduce((acc, [a, b]) => (a.length > 1 ? acc.split(a).join(b) : acc), s)
+    const raw = (ctx as { getSystemPrompt?: () => string | string[] })?.getSystemPrompt?.()
     const prompt = `${clean(Array.isArray(raw) ? raw.join("\n\n") : String(raw ?? "")).trimEnd()}\n`
-    const activeSet = pi.getActiveTools ? new Set(pi.getActiveTools()) : null
-    const activeTools = (pi.getAllTools?.() ?? [])
+    const active = pi.getActiveTools ? new Set(pi.getActiveTools()) : null
+    const tools = (pi.getAllTools?.() ?? [])
       .filter(
         (t): t is { name: string; description?: string } =>
-          Boolean(t.name) && (!activeSet || activeSet.has(t.name!)),
+          Boolean(t.name) && (!active || active.has(t.name!)),
       )
-      .map((t) => ({ name: t.name, description: clean(String(t.description ?? "")).trim() }))
       .sort((a, b) => a.name.localeCompare(b.name))
 
-    mkdirSync(outDir, { recursive: true })
-    writeFileSync(join(outDir, "system-prompt.md"), prompt)
+    mkdirSync(out, { recursive: true })
+    writeFileSync(join(out, "system-prompt.md"), prompt)
     writeFileSync(
-      join(outDir, "tools.md"),
-      `${activeTools.map((t) => `## ${t.name}\n\n${t.description}`).join("\n\n")}\n`,
+      join(out, "tools.md"),
+      `${tools.map((t) => `## ${t.name}\n\n${clean(String(t.description ?? "")).trim()}`).join("\n\n")}\n`,
     )
-    writeFileSync(
-      join(outDir, "meta.json"),
-      JSON.stringify({ systemPromptChars: prompt.length, activeTools }, null, 2),
-    )
+    writeFileSync(join(out, "tool-count"), `${tools.length}\n`)
     process.exit(0)
   })
 }
