@@ -14,6 +14,7 @@
 
 - 未经用户允许，不使用 `just sw/bd`（nix-darwin 范围变更）与 `just hm/hmb/hm-build`（home-manager 范围变更）
 - 安装包的方式必须与用户确认
+- `niks3` 缓存仅推送无上游签名的本机编译产物，禁止推送整系统闭包，禁止创建 `pin`
 - 执行任何 nix 操作（eval/build）前，确保新增或删除的文件已被 git 跟踪
 - 无 `secrets.nix` 权限时做语法或模块求值校验，使用 `--override-input secrets path:./tests/stub-secrets`（默认部署路径不变，见 `tests/stub-secrets/README.md`）
 - 新增或调整软件配置前，先读 `docs/agents/software-config.md`

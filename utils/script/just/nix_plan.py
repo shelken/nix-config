@@ -128,6 +128,8 @@ def merge_attrs(drv: dict) -> dict:
 def is_build_env(drv: dict, attrs: dict) -> bool:
     if attrs.get("paths") or attrs.get("pkgs"):
         return True
+    if attrs.get("pathsToLink") and ("manifest" in attrs or "chosenOutputs" in attrs):
+        return True
     return any("buildenv" in str(a) for a in (drv.get("args") or []))
 
 
@@ -209,10 +211,37 @@ def classify_built(drvs: dict[str, dict]) -> BuiltPlan:
     return result
 
 
+def compiled_outputs(target: str) -> list[str]:
+    res = subprocess.run(
+        ["nix", "path-info", "-r", "--json", "--json-format", "2", target],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0:
+        sys.stderr.write(res.stderr)
+        sys.exit(res.returncode)
+    raw = json.loads(res.stdout)
+    info = raw.get("info", raw)
+    drv_to_outs: dict[str, list[str]] = {}
+    for out_key, entry in info.items():
+        if entry.get("signatures") or not entry.get("deriver"):
+            continue
+        drv_to_outs.setdefault(to_store_path(entry["deriver"]), []).append(to_store_path(out_key))
+    drvs = {}
+    for drv_path, drv in load_derivations(list(drv_to_outs)).items():
+        attrs = merge_attrs(drv)
+        if attrs.get("allowSubstitutes") in ("", False, "0") or attrs.get("preferLocalBuild") in ("1", True):
+            continue
+        drvs[drv_path] = drv
+    classified = classify_built(drvs)
+    return sorted({out for drv_path in classified.compile_drvs for out in drv_to_outs[drv_path]})
+
+
 def usage() -> None:
     print(
         "用法: nix_plan.py <主机> [system|home|deploy]\n"
-        "      nix_plan.py --installable <flake 安装目标>\n\n"
+        "      nix_plan.py --installable <flake 安装目标>\n"
+        "      nix_plan.py --compiled <Store 路径或 flake 安装目标>\n\n"
         "  system  darwin 或 NixOS 系统（默认）\n"
         "  home    该主机的 Home Manager 激活包（just hm 构建的内容）\n"
         "  deploy  deploy-rs 部署 profile（含激活器）",
@@ -419,6 +448,14 @@ def format_causes(roots: list[str]) -> str:
 
 
 def main() -> None:
+    if len(sys.argv) >= 2 and sys.argv[1] == "--compiled":
+        if len(sys.argv) != 3 or not sys.argv[2]:
+            usage()
+            sys.exit(1)
+        for path in compiled_outputs(sys.argv[2]):
+            print(path)
+        return
+
     installable, host, meta = resolve_installable(sys.argv[1:])
     if meta:
         os.makedirs(CONTROL_DIR, exist_ok=True)
