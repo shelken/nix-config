@@ -1,18 +1,31 @@
-{ config, lib, ... }:
+{ config, ... }:
 let
   inherit (config.flake.modules) nixos;
 in
 {
-  flake.modules.nixos.vps = {
-    imports = [
-      nixos.server
-      nixos.tailscale
-    ];
+  flake.modules.nixos.vps =
+    { config, lib, ... }:
+    {
+      imports = [
+        nixos.server
+        nixos.tailscale
+      ];
 
-    shelken.tailscale.authTags = [ "tag:vps" ];
-    services.openssh = {
-      ports = [ 60223 ];
-      openFirewall = lib.mkForce false;
+      assertions = [
+        {
+          assertion = !config.networking.nftables.flushRuleset;
+          message = "vps: 不得开启 nftables.flushRuleset，否则重载防火墙会清空 Tailscale、Docker 或 Cilium 自建表";
+        }
+      ];
+
+      shelken.tailscale.authTags = [ "tag:vps" ];
+      networking.nftables = {
+        enable = true;
+        flushRuleset = false;
+      };
+      services.openssh = {
+        ports = [ 60223 ];
+        openFirewall = lib.mkForce false;
+      };
     };
-  };
 }

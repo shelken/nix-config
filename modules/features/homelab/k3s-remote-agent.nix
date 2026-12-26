@@ -78,8 +78,11 @@
               message = "k3s-remote-agent: kubelet 默认拒绝在开启 swap 时启动，不得启用 zramSwap 或 swapDevices";
             }
             {
-              assertion = config.networking.nftables.enable;
-              message = "k3s-remote-agent: 必须启用 networking.nftables，trustedInterfaces 通配符与 wg-tailscale-guard 表依赖 nftables 后端";
+              assertion =
+                config.networking.nftables.enable
+                && !config.networking.nftables.flushRuleset
+                && (!config.networking.firewall.enable || config.networking.firewall.backend == "nftables");
+              message = "k3s-remote-agent: 必须启用 nftables 防火墙后端且关闭 flushRuleset（lxc* 通配符、wg-tailscale-guard 表与 Cilium/Tailscale 动态表依赖此配置）";
             }
             {
               assertion = options ? sops;
