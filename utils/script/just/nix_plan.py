@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """构建前摘要：统计待构建派生、待下载路径与工具链引入源。"""
 
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, field
 import json
 import os
 import re
 import subprocess
 import sys
-from concurrent.futures import Future, ThreadPoolExecutor
 
 import deploy_diff as dd
 
@@ -18,8 +19,11 @@ CC_STDENV_RE = re.compile(r"^stdenv-(linux|darwin)(?!-no-cc)")
 COMPILER_INPUT_RE = re.compile(
     r"^(rustc|cargo|go|ghc|swift|swiftc|swiftpm|zig|gcc|clang|nodejs|openjdk|jdk|gradle|maven|cmake|meson|ninja|dotnet-sdk)(-wrapper|-wrapped)?-[0-9]"
 )
+EXTRA_BUILD_TOOL_RE = re.compile(
+    r"^(gnumake|autoconf|automake|autoreconf-hook|libtool|pkg-config|scons|bazel)(-wrapper|-wrapped)?-[0-9]"
+)
 TOOLCHAIN_DRV_RE = re.compile(
-    r"^(rustc|cargo|llvm|clang|gcc|go|ghc|swift|swiftc|swiftpm|swift-build|zig|cmake|meson|ninja|openjdk|jdk|gradle|maven|nodejs|dotnet-sdk|dotnet-runtime|stdenv-(linux|darwin)(?!-no-cc))"
+    r"^(?:(?:rustc|cargo|llvm|clang|gcc|go|ghc|swift|swiftc|swiftpm|swift-build|zig|cmake|meson|ninja|openjdk|jdk|gradle|maven|nodejs|dotnet-sdk|dotnet-runtime)(?:-wrapper|-wrapped|-auditable)?-[0-9]|stdenv-(?:linux|darwin)(?!-no-cc)$)"
 )
 LANG_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(^| )(rustc|cargo)-"), "rust"),
@@ -33,12 +37,27 @@ LANG_RULES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(^| )(gcc|clang)(-wrapper)?-[0-9]"), "c/c++"),
     (re.compile(r"(^| )stdenv-(linux|darwin)(?!-no-cc)"), "c/c++"),
 ]
+BINARY_ARCHIVE_SUFFIXES = (".pkg", ".dmg", ".deb", ".rpm", ".appimage")
+BUILD_COMMAND = re.compile(
+    r"(?<![\w-])make(?![\w-])|\b(?:c|g|clang)\+\+|"
+    r"\b(?:CC|CXX|NIX_CC|cc|gcc|clang|gmake|cmake|ninja|cargo|rustc|go build|swiftc|zig)\b"
+)
 BUILD_TOOL_ATTRS = (
     "nativeBuildInputs",
     "depsBuildBuild",
     "depsBuildTarget",
     "propagatedNativeBuildInputs",
 )
+CONTROL_DIR = "/tmp/nix-plan-ssh"
+
+
+@dataclass
+class BuiltPlan:
+    builds: list[tuple[str, str]] = field(default_factory=list)
+    compile_drvs: dict[str, dict] = field(default_factory=dict)
+    repack_drvs: set[str] = field(default_factory=set)
+    n_fetch: int = 0
+    n_gen: int = 0
 
 
 def strip_store_name(path: str) -> str:
@@ -51,18 +70,154 @@ def to_store_path(path: str) -> str:
     return path if path.startswith("/nix/store/") else f"/nix/store/{path}"
 
 
+def parse_dry_run(output: str) -> tuple[list[str], list[str], str]:
+    built_drvs: list[str] = []
+    fetched: list[str] = []
+    fetch_summary = ""
+    section = ""
+    for line in output.splitlines():
+        if line.endswith("will be built:"):
+            section = "build"
+            continue
+        m = re.search(r"will be fetched \(([^)]+)\):", line)
+        if m:
+            fetch_summary = m.group(1)
+            section = "fetch"
+            continue
+        if line.endswith("will be fetched:"):
+            section = "fetch"
+            continue
+        stripped = line.strip()
+        if stripped.startswith("/nix/store/"):
+            if section == "build":
+                built_drvs.append(stripped)
+            elif section == "fetch":
+                fetched.append(stripped)
+        elif stripped == "":
+            section = ""
+
+    return built_drvs, fetched, fetch_summary
+
+
+def load_derivations(drv_paths: list[str]) -> dict[str, dict]:
+    existing = [p for p in dict.fromkeys(drv_paths) if os.path.exists(p)]
+    if not existing:
+        return {}
+    res = subprocess.run(["nix", "derivation", "show", *existing], capture_output=True, text=True)
+    if res.returncode != 0:
+        return {}
+    raw = json.loads(res.stdout)
+    drvs = raw.get("derivations", raw)
+    return {to_store_path(k): v for k, v in drvs.items()}
+
+
+def get_input_drvs(drv: dict) -> list[str]:
+    inputs = drv.get("inputs", {}).get("drvs")
+    if inputs is None:
+        inputs = drv.get("inputDrvs", {})
+    return [to_store_path(k) for k in inputs.keys()]
+
+
+def merge_attrs(drv: dict) -> dict:
+    attrs = dict(drv.get("env") or {})
+    if isinstance(drv.get("structuredAttrs"), dict):
+        attrs.update(drv["structuredAttrs"])
+    return attrs
+
+
+def is_build_env(drv: dict, attrs: dict) -> bool:
+    if attrs.get("paths") or attrs.get("pkgs"):
+        return True
+    return any("buildenv" in str(a) for a in (drv.get("args") or []))
+
+
+def extract_build_tools(drv: dict, attrs: dict) -> list[str]:
+    names: list[str] = []
+    stdenv = attrs.get("stdenv")
+    if isinstance(stdenv, str) and stdenv:
+        names.append(strip_store_name(stdenv))
+    for key in BUILD_TOOL_ATTRS:
+        val = attrs.get(key)
+        if isinstance(val, list):
+            names.extend(strip_store_name(str(x)) for x in val if x)
+        elif isinstance(val, str) and val.strip():
+            names.extend(strip_store_name(x) for x in val.split())
+    if not attrs.get("buildCommand") and not is_build_env(drv, attrs):
+        val = attrs.get("buildInputs")
+        if isinstance(val, list):
+            names.extend(strip_store_name(str(x)) for x in val if x)
+        elif isinstance(val, str) and val.strip():
+            names.extend(strip_store_name(x) for x in val.split())
+    return names
+
+
+def detect_lang(tool_names: list[str]) -> str:
+    joined = " ".join(tool_names)
+    for pattern, lang in LANG_RULES:
+        if pattern.search(joined):
+            return lang
+    return "其他"
+
+
+def is_binary_repack(attrs: dict, tools: list[str]) -> bool:
+    sources = attrs.get("srcs") or attrs.get("src")
+    if not sources:
+        return False
+    for src in sources.split() if isinstance(sources, str) else sources:
+        path = str(src).lower()
+        if not path.endswith(BINARY_ARCHIVE_SUFFIXES) or path.endswith((".src.rpm", ".nosrc.rpm")):
+            return False
+    if any(attrs.get(k) for k in ("buildInputs", "propagatedBuildInputs", "buildCommand")):
+        return False
+    if any(COMPILER_INPUT_RE.match(tool) or EXTRA_BUILD_TOOL_RE.match(tool) for tool in tools):
+        return False
+    for key, value in attrs.items():
+        if not value:
+            continue
+        if key.endswith("Phases"):
+            return False
+        if key == "phases":
+            phases = value.split() if isinstance(value, str) else value
+            if set(phases) - {"unpackPhase", "patchPhase", "installPhase", "fixupPhase", "installCheckPhase", "distPhase"}:
+                return False
+        if key in ("configurePhase", "buildPhase") and str(value).strip() not in (":", "true"):
+            return False
+        is_script = key.endswith(("Phase", "Cmd")) or key.startswith(("pre", "post")) or key == "setSourceRoot"
+        if is_script and isinstance(value, str) and BUILD_COMMAND.search(value):
+            return False
+    return True
+
+
+def classify_built(drvs: dict[str, dict]) -> BuiltPlan:
+    result = BuiltPlan()
+    for path, drv in drvs.items():
+        attrs = merge_attrs(drv)
+        if attrs.get("outputHash"):
+            result.n_fetch += 1
+            continue
+        if is_build_env(drv, attrs):
+            result.n_gen += 1
+            continue
+        tools = extract_build_tools(drv, attrs)
+        if not any(COMPILER_INPUT_RE.match(t) or CC_STDENV_RE.match(t) for t in tools):
+            result.n_gen += 1
+        elif is_binary_repack(attrs, tools):
+            result.repack_drvs.add(path)
+        else:
+            result.builds.append((detect_lang(tools), strip_store_name(path)))
+            result.compile_drvs[path] = drv
+    return result
+
+
 def usage() -> None:
     print(
-        "用法: nix-plan <主机> [system|home|deploy]\n"
-        "      nix-plan --installable <flake 安装目标>\n\n"
+        "用法: nix_plan.py <主机> [system|home|deploy]\n"
+        "      nix_plan.py --installable <flake 安装目标>\n\n"
         "  system  darwin 或 NixOS 系统（默认）\n"
         "  home    该主机的 Home Manager 激活包（just hm 构建的内容）\n"
         "  deploy  deploy-rs 部署 profile（含激活器）",
         file=sys.stderr,
     )
-
-
-CONTROL_DIR = "/tmp/nix-plan-ssh"
 
 
 def ssh(host: str, script: str) -> str:
@@ -204,118 +359,7 @@ def run_dry_run(installable: str) -> tuple[list[str], list[str], str]:
         sys.stderr.write(res.stderr)
         sys.exit(res.returncode)
 
-    built_drvs: list[str] = []
-    fetched: list[str] = []
-    fetch_summary = ""
-    section = ""
-    for line in res.stderr.splitlines():
-        if line.endswith("will be built:"):
-            section = "build"
-            continue
-        m = re.search(r"will be fetched \(([^)]+)\):", line)
-        if m:
-            fetch_summary = m.group(1)
-            section = "fetch"
-            continue
-        if line.endswith("will be fetched:"):
-            section = "fetch"
-            continue
-        stripped = line.strip()
-        if stripped.startswith("/nix/store/"):
-            if section == "build":
-                built_drvs.append(stripped)
-            elif section == "fetch":
-                fetched.append(stripped)
-        elif stripped == "":
-            section = ""
-
-    return built_drvs, fetched, fetch_summary
-
-
-def load_derivations(drv_paths: list[str]) -> dict[str, dict]:
-    existing = [p for p in dict.fromkeys(drv_paths) if os.path.exists(p)]
-    if not existing:
-        return {}
-    res = subprocess.run(["nix", "derivation", "show", *existing], capture_output=True, text=True)
-    if res.returncode != 0:
-        return {}
-    raw = json.loads(res.stdout)
-    drvs = raw.get("derivations", raw)
-    return {to_store_path(k): v for k, v in drvs.items()}
-
-
-def get_input_drvs(drv: dict) -> list[str]:
-    inputs = drv.get("inputs", {}).get("drvs")
-    if inputs is None:
-        inputs = drv.get("inputDrvs", {})
-    return [to_store_path(k) for k in inputs.keys()]
-
-
-def merge_attrs(drv: dict) -> dict:
-    attrs = dict(drv.get("env") or {})
-    if isinstance(drv.get("structuredAttrs"), dict):
-        attrs.update(drv["structuredAttrs"])
-    return attrs
-
-
-def is_build_env(drv: dict, attrs: dict) -> bool:
-    if attrs.get("paths") or attrs.get("pkgs"):
-        return True
-    return any("buildenv" in str(a) for a in (drv.get("args") or []))
-
-
-def extract_build_tools(drv: dict, attrs: dict) -> list[str]:
-    names: list[str] = []
-    stdenv = attrs.get("stdenv")
-    if isinstance(stdenv, str) and stdenv:
-        names.append(strip_store_name(stdenv))
-    for key in BUILD_TOOL_ATTRS:
-        val = attrs.get(key)
-        if isinstance(val, list):
-            names.extend(strip_store_name(str(x)) for x in val if x)
-        elif isinstance(val, str) and val.strip():
-            names.extend(strip_store_name(x) for x in val.split())
-    if not attrs.get("buildCommand") and not is_build_env(drv, attrs):
-        val = attrs.get("buildInputs")
-        if isinstance(val, list):
-            names.extend(strip_store_name(str(x)) for x in val if x)
-        elif isinstance(val, str) and val.strip():
-            names.extend(strip_store_name(x) for x in val.split())
-    return names
-
-
-def detect_lang(tool_names: list[str]) -> str:
-    joined = " ".join(tool_names)
-    for pattern, lang in LANG_RULES:
-        if pattern.search(joined):
-            return lang
-    return "其他"
-
-
-def classify_built(drvs: dict[str, dict]) -> tuple[list[tuple[str, str]], dict[str, dict], int, int]:
-    builds: list[tuple[str, str]] = []
-    compile_drvs: dict[str, dict] = {}
-    n_fetch = 0
-    n_gen = 0
-    for path, drv in drvs.items():
-        attrs = merge_attrs(drv)
-        if attrs.get("outputHash"):
-            n_fetch += 1
-            continue
-        if is_build_env(drv, attrs):
-            n_gen += 1
-            continue
-
-        tools = extract_build_tools(drv, attrs)
-        has_compiler = any(
-            COMPILER_INPUT_RE.match(name) or CC_STDENV_RE.match(name) for name in tools
-        )
-        if has_compiler:
-            builds.append((detect_lang(tools), strip_store_name(path)))
-            compile_drvs[path] = drv
-        else:
-            n_gen += 1
-    return sorted(builds, key=lambda x: (x[0], x[1])), compile_drvs, n_fetch, n_gen
+    return parse_dry_run(res.stderr)
 
 
 def trace_toolchain_causes(
@@ -391,10 +435,18 @@ def main() -> None:
     built_drvs = load_derivations(built_paths)
     compile_drvs: dict[str, dict] = {}
     if built_paths:
-        builds, compile_drvs, n_fetch, n_gen = classify_built(built_drvs)
-        print(f"将构建 {len(built_paths)} 个派生：编译 {len(builds)}，源码下载 {n_fetch}，生成 {n_gen}")
-        for lang, name in builds:
+        classified = classify_built(built_drvs)
+        compile_drvs = classified.compile_drvs
+        repack_names = sorted(map(strip_store_name, classified.repack_drvs))
+        repack_part = f"，重打包 {len(repack_names)}" if repack_names else ""
+        print(
+            f"将构建 {len(built_paths)} 个派生：编译 {len(classified.builds)}{repack_part}，"
+            f"源码下载 {classified.n_fetch}，生成 {classified.n_gen}"
+        )
+        for lang, name in sorted(classified.builds):
             print(f"  编译  {lang:<8s} {name}")
+        for name in repack_names:
+            print(f"  重打包          {name}")
     else:
         print("将构建 0 个派生")
 

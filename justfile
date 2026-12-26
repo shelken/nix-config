@@ -23,7 +23,7 @@ add:
 # 构建前摘要：要真编译什么、要下载多少；kind 为 system（默认）、home、deploy
 [group('build')]
 plan host=profile kind="system":
-    @utils/script/just/nix-plan {{ host }} {{ kind }}
+    @utils/script/just/nix_plan.py {{ host }} {{ kind }}
 
 # nixos deploy
 [group('build')]
@@ -202,6 +202,11 @@ check-ifd *args:
 [group('flake')]
 up:
     @nix flake update
+
+[doc('按构建计划推荐近期 nixpkgs 发布点，--apply 写入上次推荐的提交')]
+[group('flake')]
+up-check *args:
+    @{{ justfile_directory() }}/utils/script/just/up_check.py "$@"
 
 # 列出没有被任何主机载入的功能模块文件（仅统计 git 已跟踪的 modules/features、modules/profiles）
 [group('flake')]
