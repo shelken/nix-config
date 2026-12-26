@@ -73,7 +73,7 @@ just deploy vps-oc-amd --builder <host>
 
 - 管理面统一由 `modules/profiles/vps.nix` 接管：自动经 `sops/secrets/tailscale.yaml` 加入 Tailscale（放行 `41641/udp`），关闭公网 SSH 放行，仅经 `tailscale0` 信任接口访问 SSH（端口 `60223`）
 - Hysteria2 运行在 `vps-oc-arm`（已从 `vps-oc-amd` 迁出），由 `modules/features/network/hysteria2.nix` 原生运行，监听 `10357/udp`，带宽上限 `200 mbps`，密码与自签证书由共享文件 `sops/secrets/vps.yaml` 解密注入（依赖机上 `/var/lib/sops-nix/key.txt`）
-- `vps-oc-arm` 通过 `modules/features/homelab/k3s-remote-agent.nix` 经跨站 WireGuard（`wg0`，`10.99.0.2/30`，MTU 1420）以远程节点（标签 `node-type=remote`，污点 `node-type=remote:NoSchedule`）加入家庭 `home` 集群，直连源站拉取镜像，关闭 zramSwap；公网防火墙放行 `80/tcp`、`443/tcp`、`443/udp`（供集群内 `caddy-remote` `hostNetwork` 监听）、`27419/udp`（WireGuard）、`41641/udp`（Tailscale）及 Hysteria2 端口；同时在 `iptables -t raw` 阻断经 `wg0` 进出的 Tailscale UDP 流量并断言禁止开启 `--accept-routes`，确保跨站 WireGuard 与 Tailscale 路径隔离
+- `vps-oc-arm` 通过 `modules/features/homelab/k3s-remote-agent.nix` 经跨站 WireGuard（`wg0`，`10.99.0.2/30`，MTU 1420）以远程节点（标签 `node-type=remote`，污点 `node-type=remote:NoSchedule`）加入家庭 `home` 集群，直连源站拉取镜像，关闭 zramSwap；公网防火墙放行 `80/tcp`、`443/tcp`、`443/udp`（供集群内 `caddy-remote` `hostNetwork` 监听）、`27419/udp`（WireGuard）、`41641/udp`（Tailscale）及 Hysteria2 端口；同时在 nftables `wg-tailscale-guard` 表（raw 优先级）阻断经 `wg0` 进出的 Tailscale UDP 流量并断言禁止开启 `--accept-routes`，确保跨站 WireGuard 与 Tailscale 路径隔离
 - `vps-oc-arm` 已启用 `comin` 自动跟随 `main` 切换，依赖 `sops/secrets/comin.yaml` 解密渲染 `/run/secrets/rendered/nix-access-tokens.conf`；鉴权协议切换时的引导注意点见 [VPS 指南](../../../docs/user-guide/05-vps.md)
 - `vps-oc-amd` 不接入 `comin`：1c1g 规格不足以在本机稳定完成 `comin` 的 `nix eval` 与构建（易触发 OOM），统一由 `homelab-1` 构建并经 `just deploy vps-oc-amd` 推送
 - OCI 控制台 Subnet 的 Security List 放行入站全部协议（`0.0.0.0/0` 与 `::/0`），由机内 NixOS `networking.firewall` 统一管理开放端口

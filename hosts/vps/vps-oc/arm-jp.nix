@@ -40,6 +40,7 @@
 
   networking = {
     hostName = "vps-oc-arm";
+    nftables.enable = true;
     useDHCP = true;
   };
 
