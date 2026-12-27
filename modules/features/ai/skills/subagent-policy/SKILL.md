@@ -7,6 +7,17 @@ description: 子代理的派发、审查与规划规范，含 `spawn-subagent` �
 
 基本规范适用于所有环境。非 Workflow 场景使用下述流程，Workflow 遵循独立编排逻辑
 
+## 当前使用习惯(2026-12-27)
+
+**按优先级来,出错才切换次优先级模型,要换模型应该先询问用户是否可以切换**
+
+- 用scout操作时 优先派发 `mp/raccoon` 对应的`deepseek-v4-1-flash-1214:high`模型; 其次是派发`gemini-helium:high`
+- reviewer时默认用`reviewer-gpt`; 其次是`reviewer-gemini`
+- 普通简单任务 `gemini-helium:high` 直接完成
+- 需要复杂代码工作的 用 `gemini-4-neon:high`
+- 需要精准信息核查用`reviewer-gpt`
+- 当前不可用有: claude相关模型
+
 ## 基本规范
 
 - 没有明确理由时保留子代理已有的 model 与 thinking；确需临时覆盖时用 `spawn-subagent` 的 `--model` / `--thinking` 或 `batch` manifest 覆盖，不改 `config.yml`

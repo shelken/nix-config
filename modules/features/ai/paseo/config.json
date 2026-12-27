@@ -96,6 +96,9 @@
         "command": [
           "pi"
         ]
+      },
+      "omp": {
+        "enabled": true
       }
     },
     "metadataGeneration": {
