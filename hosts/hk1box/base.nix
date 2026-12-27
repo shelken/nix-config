@@ -13,7 +13,6 @@ in
   ];
 
   networking = {
-    hostName = "hk1box";
     usePredictableInterfaceNames = false;
     useDHCP = false;
     # EXTERNAL: 这台 efuse 为空，u-boot 只按 SoC 派生一个稳定但不同的 MAC；钉回 ImmortalWrt 时的值

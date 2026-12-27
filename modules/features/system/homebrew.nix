@@ -2,6 +2,12 @@
 {
   flake.modules.darwin.core.imports = [ config.flake.modules.darwin.homebrew ];
 
+  flake.modules.darwin.homelab =
+    { lib, ... }:
+    {
+      homebrew.onActivation.autoUpdate = lib.mkDefault true;
+    };
+
   flake.modules.darwin.homebrew =
     {
       config,
@@ -39,7 +45,7 @@
         enable = true;
 
         onActivation = {
-          autoUpdate = lib.mkDefault false;
+          autoUpdate = lib.mkOptionDefault false;
           cleanup = lib.mkDefault "uninstall";
         };
 

@@ -1,16 +1,8 @@
-let
-  rootDeploy = {
-    sshUser = "root";
-    interactiveSudo = false;
-  };
-in
 {
   vps-cc = {
     type = "nixos";
     system = "x86_64-linux";
-    deploy = rootDeploy // {
-      remoteBuild = true;
-    };
+    deploy = { };
     nixos-modules = [ ./vps/vps-cc ];
   };
 
@@ -18,7 +10,7 @@ in
     type = "nixos";
     system = "x86_64-linux";
     buildHost = "homelab-1";
-    deploy = rootDeploy // {
+    deploy = {
       remoteBuild = false;
       fastConnection = false;
     };
@@ -28,45 +20,35 @@ in
   vps-oc-arm = {
     type = "nixos";
     system = "aarch64-linux";
-    deploy = rootDeploy // {
-      remoteBuild = true;
-    };
+    deploy = { };
     nixos-modules = [ ./vps/vps-oc/arm-jp.nix ];
   };
 
   hk1box = {
     type = "nixos";
     system = "aarch64-linux";
-    deploy = rootDeploy // {
-      remoteBuild = true;
-    };
+    deploy = { };
     nixos-modules = [ ./hk1box ];
   };
 
   yuuko-k8s = {
     type = "nixos";
     system = "aarch64-linux";
-    deploy = rootDeploy // {
-      remoteBuild = true;
-    };
+    deploy = { };
     nixos-modules = [ ./k8s/yuuko-k8s ];
   };
 
   sakamoto-k8s = {
     type = "nixos";
     system = "aarch64-linux";
-    deploy = rootDeploy // {
-      remoteBuild = true;
-    };
+    deploy = { };
     nixos-modules = [ ./k8s/sakamoto-k8s ];
   };
 
   homelab-1 = {
     type = "nixos";
     system = "x86_64-linux";
-    deploy = rootDeploy // {
-      remoteBuild = true;
-    };
+    deploy = { };
     nixos-modules = [ ./k8s/homelab-1 ];
   };
 

@@ -32,7 +32,6 @@ in
   };
 
   networking = {
-    hostName = "vps-cc";
     usePredictableInterfaceNames = false;
     useDHCP = false;
     nameservers = [

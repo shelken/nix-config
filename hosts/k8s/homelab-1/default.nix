@@ -19,15 +19,12 @@ in
   imports = [
     self.modules.nixos.k8s
     self.modules.nixos.nix-niks3-upload
-    self.modules.nixos.comin
     self.modules.nixos.k3s-nvidia-vgpu
     self.modules.nixos.openwrt-builder
     self.modules.nixos.qemu-guest
   ];
 
   sops.defaultSopsFile = mylib.mkSopsFile "hosts/homelab-1.yaml";
-
-  networking.hostName = "homelab-1";
 
   shelken.comin.exporterListenAddress = myvars.networking.hostAddress.homelab-1.address;
 

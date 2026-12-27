@@ -27,10 +27,7 @@
 
   boot.kernelParams = [ "console=ttyS0" ];
 
-  networking = {
-    hostName = "vps-oc-amd";
-    useDHCP = true;
-  };
+  networking.useDHCP = true;
 
   system.stateVersion = "26.05";
 }

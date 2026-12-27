@@ -38,10 +38,7 @@
     wants = [ "wireguard-wg0.service" ];
   };
 
-  networking = {
-    hostName = "vps-oc-arm";
-    useDHCP = true;
-  };
+  networking.useDHCP = true;
 
   system.stateVersion = "26.05";
 }

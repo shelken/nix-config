@@ -7,13 +7,10 @@
 {
   imports = [
     self.modules.nixos.k8s
-    self.modules.nixos.comin
     self.modules.nixos.lima-guest
   ];
 
   sops.defaultSopsFile = mylib.mkSopsFile "hosts/sakamoto-k8s.yaml";
-
-  networking.hostName = "sakamoto-k8s";
 
   shelken.comin = {
     buildDelay = 3600;
