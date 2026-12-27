@@ -99,12 +99,14 @@ let
       command = "${lib.getExe scripts.coffee} toggle";
       iconSymbol = "cup.and.saucer";
       showsConfirmation = true;
+      alias = "caffeinate toggle";
     }
     {
       name = "定时防休眠";
       command = ''${lib.getExe scripts.coffee} timer "$@"'';
       iconSymbol = "cup.and.saucer.fill";
       showsConfirmation = true;
+      alias = "caffeinate for";
       arguments = [
         {
           name = "小时";
@@ -125,6 +127,7 @@ let
       command = "${lib.getExe scripts.coffee} status";
       iconSymbol = "info.circle";
       showsConfirmation = true;
+      alias = "caffeinate status";
     }
     {
       name = "复制 Finder 路径";
@@ -170,6 +173,8 @@ let
 
   hotkeyedCommands = builtins.filter (cmd: cmd.hotkey != null) allCommands;
 
+  aliasedCommands = builtins.filter (cmd: cmd.alias != null) allCommands;
+
   commandRecords = map (cmd: {
     id = commandID cmd.name;
     inherit (cmd)
@@ -187,6 +192,12 @@ let
   # 在这里重复声明只会被文件清掉。
   tinycastDefaults = {
     boundCustomCommandIDs = map (cmd: commandID cmd.name) hotkeyedCommands;
+    launcherAliases = builtins.listToAttrs (
+      map (cmd: {
+        name = "custom-command:${commandID cmd.name}";
+        value = cmd.alias;
+      }) aliasedCommands
+    );
     settingsFileEnabled = true;
   }
   // builtins.listToAttrs (
@@ -214,6 +225,11 @@ let
         type = lib.types.str;
         default = "terminal";
         description = "SF Symbols 图标名称";
+      };
+      alias = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = "Tinycast 启动器搜索别名";
       };
       showsOutput = lib.mkOption {
         type = lib.types.bool;
