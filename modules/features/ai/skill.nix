@@ -229,12 +229,11 @@
       config = {
         shelken.dev.ai.skills = local ++ pstack ++ mattpocock ++ humanlayer ++ singles;
 
-        home.file = allSkillLinks;
-        shelken.dev.tools.agent-common.package = null;
-        shelken.dev.tools.agent-common.files = lib.filterAttrs (
-          name: _: lib.hasPrefix ".agents/" name
-        ) allSkillLinks;
-        shelken.dev.sandbox.writableRoots = [ ".agents" ];
+        home.file = lib.filterAttrs (name: _: !(lib.hasPrefix ".agents/" name)) allSkillLinks;
+        shelken.dev.sandbox = {
+          files = lib.filterAttrs (name: _: lib.hasPrefix ".agents/" name) allSkillLinks;
+          writableRoots = [ ".agents" ];
+        };
 
         # renovate: datasource=npm depName=skills
         programs.mise.globalConfig.tools."npm:skills" = "1.11.0";

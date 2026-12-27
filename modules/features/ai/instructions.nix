@@ -51,10 +51,9 @@
 
         home.file = lib.genAttrs partitioned.wrong (_: hostFile);
 
-        shelken.dev.tools.agent-common = {
-          package = null;
+        shelken.dev.sandbox = {
           files = lib.genAttrs partitioned.right (_: hostFile);
-          sandboxFiles = lib.mkIf (cfg.sandboxInstructions != "") (
+          fileOverrides = lib.mkIf (cfg.sandboxInstructions != "") (
             lib.genAttrs partitioned.right (_: sandboxFile)
           );
         };

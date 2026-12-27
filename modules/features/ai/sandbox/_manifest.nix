@@ -6,9 +6,10 @@
 let
   devTools = config.shelken.dev.tools;
   devMiseTools = config.shelken.dev.miseTools;
-  devWritableRoots = config.shelken.dev.sandbox.writableRoots;
+  sandboxCfg = config.shelken.dev.sandbox;
+  devWritableRoots = sandboxCfg.writableRoots;
 
-  devHostCommands = config.shelken.dev.sandbox.hostCommands;
+  devHostCommands = sandboxCfg.hostCommands;
 
   statePaths = {
     msbHome = "${config.home.homeDirectory}/Data/sandboxes/msb";
@@ -26,17 +27,22 @@ let
   };
 
   sandboxOverrides = lib.mergeAttrsList (
-    builtins.map (tool: tool.sandboxFiles) (builtins.attrValues devTools)
+    [ sandboxCfg.fileOverrides ]
+    ++ builtins.map (tool: tool.sandboxFiles) (builtins.attrValues devTools)
   );
+  allFileSets = [
+    (sandboxCfg.files // sandboxCfg.fileOverrides)
+  ]
+  ++ builtins.map (tool: tool.files // tool.sandboxFiles) (builtins.attrValues devTools);
   declaredEntries = lib.concatMap (
-    tool:
+    fileSet:
     lib.mapAttrsToList (target: file: {
       inherit target;
       path = mylib.storePathOf (
         sandboxOverrides.${target} or (if builtins.isAttrs file && file ? source then file.source else file)
       );
-    }) (tool.files // tool.sandboxFiles)
-  ) (builtins.attrValues devTools);
+    }) fileSet
+  ) allFileSets;
 
   under = root: p: p == root || lib.hasPrefix "${root}/" p;
   targets = map (e: e.target) declaredEntries;
@@ -64,13 +70,13 @@ let
     }
     {
       assertion = duplicateTargets == [ ];
-      message = "shelken.dev.tools.*.files 存在重复目标路径：${builtins.toJSON duplicateTargets}";
+      message = "沙箱声明文件（shelken.dev.tools.*.files / shelken.dev.sandbox.files）存在重复目标路径：${builtins.toJSON duplicateTargets}";
     }
     {
       assertion = lib.all (
         t: lib.hasPrefix ".config/" t || lib.any (r: under r t) devWritableRoots
       ) targets;
-      message = "shelken.dev.tools.*.files 的目标必须落在某个 writableRoots 下或位于 .config/ 下，否则沙箱无处挂载：${
+      message = "沙箱声明文件的目标必须落在某个 writableRoots 下或位于 .config/ 下，否则沙箱无处挂载：${
         builtins.toJSON (
           builtins.filter (
             t: !(lib.hasPrefix ".config/" t || lib.any (r: under r t) devWritableRoots)

@@ -35,9 +35,7 @@
     in
     {
       config = {
-        home.file = files;
-        shelken.dev.tools.agent-common.package = null;
-        shelken.dev.tools.agent-common.files = files;
+        shelken.dev.sandbox.files = files;
       };
     };
 }

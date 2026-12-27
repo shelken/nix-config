@@ -8,7 +8,7 @@
       jsonFormat = pkgs.formats.json { };
     in
     {
-      shelken.dev.tools.agent-common.files = {
+      shelken.dev.sandbox.files = {
         ".config/ponytail/config.json".source = jsonFormat.generate "ponytail-config.json" {
           defaultMode = "off";
           hideStatus = true;
