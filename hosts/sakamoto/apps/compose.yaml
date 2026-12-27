@@ -123,7 +123,7 @@ services:
       - ${DOCKER_DATA_DIR}/nvidia-dls/db:/app/database
 
   mirror-ghcr:
-    image: registry:3.1.3@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469
+    image: registry:3.1@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586
     container_name: "mirror-ghcr"
     labels:
       - homepage.group=sakamoto
@@ -133,6 +133,8 @@ services:
     restart: "no"
     networks:
       - homelab
+    dns:
+      - 198.51.100.2
     environment:
       REGISTRY_LOG_LEVEL: debug
       REGISTRY_PROXY_REMOTEURL: https://ghcr.io
@@ -146,7 +148,7 @@ services:
       replicas: 1
 
   mirror-quay:
-    image: registry:3.1.3@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469
+    image: registry:3.1@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586
     container_name: "mirror-quay"
     labels:
       - homepage.group=sakamoto
@@ -156,6 +158,8 @@ services:
     restart: "no"
     networks:
       - homelab
+    dns:
+      - 198.51.100.2
     environment:
       REGISTRY_LOG_LEVEL: debug
       REGISTRY_PROXY_REMOTEURL: https://quay.io
@@ -169,7 +173,7 @@ services:
       replicas: 1
 
   mirror-gcr:
-    image: registry:3.1.3@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469
+    image: registry:3.1@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586
     container_name: "mirror-gcr"
     labels:
       - homepage.group=sakamoto
@@ -179,6 +183,8 @@ services:
     restart: "no"
     networks:
       - homelab
+    dns:
+      - 198.51.100.2
     environment:
       REGISTRY_LOG_LEVEL: debug
       REGISTRY_PROXY_REMOTEURL: https://mirror.gcr.io
@@ -192,7 +198,7 @@ services:
       replicas: 1
 
   mirror-k8s:
-    image: registry:3.1.3@sha256:29172d09b5bc18e830ee72cb587f969766f6305b479daacab52575e1bbc27469
+    image: registry:3.1@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586
     container_name: "mirror-k8s"
     labels:
       - homepage.group=sakamoto
@@ -202,6 +208,8 @@ services:
     restart: "no"
     networks:
       - homelab
+    dns:
+      - 198.51.100.2
     environment:
       REGISTRY_LOG_LEVEL: debug
       REGISTRY_PROXY_REMOTEURL: https://registry.k8s.io
