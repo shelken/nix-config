@@ -61,9 +61,14 @@ fi
 
 name=$(jq -r .image.name <<<"$result")
 sha=$(jq -r .image.sha256 <<<"$result")
+if [[ $mode == build ]]; then
+  [[ $(jq -r '.image.name' "$lock") == "$name" && $(jq -r '.image.sha256' "$lock") == "$sha" ]] ||
+    die "构建镜像与锁文件不符，先 update 并审查锁文件 diff"
+fi
+
 mkdir -p "$dir"
 if [[ ! -f $dir/$name ]] || [[ $(shasum -a 256 "$dir/$name" | cut -d' ' -f1) != "$sha" ]]; then
-  part="$dir/$name.part"
+  part=$(mktemp "$dir/$name.part.XXXXXX")
   curl -sS --fail -o "$part" "$server/store/$bin_dir/$name"
   [[ $(shasum -a 256 "$part" | cut -d' ' -f1) == "$sha" ]] || die "sha256 不符: $name"
   mv -f "$part" "$dir/$name"
