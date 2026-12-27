@@ -15,17 +15,17 @@
       gitPackage = if pkgs.stdenv.hostPlatform.isLinux then pkgs.gitMinimal else pkgs.git;
     in
     {
-      home.packages = [
-        (pkgs.writeShellApplication {
+      shelken.dev.tools.git-scan.package =
+        p:
+        p.writeShellApplication {
           name = "git-scan";
           runtimeInputs = [
-            gitPackage
-            pkgs.findutils
-            pkgs.coreutils
+            (if p.stdenv.hostPlatform.isLinux then p.gitMinimal else p.git)
+            p.findutils
+            p.coreutils
           ];
           text = builtins.readFile ./git-scan.sh;
-        })
-      ];
+        };
       home.activation.removeExistingGitconfig = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
         rm -f ${config.home.homeDirectory}/.gitconfig
       '';

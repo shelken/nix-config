@@ -46,11 +46,26 @@ let
 
   under = root: p: p == root || lib.hasPrefix "${root}/" p;
   targets = map (e: e.target) declaredEntries;
+  declaredTargetSet = lib.genAttrs targets (_: true);
   duplicateTargets =
     let
       grouped = builtins.groupBy (x: x) targets;
     in
     builtins.filter (k: builtins.length grouped.${k} > 1) (builtins.attrNames grouped);
+  hostOnlyFiles = sandboxCfg.hostOnlyFiles;
+  enabledHomeTargets = map (f: f.target) (
+    builtins.attrValues (lib.filterAttrs (_: f: f.enable) config.home.file)
+  );
+  enabledHomeTargetSet = lib.genAttrs enabledHomeTargets (_: true);
+  untrackedInRoots = builtins.filter (
+    t: lib.any (r: under r t) devWritableRoots && !(declaredTargetSet ? ${t}) && !(hostOnlyFiles ? ${t})
+  ) enabledHomeTargets;
+  overlappingHostOnly = builtins.filter (t: lib.any (d: under d t || under t d) targets) (
+    builtins.attrNames hostOnlyFiles
+  );
+  staleHostOnly = builtins.filter (
+    t: !(enabledHomeTargetSet ? ${t}) || !(lib.any (r: under r t) devWritableRoots)
+  ) (builtins.attrNames hostOnlyFiles);
 
   assertions = [
     {
@@ -83,6 +98,18 @@ let
           ) targets
         )
       }";
+    }
+    {
+      assertion = untrackedInRoots == [ ];
+      message = "落在 writableRoots 下的 home.file 必须经 shelken.dev.tools.*.files 或 shelken.dev.sandbox.files 进入沙箱，或在 shelken.dev.sandbox.hostOnlyFiles 说明宿主独占原因：${builtins.toJSON untrackedInRoots}";
+    }
+    {
+      assertion = overlappingHostOnly == [ ];
+      message = "shelken.dev.sandbox.hostOnlyFiles 不能与沙箱声明文件重复：${builtins.toJSON overlappingHostOnly}";
+    }
+    {
+      assertion = staleHostOnly == [ ];
+      message = "shelken.dev.sandbox.hostOnlyFiles 中存在已不在 home.file 或不在 writableRoots 下的过期条目：${builtins.toJSON staleHostOnly}";
     }
   ];
 in

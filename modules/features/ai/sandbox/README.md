@@ -74,7 +74,7 @@ flowchart LR
 
 ## 工具与数据位置
 
-宿主与沙箱共用的工具统一登记在 `shelken.dev.tools`，不归属单个工具的共享配置文件登记在 `shelken.dev.sandbox.files`（接口见 [dev/tools.nix](../../dev/tools.nix)，具体条目分布于 [dev/tools-base.nix](../../dev/tools-base.nix) 及各功能模块，宿主独有工具见 [ai/ai-apps.nix](../ai-apps.nix)）。沙箱内的 `AGENTS.md` 由 [instructions.nix](../instructions.nix) 经 `shelken.dev.sandbox.fileOverrides` 附加 [AGENTS.sandbox.md](./AGENTS.sandbox.md)
+宿主与沙箱共用的工具统一登记在 `shelken.dev.tools`，不归属单个工具的共享配置文件登记在 `shelken.dev.sandbox.files`（接口见 [dev/tools.nix](../../dev/tools.nix)，具体条目分布于 [dev/tools-base.nix](../../dev/tools-base.nix) 及各功能模块，宿主独有工具见 [ai/ai-apps.nix](../ai-apps.nix)）。落在 `writableRoots` 下但有意仅留在宿主的 `home.file` 条目须登记在 `shelken.dev.sandbox.hostOnlyFiles`，否则静态断言会拒绝静默绕过沙箱。沙箱内的 `AGENTS.md` 由 [instructions.nix](../instructions.nix) 经 `shelken.dev.sandbox.fileOverrides` 附加 [AGENTS.sandbox.md](./AGENTS.sandbox.md)
 
 两处非显式路径约定：
 

@@ -56,6 +56,24 @@
         builtins.filter (lib.hasPrefix "npm:") packageSources
       );
 
+      extensionEntries =
+        let
+          entries = builtins.readDir ./extensions;
+        in
+        builtins.filter (
+          name:
+          let
+            type = entries.${name};
+          in
+          type == "directory"
+          || (type == "regular" && lib.hasSuffix ".ts" name && !lib.hasSuffix ".test.ts" name)
+        ) (builtins.attrNames entries);
+      extensionLinks = lib.listToAttrs (
+        map (name: {
+          name = ".pi/agent/extensions/${name}";
+          value = linkPi "extensions/${name}";
+        }) extensionEntries
+      );
     in
     {
       imports = [ ./_theme.nix ];
@@ -92,43 +110,43 @@
         sandboxFiles = {
           ".pi/agent/settings.json" = sandboxSettings;
         };
-        files = {
-          ".config/rpiv-web-tools/config.json".source = jsonFormat.generate "rpiv-web-tools-config.json" {
-            interceptors = {
-              github = true;
+        files = lib.mkMerge [
+          {
+            ".config/rpiv-web-tools/config.json".source = jsonFormat.generate "rpiv-web-tools-config.json" {
+              interceptors = {
+                github = true;
+              };
+              provider = "exa";
             };
-            provider = "exa";
-          };
 
-          ".pi/agent/settings.json" = linkPi "settings.json";
-          ".pi/agent/keybindings.json" = linkPi "keybindings.json";
-          ".pi/agent/models.json" = {
-            source = generatedModels;
-            force = true;
-          };
-          ".pi/agent/permissions.yaml" = mylib.mkConfigFile config ../omp/permissions.yaml;
-          ".pi/agent/prompts" = linkPi "prompts";
-
-          # EXTERNAL: pi-fff 插件固定从 piDataDir() 读持久化配置，PI_CODING_AGENT_DIR 未设置时落在 ~/.pi/agent/pi-fff.json
-          ".pi/agent/pi-fff.json" = {
-            source = jsonFormat.generate "pi-fff.json" {
-              mode = "override";
+            ".pi/agent/settings.json" = linkPi "settings.json";
+            ".pi/agent/keybindings.json" = linkPi "keybindings.json";
+            ".pi/agent/models.json" = {
+              source = generatedModels;
+              force = true;
             };
-            force = true;
-          };
-          # EXTERNAL: pi-intercom 路径由 getAgentDirPath() 决定，无独立环境变量，沿用 ~/.pi/agent/intercom/config.json
-          ".pi/agent/intercom/config.json".source = jsonFormat.generate "pi-intercom-config.json" {
-            inboundTrigger = "always";
-          };
+            ".pi/agent/permissions.yaml" = mylib.mkConfigFile config ../omp/permissions.yaml;
 
-          ".pi/agent/extensions/pi-rename.json" = linkPiConfig "pi-rename.json";
-          ".pi/agent/extensions/pi-dynamic-models/config.json" = linkPiConfig "pi-dynamic-models.json";
-          ".pi/agent/extensions/subdir-context.ts" =
-            mylib.mkConfigFile config ../omp/extensions/subdir-context.ts;
-          ".pi/agent/extensions/guard" = mylib.mkConfigFile config ../omp/extensions/guard;
-          ".pi/agent/extensions/line-cap.ts" = linkPi "extensions/line-cap.ts";
-          ".pi/agent/extensions/fff-override-guard.ts" = linkPi "extensions/fff-override-guard.ts";
-        };
+            # EXTERNAL: pi-fff 插件固定从 piDataDir() 读持久化配置，PI_CODING_AGENT_DIR 未设置时落在 ~/.pi/agent/pi-fff.json
+            ".pi/agent/pi-fff.json" = {
+              source = jsonFormat.generate "pi-fff.json" {
+                mode = "override";
+              };
+              force = true;
+            };
+            # EXTERNAL: pi-intercom 路径由 getAgentDirPath() 决定，无独立环境变量，沿用 ~/.pi/agent/intercom/config.json
+            ".pi/agent/intercom/config.json".source = jsonFormat.generate "pi-intercom-config.json" {
+              inboundTrigger = "always";
+            };
+
+            ".pi/agent/extensions/pi-rename.json" = linkPiConfig "pi-rename.json";
+            ".pi/agent/extensions/pi-dynamic-models/config.json" = linkPiConfig "pi-dynamic-models.json";
+            ".pi/agent/extensions/subdir-context.ts" =
+              mylib.mkConfigFile config ../omp/extensions/subdir-context.ts;
+            ".pi/agent/extensions/guard" = mylib.mkConfigFile config ../omp/extensions/guard;
+          }
+          extensionLinks
+        ];
       };
 
       shelken.backup.app.pi = [

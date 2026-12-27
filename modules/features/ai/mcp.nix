@@ -34,6 +34,11 @@
       config = lib.mkIf (servers != { }) {
         programs.mcp.enable = true;
 
+        shelken.dev.sandbox.hostOnlyFiles = {
+          ".pi/agent/mcp.json" = "当前 MCP 服务器依赖宿主本地运行时，沙箱内不投影";
+          ".omp/agent/mcp.json" = "当前 MCP 服务器依赖宿主本地运行时，沙箱内不投影";
+        };
+
         home.file = {
           ".pi/agent/mcp.json" = {
             source = jsonFormat.generate "pi-mcp.json" {
