@@ -3,7 +3,6 @@ let
   ext = {
     caddy-external = "::63:d3ff:fe26:b439/::ffff:ffff:ffff:ffff";
     qbit = "::1a:7cff:fe8e:4fb3/::ffff:ffff:ffff:ffff";
-    ss-rust = "::2f:3eff:fee3:c3b0/::ffff:ffff:ffff:ffff";
     tailscale = "::2e:5fff:feae:6a65/::ffff:ffff:ffff:ffff";
   };
 in
@@ -45,20 +44,6 @@ in
         dest_port = "50413";
         family = "ipv6";
         name = "qbit";
-        proto = [
-          "tcp"
-          "udp"
-        ];
-        src = "wan";
-        target = "ACCEPT";
-      }
-      {
-        _type = "rule";
-        dest = "lan";
-        dest_ip = [ ext.ss-rust ];
-        dest_port = "55483";
-        family = "ipv6";
-        name = "ss-rust";
         proto = [
           "tcp"
           "udp"
