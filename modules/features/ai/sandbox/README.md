@@ -74,7 +74,7 @@ flowchart LR
 
 ## 工具与数据位置
 
-宿主与沙箱共用的工具统一登记在 `shelken.dev.tools`（接口见 [dev/tools.nix](../../dev/tools.nix)，具体条目分布于 [dev/tools-base.nix](../../dev/tools-base.nix)、[ai/ai-tools.nix](../ai-tools.nix) 及各功能模块，宿主独有工具见 [ai/ai-apps.nix](../ai-apps.nix)）。沙箱内的 `AGENTS.md` 通过 `sandboxFiles` 附加 [AGENTS.sandbox.md](./AGENTS.sandbox.md)
+宿主与沙箱共用的工具统一登记在 `shelken.dev.tools`（接口见 [dev/tools.nix](../../dev/tools.nix)，具体条目分布于 [dev/tools-base.nix](../../dev/tools-base.nix) 及各功能模块，宿主独有工具见 [ai/ai-apps.nix](../ai-apps.nix)）。沙箱内的 `AGENTS.md` 通过 `sandboxFiles` 附加 [AGENTS.sandbox.md](./AGENTS.sandbox.md)
 
 两处非显式路径约定：
 

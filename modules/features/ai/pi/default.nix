@@ -78,27 +78,34 @@
         fi
       '';
 
-      shelken.dev.tools.pi.sandboxFiles = {
-        ".pi/agent/settings.json" = sandboxSettings;
-      };
-
-      shelken.dev.tools.pi.files = {
-        ".pi/agent/settings.json" = linkPi "settings.json";
-        ".pi/agent/keybindings.json" = linkPi "keybindings.json";
-        ".pi/agent/models.json" = {
-          source = generatedModels;
-          force = true;
+      shelken.dev.tools.pi = {
+        sandboxCommand = "pi";
+        mise = {
+          name = "npm:@earendil-works/pi-coding-agent";
+          version = "latest";
+          minimum_release_age = "0h";
         };
-        ".pi/agent/permissions.yaml" = mylib.mkConfigFile config ../omp/permissions.yaml;
-        ".pi/agent/prompts" = linkPi "prompts";
+        sandboxFiles = {
+          ".pi/agent/settings.json" = sandboxSettings;
+        };
+        files = {
+          ".pi/agent/settings.json" = linkPi "settings.json";
+          ".pi/agent/keybindings.json" = linkPi "keybindings.json";
+          ".pi/agent/models.json" = {
+            source = generatedModels;
+            force = true;
+          };
+          ".pi/agent/permissions.yaml" = mylib.mkConfigFile config ../omp/permissions.yaml;
+          ".pi/agent/prompts" = linkPi "prompts";
 
-        ".pi/agent/extensions/pi-rename.json" = linkPiConfig "pi-rename.json";
-        ".pi/agent/extensions/pi-dynamic-models/config.json" = linkPiConfig "pi-dynamic-models.json";
-        ".pi/agent/extensions/subdir-context.ts" =
-          mylib.mkConfigFile config ../omp/extensions/subdir-context.ts;
-        ".pi/agent/extensions/guard" = mylib.mkConfigFile config ../omp/extensions/guard;
-        ".pi/agent/extensions/line-cap.ts" = linkPi "extensions/line-cap.ts";
-        ".pi/agent/extensions/fff-override-guard.ts" = linkPi "extensions/fff-override-guard.ts";
+          ".pi/agent/extensions/pi-rename.json" = linkPiConfig "pi-rename.json";
+          ".pi/agent/extensions/pi-dynamic-models/config.json" = linkPiConfig "pi-dynamic-models.json";
+          ".pi/agent/extensions/subdir-context.ts" =
+            mylib.mkConfigFile config ../omp/extensions/subdir-context.ts;
+          ".pi/agent/extensions/guard" = mylib.mkConfigFile config ../omp/extensions/guard;
+          ".pi/agent/extensions/line-cap.ts" = linkPi "extensions/line-cap.ts";
+          ".pi/agent/extensions/fff-override-guard.ts" = linkPi "extensions/fff-override-guard.ts";
+        };
       };
 
       shelken.backup.app.pi = [

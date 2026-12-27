@@ -69,7 +69,7 @@ sb trust
   ```bash
   sb run bash -c 'mise trust && mise install'
   ```
-- **全局工具**：在 [ai-tools.nix](../../modules/features/ai/ai-tools.nix) 或 [tools-base.nix](../../modules/features/dev/tools-base.nix) 中登记 `shelken.dev.tools`：
+- **全局工具**：在对应功能模块或 [tools-base.nix](../../modules/features/dev/tools-base.nix) 中登记 `shelken.dev.tools`：
   ```nix
   shelken.dev.tools = {
     yq.package = "yq-go";

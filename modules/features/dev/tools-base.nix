@@ -5,7 +5,6 @@
   flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.tools-workstation ];
 
   flake.modules.homeManager.tools-base.shelken.dev.tools = {
-    node.package = "nodejs";
     python3 = { };
     uv = { };
   };
@@ -18,5 +17,10 @@
 
   flake.modules.homeManager.tools-workstation.shelken.dev.tools = {
     prek = { };
+    mermaid-lint.mise = {
+      name = "npm:@mermaid-lint/cli";
+      # renovate: datasource=npm depName=@mermaid-lint/cli
+      version = "0.76.0";
+    };
   };
 }
