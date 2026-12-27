@@ -94,6 +94,54 @@ let
       command = lib.getExe scripts.open-terminal-in-finder-path;
       iconSymbol = "folder";
     }
+    {
+      name = "Coffee: 切换防休眠";
+      command = "${lib.getExe scripts.coffee} toggle";
+      iconSymbol = "cup.and.saucer";
+      showsOutput = true;
+    }
+    {
+      name = "Coffee: 定时防休眠";
+      command = ''${lib.getExe scripts.coffee} timer "$@"'';
+      iconSymbol = "cup.and.saucer.fill";
+      showsOutput = true;
+      arguments = [
+        {
+          name = "分钟数";
+          isOptional = false;
+        }
+      ];
+    }
+    {
+      name = "复制 Finder 路径";
+      command = lib.getExe scripts.copy-finder-path;
+      iconSymbol = "doc.on.doc";
+      showsConfirmation = true;
+    }
+    {
+      name = "Base64 编码";
+      command = ''${lib.getExe scripts.base64-tool} encode "$@"'';
+      iconSymbol = "lock";
+      showsOutput = true;
+      arguments = [
+        {
+          name = "文本（留空读剪贴板）";
+          isOptional = true;
+        }
+      ];
+    }
+    {
+      name = "Base64 解码";
+      command = ''${lib.getExe scripts.base64-tool} decode "$@"'';
+      iconSymbol = "lock.open";
+      showsOutput = true;
+      arguments = [
+        {
+          name = "Base64（留空读剪贴板）";
+          isOptional = true;
+        }
+      ];
+    }
   ]
   ++ displayCommands;
 
@@ -110,7 +158,14 @@ let
 
   commandRecords = map (cmd: {
     id = commandID cmd.name;
-    inherit (cmd) name command iconSymbol;
+    inherit (cmd)
+      name
+      command
+      iconSymbol
+      showsOutput
+      showsConfirmation
+      arguments
+      ;
   }) allCommands;
 
   # 命令内容与它的快捷键都不进 settings.json，App 只能从 UserDefaults 读到，所以这两项留在这里。
@@ -145,6 +200,35 @@ let
         type = lib.types.str;
         default = "terminal";
         description = "SF Symbols 图标名称";
+      };
+      showsOutput = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "是否在 Tinycast 输出窗口显示命令输出";
+      };
+      showsConfirmation = lib.mkOption {
+        type = lib.types.bool;
+        default = false;
+        description = "执行完成后是否显示 HUD 确认提示";
+      };
+      arguments = lib.mkOption {
+        type = lib.types.listOf (
+          lib.types.submodule {
+            options = {
+              name = lib.mkOption {
+                type = lib.types.str;
+                description = "行内参数占位名称";
+              };
+              isOptional = lib.mkOption {
+                type = lib.types.bool;
+                default = false;
+                description = "是否允许留空提交";
+              };
+            };
+          }
+        );
+        default = [ ];
+        description = "Tinycast 行内位置参数定义（最多 3 个）";
       };
       hotkey = lib.mkOption {
         type = lib.types.nullOr (
