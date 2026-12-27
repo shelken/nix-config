@@ -8,7 +8,7 @@ Agent 相关配置，按能力组织（ADR 0008）。`ai` 是跑 agent 的机器
 
 ## MCP 宿主差异与 `agy` 取舍
 
-各宿主 MCP 声明统一由 [mcp.nix](./mcp.nix) 从 `programs.mcp.servers` 投影，全局 skills 同步目录由 [skill.nix](./skill.nix) 的 `shelken.dev.ai.skillTargets` 控制
+各宿主 MCP 声明统一由 [mcp.nix](./mcp.nix) 从 `programs.mcp.servers` 投影，全局 skills 同步目录由 [skill.nix](./skill.nix) 的 `shelken.dev.ai.skillTargets` 控制，各工具的全局 `AGENTS.md` 路径由所属模块登记到 [instructions.nix](./instructions.nix) 的 `shelken.dev.ai.instructionTargets`
 
 - 当前启用 `omp-antigravity-bridge`（见 [omp/plugins/package.json](./omp/plugins/package.json)），`omp` 会把 MCP 和 skills 桥接给 `agy`。为避免 `agy` 从 `~/.gemini/config/` 重复挂载，已移除 `mcp.nix` 中的 `agy` MCP 插件投影（不再生成 `~/.gemini/config/plugins/mcp-<name>`），也从 `skillTargets` 默认值移除了 `.gemini/config/skills`
 - 该取舍仅在继续使用 `omp-antigravity-bridge` 时成立。若以后停用该插件并改回独立运行 `agy` CLI 或桌面端，需同步恢复 `.gemini/config/skills` 与 `agy` 侧 MCP 挂载

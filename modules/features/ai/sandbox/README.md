@@ -38,7 +38,7 @@ flowchart LR
 - **执行计划 (Plan)**：host 到 guest 的唯一契约，由上游 [agent-sandbox](https://github.com/shelken/agent-sandbox) 的 Rust 策略层（`src/policy/`）与 `guest/plan.sh` 共同维护并做契约测试
 - **发布目录 (Published Config)**：宿主 `~/.config/sandbox/current` 指向的版本化符号链接（目标为只读 `/nix/store` 静态配置目录），只读挂进 VM `/run/sandbox-config`，旧版本软链保留 7 天
 - **共用安装层 (Shared Install Layer)**：宿主 `~/Data/sandboxes/mise/aarch64-linux` 挂到所有 VM `/opt/sandbox-mise` 的 mise 安装产物与下载缓存
-- **声明配置 (Declared Config)**：共享工具登记表 `files` 发布的配置，上下文内由挂载强制只读；同目录里的**运行状态 (Runtime State)**（如数据库、登录态）照常可写、跨上下文共用、不写回宿主
+- **声明配置 (Declared Config)**：经 `shelken.dev.tools.*.files` 或 `shelken.dev.sandbox.files` 发布的配置，上下文内由挂载强制只读；同目录里的**运行状态 (Runtime State)**（如数据库、登录态）照常可写、跨上下文共用、不写回宿主
 
 核心不变量：
 
@@ -74,7 +74,7 @@ flowchart LR
 
 ## 工具与数据位置
 
-宿主与沙箱共用的工具统一登记在 `shelken.dev.tools`（接口见 [dev/tools.nix](../../dev/tools.nix)，具体条目分布于 [dev/tools-base.nix](../../dev/tools-base.nix) 及各功能模块，宿主独有工具见 [ai/ai-apps.nix](../ai-apps.nix)）。沙箱内的 `AGENTS.md` 通过 `sandboxFiles` 附加 [AGENTS.sandbox.md](./AGENTS.sandbox.md)
+宿主与沙箱共用的工具统一登记在 `shelken.dev.tools`，不归属单个工具的共享配置文件登记在 `shelken.dev.sandbox.files`（接口见 [dev/tools.nix](../../dev/tools.nix)，具体条目分布于 [dev/tools-base.nix](../../dev/tools-base.nix) 及各功能模块，宿主独有工具见 [ai/ai-apps.nix](../ai-apps.nix)）。沙箱内的 `AGENTS.md` 由 [instructions.nix](../instructions.nix) 经 `shelken.dev.sandbox.fileOverrides` 附加 [AGENTS.sandbox.md](./AGENTS.sandbox.md)
 
 两处非显式路径约定：
 
