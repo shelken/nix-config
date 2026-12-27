@@ -66,9 +66,8 @@ jobs:
 
           git diff --quiet "$LOCK_PATH" && exit 0
           bot_name="${APP_SLUG}[bot]"
-          bot_id=$(gh api "users/${bot_name}" --jq .id)
           git config user.name "$bot_name"
-          git config user.email "${bot_id}+${bot_name}@users.noreply.github.com"
+          git config user.email "renovate-firmware-lock@users.noreply.github.com"
           git add "$LOCK_PATH"
           git commit -m "chore(deps): sync firmware.lock.json"
           GH_TOKEN="$PUSH_TOKEN" git -c 'credential.helper=!gh auth git-credential' push
