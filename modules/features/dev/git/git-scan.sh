@@ -346,7 +346,11 @@ audit_worktree() {
   wt_total=$((wt_total + 1))
 
   if [[ $wt_prunable == "1" || ! -d $wt_path ]]; then
-    wt_keep_lines+=("   • ${label}  (${wt_branch:-detached}) — ${YELLOW}目录已缺失，可 git worktree prune${RESET}")
+    if [[ -n ${AGENT_SANDBOX:-} ]]; then
+      wt_keep_lines+=("   • ${label}  (${wt_branch:-detached}) — ${YELLOW}沙箱内未挂载该目录，跳过（严禁执行 git worktree prune）${RESET}")
+    else
+      wt_keep_lines+=("   • ${label}  (${wt_branch:-detached}) — ${YELLOW}目录已缺失，可 git worktree prune${RESET}")
+    fi
     return 0
   fi
 
@@ -532,7 +536,6 @@ run_clean_worktrees() {
   local cwd_real
   cwd_real=$(realpath "$(pwd)")
   local removed_wt=0 removed_br=0 failed=0
-  local pruned_repos=""
 
   printf '\n%s🧹 开始清理（共 %d 个）%s\n' "$GREEN" "$count" "$RESET"
 
@@ -566,23 +569,11 @@ run_clean_worktrees() {
         br_note="，分支 ${wt_branch} 未删除（${br_err%%$'\n'*}）"
       fi
       printf '   • %s✅ %s%s%s\n' "$GREEN" "$label" "$br_note" "$RESET"
-
-      case $'\n'"$pruned_repos"$'\n' in
-        *$'\n'"$main_repo"$'\n'*) ;;
-        *) pruned_repos+=$'\n'"$main_repo" ;;
-      esac
     else
       printf '   • %s❌ %s — %s%s\n' "$RED" "$label" "$err" "$RESET"
       failed=$((failed + 1))
     fi
   done
-
-  local r
-  while IFS= read -r r; do
-    [[ -z $r ]] && continue
-    git -C "$r" worktree prune >/dev/null 2>&1 || true
-    debug_log "pruned $r"
-  done <<< "$pruned_repos"
 
   printf '\n清理汇总：已删 %d 个 worktree、%d 个本地分支，失败/跳过 %d 个\n' \
     "$removed_wt" "$removed_br" "$failed"

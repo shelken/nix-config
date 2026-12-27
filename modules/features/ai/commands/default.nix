@@ -31,6 +31,14 @@
     in
     assert lib.assertMsg (overlap == [ ]) "ai/commands: shared/ 与 pi/ 存在重名命令：${toString overlap}";
     {
+      home.activation.removeLegacyPiPrompts =
+        lib.hm.dag.entryBetween [ "linkGeneration" ] [ "writeBoundary" ]
+          ''
+            if [[ -L "${config.home.homeDirectory}/.pi/agent/prompts" ]]; then
+              run rm "${config.home.homeDirectory}/.pi/agent/prompts"
+            fi
+          '';
+
       shelken.dev.sandbox.files =
         (mountDir ./shared ".agents/commands")
         // (mountDir ./shared ".pi/agent/prompts")
