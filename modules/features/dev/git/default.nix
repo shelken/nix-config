@@ -15,18 +15,17 @@
       gitPackage = if pkgs.stdenv.hostPlatform.isLinux then pkgs.gitMinimal else pkgs.git;
     in
     {
-      home.packages = [
-        (pkgs.writeShellApplication {
+      shelken.dev.tools.git-scan.package =
+        p:
+        p.writeShellApplication {
           name = "git-scan";
           runtimeInputs = [
-            gitPackage
-            pkgs.findutils
-            pkgs.coreutils
+            (if p.stdenv.hostPlatform.isLinux then p.gitMinimal else p.git)
+            p.findutils
+            p.coreutils
           ];
           text = builtins.readFile ./git-scan.sh;
-        })
-      ];
-      shelken.dev.sandbox.hostCommands.git-scan = "git-scan 扫描并清理宿主 worktree 目录，沙箱内无法访问宿主 worktree";
+        };
       home.activation.removeExistingGitconfig = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
         rm -f ${config.home.homeDirectory}/.gitconfig
       '';
