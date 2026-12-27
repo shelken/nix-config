@@ -27,6 +27,7 @@ let
       myvars
       specialArgs
       ;
+    name = "hk1box";
     system = pkgs.stdenv.hostPlatform.system;
     withHomeManager = false;
     nixos-modules = [

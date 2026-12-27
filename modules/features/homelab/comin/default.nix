@@ -1,5 +1,7 @@
-{ inputs, ... }:
+{ config, inputs, ... }:
 {
+  flake.modules.nixos.k8s.imports = [ config.flake.modules.nixos.comin ];
+
   flake.modules.nixos.comin =
     {
       config,

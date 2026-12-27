@@ -25,7 +25,6 @@ in
 
   virtualisation.oci-containers.containers.openlist = {
     image = "ghcr.io/shelken/openlist:v4.2.9-patch.1@sha256:595d962fc3c3df485ffa23f0246caff26fc90082c8b3698293d41d45a5a6c04e";
-    autoStart = true;
     cmd = [
       "./openlist"
       "server"

@@ -6,6 +6,18 @@
   system,
   extra ? { },
 }:
+let
+  typeDefaults =
+    if type == "nixos" then
+      {
+        sshUser = "root";
+        interactiveSudo = false;
+      }
+    else
+      {
+        interactiveSudo = true;
+      };
+in
 {
   hostname = name;
   # macOS 的 /tmp 是 /private/tmp 符号链接：deploy-rs 确认 watcher 拿原始路径与
@@ -14,8 +26,9 @@
   tempPath = if type == "darwin" then "/private/tmp" else "/tmp";
   profiles.system = {
     user = "root";
-    interactiveSudo = true;
+    remoteBuild = true;
     path = deployLib.${system}.activate.${type} configuration;
   }
+  // typeDefaults
   // extra;
 }

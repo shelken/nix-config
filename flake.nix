@@ -69,8 +69,12 @@
         ];
 
         flake = {
-          nixosConfigurations = lib.mapAttrs (_: v: mylib.nixosSystem (v // args)) nixosHosts;
-          darwinConfigurations = lib.mapAttrs (_: v: mylib.macosSystem (v // args)) darwinHosts;
+          nixosConfigurations = lib.mapAttrs (
+            name: v: mylib.nixosSystem (v // args // { inherit name; })
+          ) nixosHosts;
+          darwinConfigurations = lib.mapAttrs (
+            name: v: mylib.macosSystem (v // args // { inherit name; })
+          ) darwinHosts;
           homeConfigurations = mylib.mkHomeConfigurations (
             self.darwinConfigurations // self.nixosConfigurations
           );

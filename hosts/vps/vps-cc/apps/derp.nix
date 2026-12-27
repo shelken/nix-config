@@ -2,7 +2,6 @@
 {
   virtualisation.oci-containers.containers.derp = {
     image = "ghcr.io/shelken/derper:1.106.6@sha256:699bfe701f92c4b2439c3849c65a696eb8e867c0bcdba62464e079c349abb7ec";
-    autoStart = true;
     environment = {
       TZ = "Asia/Shanghai";
       DERP_DOMAIN = "derp.${secretVars.mainDomain}";

@@ -1,7 +1,4 @@
 { pkgs, self, ... }:
-let
-  hostname = "sakamoto";
-in
 {
   imports = with self.modules.darwin; [
     desktop
@@ -10,11 +7,6 @@ in
     utm
     node-exporter
   ];
-
-  networking.hostName = hostname;
-  networking.computerName = hostname;
-  system.defaults.smb.NetBIOSName = hostname;
-  homebrew.onActivation.autoUpdate = true;
   shelken = {
     secrets.enable = true;
     docker.imageGc.enable = true;

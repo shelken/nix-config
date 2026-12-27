@@ -38,7 +38,6 @@ in
 
   virtualisation.oci-containers.containers.kopia = {
     image = "kopia/kopia:0.23.1@sha256:89fd95ee2942880ca00eae964266958a394421ddbdf69bca62e38afc55f5900e";
-    autoStart = true;
     entrypoint = "/app/scripts/entrypoint.sh";
     # 策略与 webhook 对账按 `shelken@<主机名>` 找目标，必须保持 vps
     hostname = "vps";

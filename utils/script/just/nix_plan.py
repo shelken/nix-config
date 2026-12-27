@@ -259,7 +259,6 @@ def host_meta(host: str) -> dict:
             'if h == null then null else {'
             '  inherit (h) type;'
             '  deploy = h ? deploy;'
-            '  remoteBuild = h.deploy.remoteBuild or false;'
             '  diff = h.deployDiff or true;'
             '}',
         ],
@@ -267,7 +266,21 @@ def host_meta(host: str) -> dict:
     )
     if res.returncode != 0:
         return {}
-    return json.loads(res.stdout) or {}
+    meta = json.loads(res.stdout) or {}
+    if not meta.get("deploy"):
+        return meta
+    rb = subprocess.run(
+        [
+            "nix", "eval", "--json", f".#deploy.nodes.{host}",
+            "--apply", "n: n.profiles.system.remoteBuild or n.remoteBuild or false",
+        ],
+        capture_output=True, text=True,
+    )
+    if rb.returncode != 0:
+        sys.stderr.write(rb.stderr)
+        sys.exit(rb.returncode)
+    meta["remoteBuild"] = bool(json.loads(rb.stdout))
+    return meta
 
 
 def eval_drv(installable: str) -> str:
@@ -289,7 +302,7 @@ def deploy_diff_lines(host: str, host_type: str) -> list[str]:
 
 def deploy_plan(
     host: str, installable: str, meta: dict
-) -> tuple[list[str], list[str], list[str], str]:
+) -> tuple[list[str], list[str], list[str], str, bool]:
     host_type = meta.get("type", "nixos")
     if not meta.get("remoteBuild"):
         if meta.get("diff", True) and host_type in dd.ATTRS:
@@ -301,7 +314,7 @@ def deploy_plan(
         else:
             diff = []
             built_paths, fetched_paths, fetch_summary = run_dry_run(installable)
-        return diff, built_paths, fetched_paths, fetch_summary
+        return diff, built_paths, fetched_paths, fetch_summary, False
 
     cur, prof = ssh(
         host, "readlink -f /run/current-system; readlink -f /nix/var/nix/profiles/system"
@@ -309,23 +322,27 @@ def deploy_plan(
     drv = eval_drv(installable)
     result_path = f"/tmp/nix-plan-{host}-result.json"
     key = [drv, cur, prof]
-    if cached := read_cache(result_path, key):
-        return cached["diff"], cached["built"], [], ""
+    if (cached := read_cache(result_path, key)) and "missing_old_drv" in cached:
+        return cached["diff"], cached["built"], [], "", cached["missing_old_drv"]
     old_path = f"/tmp/nix-plan-{host}-old.json"
     old = read_cache(old_path, [cur, prof])
     probe: Future = Future()
+    old_drv_cmd = f'd=$(nix-store -q --deriver "{prof}"); [ -n "$d" ] && [ -e "$d" ] && nix-store -qR "$d" || true'
     with ThreadPoolExecutor(2) as pool:
-        old_f = None if old else pool.submit(ssh, host, f"nix-store -qR $(nix-store -q --deriver {prof})")
+        old_f = None if old else pool.submit(ssh, host, old_drv_cmd)
         check_f = pool.submit(dd.check, host, host_type, probe, CONTROL_DIR)
         probe.set_result(dd.probe(host, CONTROL_DIR))
         if old_f:
             old = write_cache(old_path, [cur, prof], {"paths": old_f.result().split()})
         status, details, _ = check_f.result()
     diff = details if status == "需部署" else ["改动：无"]
+    if not old["paths"]:
+        write_cache(result_path, key, {"diff": diff, "built": [], "missing_old_drv": True})
+        return diff, [], [], "", True
     new = set(subprocess.run(["nix-store", "-qR", drv], capture_output=True, text=True).stdout.split())
     built = sorted(p for p in new - set(old["paths"]) if p.endswith(".drv"))
-    write_cache(result_path, key, {"diff": diff, "built": built})
-    return diff, built, [], ""
+    write_cache(result_path, key, {"diff": diff, "built": built, "missing_old_drv": False})
+    return diff, built, [], "", False
 
 
 def resolve_installable(argv: list[str]) -> tuple[str, str | None, dict]:
@@ -422,13 +439,20 @@ def format_causes(roots: list[str]) -> str:
 
 def main() -> None:
     installable, host, meta = resolve_installable(sys.argv[1:])
+    missing_old_drv = False
     if meta:
         os.makedirs(CONTROL_DIR, exist_ok=True)
-        diff, built_paths, fetched_paths, fetch_summary = deploy_plan(host, installable, meta)
+        diff, built_paths, fetched_paths, fetch_summary, missing_old_drv = deploy_plan(
+            host, installable, meta
+        )
         for line in diff:
             print(line)
     else:
         built_paths, fetched_paths, fetch_summary = run_dry_run(installable)
+
+    if missing_old_drv:
+        print("跳过构建增量估算（远端缺少当前代际 .drv，首次 remoteBuild 部署后恢复）")
+        return
 
     if not built_paths and not fetched_paths:
         print("无需编译，无需下载")
