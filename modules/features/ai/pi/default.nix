@@ -8,6 +8,7 @@
       ...
     }:
     let
+      jsonFormat = pkgs.formats.json { };
       linkPi = rel: mylib.mkConfigFile config (./. + "/${rel}");
       linkPiConfig = rel: mylib.mkConfigFile config (./configs + "/${rel}");
 
@@ -85,10 +86,20 @@
           version = "latest";
           minimum_release_age = "0h";
         };
+        env = {
+          FFF_ENABLE_HOME_SCAN = "0";
+        };
         sandboxFiles = {
           ".pi/agent/settings.json" = sandboxSettings;
         };
         files = {
+          ".config/rpiv-web-tools/config.json".source = jsonFormat.generate "rpiv-web-tools-config.json" {
+            interceptors = {
+              github = true;
+            };
+            provider = "exa";
+          };
+
           ".pi/agent/settings.json" = linkPi "settings.json";
           ".pi/agent/keybindings.json" = linkPi "keybindings.json";
           ".pi/agent/models.json" = {
@@ -97,6 +108,18 @@
           };
           ".pi/agent/permissions.yaml" = mylib.mkConfigFile config ../omp/permissions.yaml;
           ".pi/agent/prompts" = linkPi "prompts";
+
+          # EXTERNAL: pi-fff 插件固定从 piDataDir() 读持久化配置，PI_CODING_AGENT_DIR 未设置时落在 ~/.pi/agent/pi-fff.json
+          ".pi/agent/pi-fff.json" = {
+            source = jsonFormat.generate "pi-fff.json" {
+              mode = "override";
+            };
+            force = true;
+          };
+          # EXTERNAL: pi-intercom 路径由 getAgentDirPath() 决定，无独立环境变量，沿用 ~/.pi/agent/intercom/config.json
+          ".pi/agent/intercom/config.json".source = jsonFormat.generate "pi-intercom-config.json" {
+            inboundTrigger = "always";
+          };
 
           ".pi/agent/extensions/pi-rename.json" = linkPiConfig "pi-rename.json";
           ".pi/agent/extensions/pi-dynamic-models/config.json" = linkPiConfig "pi-dynamic-models.json";

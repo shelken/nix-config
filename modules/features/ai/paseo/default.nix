@@ -1,5 +1,10 @@
+{ config, ... }:
 {
-  flake.modules.homeManager.ai =
+  flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.paseo ];
+
+  flake.modules.darwin.paseo.homebrew.casks = [ "paseo" ];
+
+  flake.modules.homeManager.paseo =
     {
       config,
       mylib,
