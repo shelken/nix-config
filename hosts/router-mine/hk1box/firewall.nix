@@ -1,9 +1,9 @@
-{ myvars, ... }:
+{ lib, myvars, ... }:
 let
   net = myvars.networking;
 in
 {
-  uci.settings.firewall.rule = [
+  uci.settings.firewall.rule = lib.mkOrder 300 [
     {
       _type = "rule";
       dest = "wan";

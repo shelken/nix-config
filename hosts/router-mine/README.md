@@ -10,6 +10,11 @@
 
 - 规则与段的 `name` 只用 ASCII，不用中文：nuci diff 会按字节把非 ASCII 显示为乱码，导致 `just router::preview` 始终报出伪变更
 
+## 顺序约定
+
+- 凡跨文件合并且存在先后顺序语义的配置（如 `firewall.rule` 等有序匿名列表，以及策略路由等），不要依赖模块 `imports` 顺序，优先显式声明顺序（匿名列表用 `lib.mkOrder <整数>`，路由规则标明 `priority`）
+- 稳定基础规则靠前、常增删的业务规则靠后，减少 `nuci` 按匿名下标对比产生的位置噪声；`firewall.rule` 的显式 `lib.mkOrder` 约束由 `lint/rules/router-explicit-firewall-rule-order.yml` 强制校验
+
 ## 升级保留文件
 
 在需要保留的 `uci.files` 条目中设置 `keep = true;`，[sysupgrade.nix](system/sysupgrade.nix) 会将路径写入 `/etc/sysupgrade.conf`。下发后在路由器上运行 `sysupgrade -l` 核对清单

@@ -1,0 +1,39 @@
+id: router-explicit-firewall-rule-order
+language: nix
+severity: error
+message: router-mine 防火墙 rule 列表跨文件合并，请用 lib.mkOrder <整数> 显式声明顺序，避免依赖 import 顺序或使用 mkBefore/mkAfter
+files:
+  - hosts/router-mine/**/*.nix
+rule:
+  kind: binding
+  any:
+    - has:
+        field: attrpath
+        regex: ^(uci\.settings\.|settings\.)?firewall\.rule$
+    - all:
+        - has:
+            field: attrpath
+            regex: ^rule$
+        - inside:
+            kind: binding_set
+            inside:
+              kind: attrset_expression
+              inside:
+                kind: binding
+                has:
+                  field: attrpath
+                  regex: ^(uci\.settings\.|settings\.)?firewall$
+  not:
+    has:
+      field: expression
+      kind: apply_expression
+      has:
+        field: function
+        kind: apply_expression
+        all:
+          - has:
+              field: function
+              regex: ^(lib\.)?mkOrder$
+          - has:
+              field: argument
+              kind: integer_expression

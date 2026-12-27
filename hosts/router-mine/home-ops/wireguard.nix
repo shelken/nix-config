@@ -1,4 +1,9 @@
-{ myvars, secretVars, ... }:
+{
+  lib,
+  myvars,
+  secretVars,
+  ...
+}:
 let
   ip = name: myvars.networking.hostAddress.${name}.address;
   routerWgIp = "10.99.0.1";
@@ -72,7 +77,7 @@ in
         }
       ];
 
-      rule = [
+      rule = lib.mkOrder 400 [
         (mkRule {
           name = "Allow-WG-Remote-BGP";
           src_ip = remoteNodeIp;

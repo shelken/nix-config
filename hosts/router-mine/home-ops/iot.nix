@@ -1,4 +1,5 @@
 # 端口的 VLAN50 定义在 network/network.nix：匿名段按模块顺序拼接，放在同一个列表里才与路由器上的顺序一致
+{ lib, ... }:
 {
   uci.settings.network = {
     viot = {
@@ -60,7 +61,7 @@
       }
     ];
 
-    rule = [
+    rule = lib.mkOrder 500 [
       {
         _type = "rule";
         dest_port = "67";

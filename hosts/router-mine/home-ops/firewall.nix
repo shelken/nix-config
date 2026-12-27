@@ -8,7 +8,7 @@ let
 in
 {
   uci.settings.firewall = {
-    rule = lib.mkAfter [
+    rule = lib.mkOrder 900 [
       {
         _type = "rule";
         dest = "lan";

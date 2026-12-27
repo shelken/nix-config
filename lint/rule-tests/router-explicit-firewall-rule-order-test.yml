@@ -1,0 +1,13 @@
+id: router-explicit-firewall-rule-order
+valid:
+  - '{ uci.settings.firewall.rule = lib.mkOrder 100 [ { _type = "rule"; name = "a"; } ]; }'
+  - "{ uci.settings.firewall = { rule = lib.mkOrder 200 routerDefaultRules; }; }"
+  - "{ uci.settings = { firewall = { rule = lib.mkOrder 400 [ ]; }; }; }"
+  - '{ uci.settings.network.iot_rule = { _type = "rule"; priority = "100"; }; }'
+  - '{ uci.settings.firewall.sidestore = { _type = "include"; path = "/etc/sidestore.nft"; }; }'
+invalid:
+  - '{ uci.settings.firewall.rule = [ { _type = "rule"; name = "a"; } ]; }'
+  - "{ uci.settings.firewall = { rule = routerDefaultRules; }; }"
+  - '{ uci.settings.firewall = { rule = lib.mkBefore [ { _type = "rule"; } ]; }; }'
+  - '{ uci.settings.firewall = { rule = lib.mkAfter [ { _type = "rule"; } ]; }; }'
+  - '{ uci.settings = { firewall = { rule = [ { _type = "rule"; } ]; }; }; }'

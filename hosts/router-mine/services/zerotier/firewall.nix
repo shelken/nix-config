@@ -1,3 +1,4 @@
+{ lib, ... }:
 {
   uci.settings.firewall = {
     zone = [
@@ -30,7 +31,7 @@
       }
     ];
 
-    rule = [
+    rule = lib.mkOrder 200 [
       {
         _type = "rule";
         dest_port = "9993";

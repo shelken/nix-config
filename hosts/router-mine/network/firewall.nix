@@ -166,6 +166,6 @@ in
       }
     ];
 
-    rule = lib.mkBefore routerDefaultRules;
+    rule = lib.mkOrder 100 routerDefaultRules;
   };
 }
