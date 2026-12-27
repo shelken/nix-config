@@ -56,6 +56,24 @@
         builtins.filter (lib.hasPrefix "npm:") packageSources
       );
 
+      extensionEntries =
+        let
+          entries = builtins.readDir ./extensions;
+        in
+        builtins.filter (
+          name:
+          let
+            type = entries.${name};
+          in
+          type == "directory"
+          || (type == "regular" && lib.hasSuffix ".ts" name && !lib.hasSuffix ".test.ts" name)
+        ) (builtins.attrNames entries);
+      extensionLinks = lib.listToAttrs (
+        map (name: {
+          name = ".pi/agent/extensions/${name}";
+          value = linkPi "extensions/${name}";
+        }) extensionEntries
+      );
     in
     {
       imports = [ ./_theme.nix ];
@@ -107,7 +125,6 @@
             force = true;
           };
           ".pi/agent/permissions.yaml" = mylib.mkConfigFile config ../omp/permissions.yaml;
-          ".pi/agent/prompts" = linkPi "prompts";
 
           # EXTERNAL: pi-fff 插件固定从 piDataDir() 读持久化配置，PI_CODING_AGENT_DIR 未设置时落在 ~/.pi/agent/pi-fff.json
           ".pi/agent/pi-fff.json" = {
@@ -126,9 +143,8 @@
           ".pi/agent/extensions/subdir-context.ts" =
             mylib.mkConfigFile config ../omp/extensions/subdir-context.ts;
           ".pi/agent/extensions/guard" = mylib.mkConfigFile config ../omp/extensions/guard;
-          ".pi/agent/extensions/line-cap.ts" = linkPi "extensions/line-cap.ts";
-          ".pi/agent/extensions/fff-override-guard.ts" = linkPi "extensions/fff-override-guard.ts";
-        };
+        }
+        // extensionLinks;
       };
 
       shelken.backup.app.pi = [

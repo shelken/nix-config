@@ -135,6 +135,12 @@
           default = { };
           description = "沙箱内按目标路径替代同名 files 的内容，宿主侧不受影响";
         };
+
+        hostOnlyFiles = lib.mkOption {
+          type = lib.types.attrsOf lib.types.str;
+          default = { };
+          description = "落在 writableRoots 下但有意仅留在宿主而不进入沙箱的 home.file 目标路径（路径 -> 原因说明）";
+        };
       };
 
       options.shelken.dev.miseTools = lib.mkOption {
