@@ -81,6 +81,7 @@
             defaultInit = ''
               bindkey '^f' autosuggest-accept
               zstyle ':completion:*' completer _complete _ignored _files
+              zstyle ':completion:*:just:*' sort false
               zstyle ':completion:*:git-checkout:*' sort false
               zstyle ':completion:*:descriptions' format '[%d]'
               zstyle ':completion:*:*:*:*:*' menu no
