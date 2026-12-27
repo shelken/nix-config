@@ -53,16 +53,18 @@ let
     in
     builtins.filter (k: builtins.length grouped.${k} > 1) (builtins.attrNames grouped);
   hostOnlyFiles = sandboxCfg.hostOnlyFiles;
-  enabledHomeFiles = lib.filterAttrs (_: f: f.enable) config.home.file;
-  enabledHomeTargets = builtins.attrNames enabledHomeFiles;
+  enabledHomeTargets = map (f: f.target) (
+    builtins.attrValues (lib.filterAttrs (_: f: f.enable) config.home.file)
+  );
+  enabledHomeTargetSet = lib.genAttrs enabledHomeTargets (_: true);
   untrackedInRoots = builtins.filter (
     t: lib.any (r: under r t) devWritableRoots && !(declaredTargetSet ? ${t}) && !(hostOnlyFiles ? ${t})
   ) enabledHomeTargets;
-  overlappingHostOnly = builtins.filter (t: declaredTargetSet ? ${t}) (
+  overlappingHostOnly = builtins.filter (t: lib.any (d: under d t || under t d) targets) (
     builtins.attrNames hostOnlyFiles
   );
   staleHostOnly = builtins.filter (
-    t: !(enabledHomeFiles ? ${t}) || !(lib.any (r: under r t) devWritableRoots)
+    t: !(enabledHomeTargetSet ? ${t}) || !(lib.any (r: under r t) devWritableRoots)
   ) (builtins.attrNames hostOnlyFiles);
 
   assertions = [

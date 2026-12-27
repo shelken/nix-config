@@ -74,6 +74,42 @@
           value = linkPi "extensions/${name}";
         }) extensionEntries
       );
+
+      explicitFiles = {
+        ".config/rpiv-web-tools/config.json".source = jsonFormat.generate "rpiv-web-tools-config.json" {
+          interceptors = {
+            github = true;
+          };
+          provider = "exa";
+        };
+
+        ".pi/agent/settings.json" = linkPi "settings.json";
+        ".pi/agent/keybindings.json" = linkPi "keybindings.json";
+        ".pi/agent/models.json" = {
+          source = generatedModels;
+          force = true;
+        };
+        ".pi/agent/permissions.yaml" = mylib.mkConfigFile config ../omp/permissions.yaml;
+
+        # EXTERNAL: pi-fff 插件固定从 piDataDir() 读持久化配置，PI_CODING_AGENT_DIR 未设置时落在 ~/.pi/agent/pi-fff.json
+        ".pi/agent/pi-fff.json" = {
+          source = jsonFormat.generate "pi-fff.json" {
+            mode = "override";
+          };
+          force = true;
+        };
+        # EXTERNAL: pi-intercom 路径由 getAgentDirPath() 决定，无独立环境变量，沿用 ~/.pi/agent/intercom/config.json
+        ".pi/agent/intercom/config.json".source = jsonFormat.generate "pi-intercom-config.json" {
+          inboundTrigger = "always";
+        };
+
+        ".pi/agent/extensions/pi-rename.json" = linkPiConfig "pi-rename.json";
+        ".pi/agent/extensions/pi-dynamic-models/config.json" = linkPiConfig "pi-dynamic-models.json";
+        ".pi/agent/extensions/subdir-context.ts" =
+          mylib.mkConfigFile config ../omp/extensions/subdir-context.ts;
+        ".pi/agent/extensions/guard" = mylib.mkConfigFile config ../omp/extensions/guard;
+      };
+      extCollisions = builtins.filter (k: explicitFiles ? ${k}) (builtins.attrNames extensionLinks);
     in
     {
       imports = [ ./_theme.nix ];
@@ -110,41 +146,11 @@
         sandboxFiles = {
           ".pi/agent/settings.json" = sandboxSettings;
         };
-        files = {
-          ".config/rpiv-web-tools/config.json".source = jsonFormat.generate "rpiv-web-tools-config.json" {
-            interceptors = {
-              github = true;
-            };
-            provider = "exa";
-          };
-
-          ".pi/agent/settings.json" = linkPi "settings.json";
-          ".pi/agent/keybindings.json" = linkPi "keybindings.json";
-          ".pi/agent/models.json" = {
-            source = generatedModels;
-            force = true;
-          };
-          ".pi/agent/permissions.yaml" = mylib.mkConfigFile config ../omp/permissions.yaml;
-
-          # EXTERNAL: pi-fff 插件固定从 piDataDir() 读持久化配置，PI_CODING_AGENT_DIR 未设置时落在 ~/.pi/agent/pi-fff.json
-          ".pi/agent/pi-fff.json" = {
-            source = jsonFormat.generate "pi-fff.json" {
-              mode = "override";
-            };
-            force = true;
-          };
-          # EXTERNAL: pi-intercom 路径由 getAgentDirPath() 决定，无独立环境变量，沿用 ~/.pi/agent/intercom/config.json
-          ".pi/agent/intercom/config.json".source = jsonFormat.generate "pi-intercom-config.json" {
-            inboundTrigger = "always";
-          };
-
-          ".pi/agent/extensions/pi-rename.json" = linkPiConfig "pi-rename.json";
-          ".pi/agent/extensions/pi-dynamic-models/config.json" = linkPiConfig "pi-dynamic-models.json";
-          ".pi/agent/extensions/subdir-context.ts" =
-            mylib.mkConfigFile config ../omp/extensions/subdir-context.ts;
-          ".pi/agent/extensions/guard" = mylib.mkConfigFile config ../omp/extensions/guard;
-        }
-        // extensionLinks;
+        files =
+          assert lib.assertMsg (
+            extCollisions == [ ]
+          ) "pi/default.nix: 自动发现扩展与显式 files 重名：${toString extCollisions}";
+          explicitFiles // extensionLinks;
       };
 
       shelken.backup.app.pi = [

@@ -26,6 +26,7 @@
           text = builtins.readFile ./git-scan.sh;
         })
       ];
+      shelken.dev.sandbox.hostCommands.git-scan = "git-scan 扫描并清理宿主 worktree 目录，沙箱内无法访问宿主 worktree";
       home.activation.removeExistingGitconfig = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
         rm -f ${config.home.homeDirectory}/.gitconfig
       '';
