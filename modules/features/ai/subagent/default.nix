@@ -5,7 +5,10 @@
   flake.modules.homeManager.subagent =
     { config, mylib, ... }:
     {
-      shelken.dev.ai.skills = [ ./subagent-policy ];
+      shelken.dev.ai.skills = [
+        ./subagent-policy
+        ./workflow-mode
+      ];
 
       home.file = {
         ".local/bin/spawn-subagent" = {
