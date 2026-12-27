@@ -95,16 +95,16 @@ let
       iconSymbol = "folder";
     }
     {
-      name = "Coffee: 切换防休眠";
+      name = "切换防休眠";
       command = "${lib.getExe scripts.coffee} toggle";
       iconSymbol = "cup.and.saucer";
-      showsOutput = true;
+      showsConfirmation = true;
     }
     {
-      name = "Coffee: 定时防休眠";
+      name = "定时防休眠";
       command = ''${lib.getExe scripts.coffee} timer "$@"'';
       iconSymbol = "cup.and.saucer.fill";
-      showsOutput = true;
+      showsConfirmation = true;
       arguments = [
         {
           name = "小时";
@@ -121,10 +121,10 @@ let
       ];
     }
     {
-      name = "Coffee: 查看防休眠状态";
+      name = "查看防休眠状态";
       command = "${lib.getExe scripts.coffee} status";
       iconSymbol = "info.circle";
-      showsOutput = true;
+      showsConfirmation = true;
     }
     {
       name = "复制 Finder 路径";
@@ -136,7 +136,7 @@ let
       name = "Base64 编码";
       command = ''${lib.getExe scripts.base64-tool} encode "$@"'';
       iconSymbol = "lock";
-      showsOutput = true;
+      showsConfirmation = true;
       arguments = [
         {
           name = "文本（留空读剪贴板）";
@@ -148,7 +148,7 @@ let
       name = "Base64 解码";
       command = ''${lib.getExe scripts.base64-tool} decode "$@"'';
       iconSymbol = "lock.open";
-      showsOutput = true;
+      showsConfirmation = true;
       arguments = [
         {
           name = "Base64（留空读剪贴板）";
