@@ -6,17 +6,21 @@
 
   flake.modules.homeManager.zed =
     {
+      config,
+      lib,
       pkgs,
       myvars,
       ...
     }:
     let
       themeName = myvars.catppuccin.displayName;
+      hostInstructions = config.shelken.dev.ai.instructions.host or null;
     in
     {
       catppuccin.zed.enable = false;
       # EXTERNAL: zed 的 nix 扩展不带 LSP 二进制, 从 PATH 取 nixd(依赖归属: 谁用谁声明)
       home.packages = [ pkgs.nixd ];
+      home.file.".config/zed/AGENTS.md" = lib.mkIf (hostInstructions != null) hostInstructions;
       home.shellAliases = {
         zed = "sec-run zed";
       };

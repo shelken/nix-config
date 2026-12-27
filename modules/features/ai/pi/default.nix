@@ -8,6 +8,7 @@
       ...
     }:
     let
+      inherit (config.shelken.dev.ai) instructions;
       jsonFormat = pkgs.formats.json { };
       linkPi = rel: mylib.mkConfigFile config (./. + "/${rel}");
       linkPiConfig = rel: mylib.mkConfigFile config (./configs + "/${rel}");
@@ -90,8 +91,12 @@
         };
         sandboxFiles = {
           ".pi/agent/settings.json" = sandboxSettings;
+        }
+        // lib.optionalAttrs (instructions.sandbox != null) {
+          ".pi/agent/AGENTS.md" = instructions.sandbox;
         };
         files = {
+          ".pi/agent/AGENTS.md" = instructions.host;
           ".config/rpiv-web-tools/config.json".source = jsonFormat.generate "rpiv-web-tools-config.json" {
             interceptors = {
               github = true;
