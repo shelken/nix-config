@@ -41,6 +41,8 @@
       ];
     in
     {
+      home.packages = [ pkgs.zsh-completions ];
+
       programs.zsh = {
         enable = true;
         dotDir = zshDotDir;
@@ -78,6 +80,7 @@
             '';
             defaultInit = ''
               bindkey '^f' autosuggest-accept
+              zstyle ':completion:*' completer _complete _ignored _files
               zstyle ':completion:*:just:*' sort false
               zstyle ':completion:*:git-checkout:*' sort false
               zstyle ':completion:*:descriptions' format '[%d]'
