@@ -41,6 +41,8 @@
       ];
     in
     {
+      home.packages = [ pkgs.zsh-completions ];
+
       programs.zsh = {
         enable = true;
         dotDir = zshDotDir;
@@ -78,13 +80,12 @@
             '';
             defaultInit = ''
               bindkey '^f' autosuggest-accept
-              zstyle ':completion:*:just:*' sort false
+              zstyle ':completion:*' completer _complete _ignored _files
               zstyle ':completion:*:git-checkout:*' sort false
               zstyle ':completion:*:descriptions' format '[%d]'
               zstyle ':completion:*:*:*:*:*' menu no
               zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza -1 --color=always $realpath'
               zstyle ':fzf-tab:*' switch-group '<' '>'
-              zstyle ':fzf-tab:*' query-string prefix first
               zstyle ':fzf-tab:*' group-colors ${fzfTabGroupColors}
             '';
           in
