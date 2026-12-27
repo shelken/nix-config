@@ -33,7 +33,7 @@
       shelken.dev.tools = {
         node.package = "nodejs";
         # renovate: datasource=github-releases depName=oven-sh/bun
-        bun.mise = "1.4.5";
+        bun.mise = "1.5.0";
         # EXTERNAL: TOFIX: Bun 复用过期的 DNS 记录会使 msb 跳过密钥替换，升级到包含 superradcompany/microsandbox#2313 的版本后移除
         bun.sandboxEnv.BUN_CONFIG_DNS_TIME_TO_LIVE_SECONDS = "0";
       };
