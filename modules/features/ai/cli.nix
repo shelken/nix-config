@@ -13,14 +13,14 @@
 
         programs.mise.globalConfig.tools = {
           # renovate: datasource=npm depName=ctx7
-          "npm:ctx7" = "0.13.3";
+          "npm:ctx7" = "0.13.8";
           "npm:@seflless/deepwiki" = {
             # renovate: datasource=npm depName=@seflless/deepwiki
             version = "0.1.8";
             allow_low_downloads = true;
           };
           # renovate: datasource=npm depName=@llamaindex/liteparse
-          "npm:@llamaindex/liteparse" = "2.23.4";
+          "npm:@llamaindex/liteparse" = "2.26.0";
         };
       };
     };

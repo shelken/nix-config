@@ -236,7 +236,7 @@
         };
 
         # renovate: datasource=npm depName=skills
-        programs.mise.globalConfig.tools."npm:skills" = "1.11.0";
+        programs.mise.globalConfig.tools."npm:skills" = "1.12.2";
 
       };
     };
