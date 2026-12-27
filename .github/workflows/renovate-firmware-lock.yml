@@ -79,8 +79,8 @@ jobs:
           cmp -s "$RUNNER_TEMP/base.lock.json" "$LOCK_PATH" && exit 0
           body="$RUNNER_TEMP/comment.md"
           python3 utils/script/renovate_firmware_diff.py "$RUNNER_TEMP/base.lock.json" "$LOCK_PATH" > "$body"
-          comment_id=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
-            --jq 'add | map(select(.user.login == "github-actions[bot]" and (.body | contains("<!-- renovate-firmware-diff -->")))) | .[0].id // empty')
+          comment_id=$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" |
+            jq -r 'add | map(select(.user.login == "github-actions[bot]" and (.body | contains("<!-- renovate-firmware-diff -->")))) | .[0].id // empty')
           if [[ -n "$comment_id" ]]; then
             gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" -F body=@"$body" >/dev/null
           else
