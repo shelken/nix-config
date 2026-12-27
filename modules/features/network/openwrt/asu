@@ -22,7 +22,8 @@ fi
 echo "asu: 请求 $server"
 jq -c . <<<"$request"
 resp=$(mktemp)
-trap 'rm -f "$resp"' EXIT
+part=""
+trap 'rm -f "$resp"; if [[ -n $part ]]; then rm -f "$part"; fi' EXIT
 curl -sS -o "$resp" -X POST -H 'Content-Type: application/json' -d "$request" "$server/api/v1/build"
 hash=$(jq -r '.request_hash // empty' "$resp")
 [[ -n $hash ]] || die "提交失败: $(jq -r '.detail // .' "$resp")"
@@ -61,11 +62,13 @@ fi
 name=$(jq -r .image.name <<<"$result")
 sha=$(jq -r .image.sha256 <<<"$result")
 mkdir -p "$dir"
-if [[ ! -f $dir/$name ]]; then
-  curl -sS --fail -o "$dir/$name.part" "$server/store/$bin_dir/$name"
-  mv "$dir/$name.part" "$dir/$name"
+if [[ ! -f $dir/$name ]] || [[ $(shasum -a 256 "$dir/$name" | cut -d' ' -f1) != "$sha" ]]; then
+  part="$dir/$name.part"
+  curl -sS --fail -o "$part" "$server/store/$bin_dir/$name"
+  [[ $(shasum -a 256 "$part" | cut -d' ' -f1) == "$sha" ]] || die "sha256 不符: $name"
+  mv -f "$part" "$dir/$name"
+  part=""
 fi
-[[ $(shasum -a 256 "$dir/$name" | cut -d' ' -f1) == "$sha" ]] || { rm -f "$dir/$name"; die "sha256 不符，已删除: $name"; }
 
 if [[ $mode == update ]]; then jq . <<<"$result" >"$lock"; fi
 
