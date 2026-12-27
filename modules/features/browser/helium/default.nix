@@ -35,6 +35,23 @@
     {
       home.packages = [ syncExtStorage ];
 
+      shelken.tinycast.commands = [
+        {
+          name = "Helium (Debug)";
+          command = ''open -a "Helium" --args "--remote-debugging-port=9333"'';
+          iconSymbol = "globe";
+          hotkey =
+            let
+              carbonKeyB = 11;
+              carbonOptionMod = 2048;
+            in
+            {
+              keyCode = carbonKeyB;
+              modifiers = carbonOptionMod;
+            };
+        }
+      ];
+
       home.file = lib.mapAttrs' (
         id: _:
         lib.nameValuePair "${externalExtensionsDir}/${id}.json" {

@@ -61,25 +61,6 @@ let
 
   customCommands = [
     {
-      name = "Helium (Debug)";
-      command = ''open -a "Helium" --args "--remote-debugging-port=9333"'';
-      iconSymbol = "globe";
-      hotkey =
-        let
-          carbonKeyB = 11;
-          carbonOptionMod = 2048;
-        in
-        {
-          keyCode = carbonKeyB;
-          modifiers = carbonOptionMod;
-        };
-    }
-    {
-      name = "New Kitty Window";
-      command = lib.getExe scripts.new-kitty;
-      iconSymbol = "terminal";
-    }
-    {
       name = "写出剪贴板内容";
       command = lib.getExe scripts.pb-type;
       iconSymbol = "keyboard";
@@ -88,11 +69,6 @@ let
       name = "复制前台应用 Bundle ID";
       command = lib.getExe scripts.get-app-bundleid;
       iconSymbol = "doc.on.clipboard";
-    }
-    {
-      name = "在 Finder 当前目录打开 Kitty";
-      command = lib.getExe scripts.open-terminal-in-finder-path;
-      iconSymbol = "folder";
     }
     {
       name = "切换防休眠";

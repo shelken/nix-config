@@ -1,5 +1,9 @@
-{ ... }:
+{ config, ... }:
 {
+  flake.modules.darwin.desktop.imports = [ config.flake.modules.darwin.tailscale ];
+
+  flake.modules.darwin.tailscale.homebrew.casks = [ "tailscale-app" ];
+
   flake.modules.nixos.tailscale =
     {
       config,
