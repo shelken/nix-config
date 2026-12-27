@@ -1,4 +1,4 @@
-{ ... }:
+{ lib, ... }:
 let
   ext = {
     caddy-external = "::63:d3ff:fe26:b439/::ffff:ffff:ffff:ffff";
@@ -8,7 +8,7 @@ let
 in
 {
   uci.settings.firewall = {
-    rule = [
+    rule = lib.mkAfter [
       {
         _type = "rule";
         dest = "lan";

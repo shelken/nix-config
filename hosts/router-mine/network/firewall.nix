@@ -1,4 +1,4 @@
-{ config, ... }:
+{ config, lib, ... }:
 let
   routerDefaultRules = [
     {
@@ -166,6 +166,6 @@ in
       }
     ];
 
-    rule = routerDefaultRules;
+    rule = lib.mkBefore routerDefaultRules;
   };
 }
