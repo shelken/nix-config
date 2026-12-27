@@ -178,7 +178,7 @@ test("cwd 与 home 之外的路径与内部 URI 不注入", async () => {
 	const outside = await runRead(handlers, "/etc/hosts", root);
 	expect(outside).toBeUndefined();
 
-	const uri = await runRead(handlers, "skill://pi-extension-best-practice", root);
+	const uri = await runRead(handlers, "skill://taste-preference", root);
 	expect(uri).toBeUndefined();
 	fs.rmSync(root, { recursive: true, force: true });
 });
