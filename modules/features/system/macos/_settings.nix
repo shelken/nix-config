@@ -121,15 +121,6 @@
           allowApplePersonalizedAdvertising = false;
         };
         "com.apple.ImageCapture".disableHotPlug = true;
-        "eu.exelban.Stats" = {
-          Network_state = true;
-        };
-        "com.google.Chrome" = {
-          NSUserKeyEquivalents = {
-            "选择上一个标签" = "@←";
-            "选择下一个标签" = "@→";
-          };
-        };
       };
 
       loginwindow = {

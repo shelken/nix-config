@@ -1,6 +1,14 @@
 { config, ... }:
 {
-  flake.modules.homeManager.core.imports = [ config.flake.modules.homeManager.zsh ];
+  flake.modules.darwin.core.imports = [ config.flake.modules.darwin.zsh ];
+  flake.modules.nixos.core.imports = [ config.flake.modules.nixos.zsh ];
+
+  flake.modules.darwin.zsh =
+    { pkgs, ... }:
+    {
+      programs.zsh.enable = true;
+      environment.shells = [ pkgs.zsh ];
+    };
 
   flake.modules.homeManager.zsh =
     {
@@ -61,12 +69,6 @@
         initContent =
           let
             firstInit = lib.mkBefore ''
-
-              # mise 的 shim 目录全局共用一份，但版本声明是项目级的。
-              # oh-my-zsh 的 fluxcd/kubectl 等插件在加载时探测命令，项目外调用会命中
-              # 孤儿 shim 并报 "No version is set for shim"。此处先剔除，插件即跳过。
-              path=(''${path:#''${HOME}/.local/share/mise/shims})
-
               setopt AUTO_CD
               setopt INTERACTIVE_COMMENTS
               setopt HIST_FCNTL_LOCK
@@ -109,6 +111,5 @@
         ];
       };
 
-      programs.bash.bashrcExtra = lib.mkIf config.programs.bash.enable pathExtra;
     };
 }

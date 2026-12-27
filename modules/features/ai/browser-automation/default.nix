@@ -2,7 +2,14 @@
 {
   flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.browser-automation ];
 
-  flake.modules.darwin.browser-automation.homebrew.casks = [ "google-chrome" ];
+  flake.modules.darwin.browser-automation = {
+    homebrew.casks = [ "google-chrome" ];
+
+    system.defaults.CustomUserPreferences."com.google.Chrome".NSUserKeyEquivalents = {
+      "选择上一个标签" = "@←";
+      "选择下一个标签" = "@→";
+    };
+  };
 
   flake.modules.homeManager.browser-automation =
     { pkgs, ... }:

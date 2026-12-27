@@ -24,7 +24,17 @@
     {
       home.packages = lib.optional isDarwin pkgs.usage;
 
-      programs.zsh.initContent = lib.mkIf (config.programs.zsh.enable && isDarwin) (brewActivation "zsh");
+      programs.zsh.initContent = lib.mkIf config.programs.zsh.enable (
+        lib.mkMerge [
+          (lib.mkBefore ''
+            # mise 的 shim 目录全局共用一份，但版本声明是项目级的。
+            # oh-my-zsh 的 fluxcd/kubectl 等插件在加载时探测命令，项目外调用会命中
+            # 孤儿 shim 并报 "No version is set for shim"。此处先剔除，插件即跳过。
+            path=(''${path:#''${HOME}/.local/share/mise/shims})
+          '')
+          (lib.mkIf isDarwin (brewActivation "zsh"))
+        ]
+      );
       programs.bash.initExtra = lib.mkIf (config.programs.bash.enable && isDarwin) (
         brewActivation "bash"
       );
