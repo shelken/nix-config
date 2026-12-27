@@ -1,7 +1,7 @@
 { config, ... }:
 let
   # renovate: datasource=github-releases depName=rust-lang/rust
-  rustVersion = "1.100";
+  rustVersion = "1.101";
 in
 {
   flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.rust ];
