@@ -95,13 +95,13 @@ let
       iconSymbol = "folder";
     }
     {
-      name = "Coffee: 切换防休眠";
+      name = "切换防休眠";
       command = "${lib.getExe scripts.coffee} toggle";
       iconSymbol = "cup.and.saucer";
       showsConfirmation = true;
     }
     {
-      name = "Coffee: 定时防休眠";
+      name = "定时防休眠";
       command = ''${lib.getExe scripts.coffee} timer "$@"'';
       iconSymbol = "cup.and.saucer.fill";
       showsConfirmation = true;
@@ -121,7 +121,7 @@ let
       ];
     }
     {
-      name = "Coffee: 查看防休眠状态";
+      name = "查看防休眠状态";
       command = "${lib.getExe scripts.coffee} status";
       iconSymbol = "info.circle";
       showsConfirmation = true;
