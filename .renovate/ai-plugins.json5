@@ -46,16 +46,5 @@
       automerge: true,
       ignoreTests: true,
     },
-    {
-      description: "pi-posthorse patch 自动合并",
-      matchFileNames: [
-        "modules/features/ai/pi/settings.json",
-        "modules/features/ai/omp/plugins/package.json",
-      ],
-      matchPackageNames: ["pi-posthorse"],
-      matchUpdateTypes: ["patch"],
-      automerge: true,
-      ignoreTests: true,
-    },
   ],
 }
