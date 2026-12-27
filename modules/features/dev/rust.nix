@@ -26,7 +26,7 @@ in
           components = "rust-analyzer";
         };
         # renovate: datasource=github-releases depName=jdx/mr-boxington
-        mr-boxington = "2.0";
+        mr-boxington = "2.5";
       };
     };
 }

@@ -81,7 +81,7 @@
           shelken.dev.ai.sandboxInstructions = builtins.readFile ./AGENTS.sandbox.md;
           programs.mise.globalConfig.tools = {
             # renovate: datasource=github-releases depName=superradcompany/microsandbox
-            microsandbox = "0.8.5";
+            microsandbox = "0.8.7";
             "github:shelken/agent-sandbox" = {
               version = sbVersion;
               minimum_release_age = "0h";

@@ -20,7 +20,7 @@
     mermaid-lint.mise = {
       name = "npm:@mermaid-lint/cli";
       # renovate: datasource=npm depName=@mermaid-lint/cli
-      version = "0.76.0";
+      version = "0.86.0";
     };
   };
 }
