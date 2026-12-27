@@ -20,23 +20,32 @@ if [[ $# -lt 1 || $# -gt 2 ]]; then
 fi
 
 mode=$1
+in_tmp="$(mktemp "${TMPDIR:-/tmp}/tinycast-base64-in.XXXXXX")"
+out_tmp="$(mktemp "${TMPDIR:-/tmp}/tinycast-base64-out.XXXXXX")"
+trap 'rm -f "$in_tmp" "$out_tmp"' EXIT
+
 if [[ $# -eq 2 && -n "$2" ]]; then
-  input=$2
+  printf '%s' "$2" > "$in_tmp"
 else
-  input="$(/usr/bin/pbpaste)"
+  /usr/bin/pbpaste > "$in_tmp"
 fi
 
-if [[ -z "$input" ]]; then
+if [[ ! -s "$in_tmp" ]]; then
   printf '输入与剪贴板均为空\n' >&2
   exit 1
 fi
 
 case "$mode" in
   encode)
-    output="$(printf '%s' "$input" | /usr/bin/base64)"
+    /usr/bin/base64 < "$in_tmp" | tr -d '\n' > "$out_tmp"
     ;;
   decode)
-    if ! output="$(printf '%s' "$input" | /usr/bin/base64 -D 2>/dev/null)"; then
+    compact="$(tr -d '[:space:]' < "$in_tmp")"
+    if [[ -z "$compact" || $((${#compact} % 4)) -ne 0 || ! "$compact" =~ ^[A-Za-z0-9+/]+={0,2}$ ]]; then
+      printf '无效的 Base64 内容\n' >&2
+      exit 1
+    fi
+    if ! printf '%s' "$compact" | /usr/bin/base64 -D > "$out_tmp" 2>/dev/null; then
       printf '无效的 Base64 内容\n' >&2
       exit 1
     fi
@@ -47,5 +56,5 @@ case "$mode" in
     ;;
 esac
 
-printf '%s' "$output" | /usr/bin/pbcopy
-printf '%s\n' "$output"
+/usr/bin/pbcopy < "$out_tmp"
+cat "$out_tmp"

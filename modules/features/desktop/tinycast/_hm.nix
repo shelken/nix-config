@@ -107,10 +107,24 @@ let
       showsOutput = true;
       arguments = [
         {
-          name = "分钟数";
-          isOptional = false;
+          name = "小时";
+          isOptional = true;
+        }
+        {
+          name = "分钟";
+          isOptional = true;
+        }
+        {
+          name = "秒";
+          isOptional = true;
         }
       ];
+    }
+    {
+      name = "Coffee: 查看防休眠状态";
+      command = "${lib.getExe scripts.coffee} status";
+      iconSymbol = "info.circle";
+      showsOutput = true;
     }
     {
       name = "复制 Finder 路径";
