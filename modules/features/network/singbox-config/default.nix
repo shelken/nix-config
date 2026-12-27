@@ -13,7 +13,7 @@
       ...
     }:
     let
-      inherit (myvars.networking.hostAddress) hk1box router-mine;
+      inherit (myvars.networking.hostAddress) hk1box router-mine sakamoto;
 
       commonSubs = [
         "{{ op://Projects/proxy/subs-miaona }}"
@@ -60,6 +60,13 @@
               type = "udp";
               tag = "dns-lan";
               server = router-mine.address;
+            }
+          ];
+          rules = [
+            {
+              inbound = [ "tun-in" ];
+              source_ip_cidr = [ "${sakamoto.address}/32" ];
+              server = "dns-proxy";
             }
           ];
         };

@@ -15,3 +15,4 @@ singbox-config router --push hk1box  # 推到主机并立即拉取
 - `clash_api.external_controller`：路由底模已监听 `0.0.0.0:9090`，overlay 再显式声明以便与 `secret` 集中管理
 - `int.<域名>` 不再配固定应答：已登记在 proxy 仓库 `MyDirect.yaml`，经 `MyDirect-dns → dns-lan` 由主路由 dnsmasq 应答；前提失效时按 proxy 仓库 ADR-0014 把 `fragments/base/dns-deployment.json` 加回 `roles.router`
 - 哪些设备走旁路由由主路由 DHCP tag（或客户端手动指网关）决定；到达 `hk1box` 的局域网流量除本机自身与放行解析器（`223.5.5.5:53`）外，统一由 sing-box 接管
+- `dns.rules` 的 `tun-in` 规则：供需要真实公网 IP 的客户端（如 `sakamoto` 的镜像缓存，避免触发 distribution 3.1.4+ 拒绝 `198.18.0.0/15` 重定向的 SSRF 防护）显式指定 `198.51.100.2` 复用 `dns-proxy` 解析，未显式指定的查询继续经 `dns-in` 走原有 FakeIP 链路
