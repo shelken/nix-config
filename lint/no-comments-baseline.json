@@ -65,7 +65,7 @@
   "modules/features/nix/nix-gc.nix": 3,
   "modules/features/nix/nix-icache/default.nix": 2,
   "modules/features/nix/nix-settings.nix": 4,
-  "modules/features/secrets/secrets/default.nix": 3,
+  "modules/features/secrets/secrets/default.nix": 2,
   "modules/features/secrets/secrets/sec-run.zsh": 3,
   "modules/features/shell/starship.nix": 6,
   "modules/features/shell/zsh.nix": 2,

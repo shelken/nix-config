@@ -45,6 +45,7 @@
     in
     {
       config = {
+        shelken.secrets.opEnv.MNEMOPI_EMBEDDING_API_KEY = "Agent/MNEMOPI_EMBEDDING_API_KEY";
         shelken.secrets.wrappers = [ "omp" ];
         shelken.secrets.wrapperEnv.omp.AGENT_HARNESS = "omp";
 
