@@ -8,7 +8,6 @@
       ...
     }:
     let
-      inherit (config.shelken.dev.ai) instructions;
       jsonFormat = pkgs.formats.json { };
       linkPi = rel: mylib.mkConfigFile config (./. + "/${rel}");
       linkPiConfig = rel: mylib.mkConfigFile config (./configs + "/${rel}");
@@ -65,6 +64,7 @@
       shelken.secrets.wrapperEnv.pi.AGENT_HARNESS = "pi";
 
       shelken.dev.sandbox.writableRoots = [ ".pi/agent" ];
+      shelken.dev.ai.instructionTargets = [ ".pi/agent/AGENTS.md" ];
 
       # pi 只在 `pi install` / `pi remove` 时改 npm/package.json，启动时只补装缺失的包、从不清理；
       # settings.json 由本仓库声明，删掉一行 pi 并不知情，旧包会一直留在安装目录。
@@ -91,12 +91,8 @@
         };
         sandboxFiles = {
           ".pi/agent/settings.json" = sandboxSettings;
-        }
-        // lib.optionalAttrs (instructions.sandbox != null) {
-          ".pi/agent/AGENTS.md" = instructions.sandbox;
         };
         files = {
-          ".pi/agent/AGENTS.md" = instructions.host;
           ".config/rpiv-web-tools/config.json".source = jsonFormat.generate "rpiv-web-tools-config.json" {
             interceptors = {
               github = true;

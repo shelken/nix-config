@@ -8,7 +8,6 @@
       ...
     }:
     let
-      inherit (config.shelken.dev.ai) instructions;
       linkOmp = rel: mylib.mkConfigFile config (./. + "/${rel}");
 
       ompManifest = builtins.fromJSON (builtins.readFile ./plugins/package.json);
@@ -51,6 +50,7 @@
         shelken.secrets.wrapperEnv.omp.AGENT_HARNESS = "omp";
 
         shelken.dev.sandbox.writableRoots = [ ".omp/agent" ];
+        shelken.dev.ai.instructionTargets = [ ".omp/agent/AGENTS.md" ];
 
         shelken.dev.tools.omp = {
           sandboxCommand = "omp";
@@ -78,12 +78,8 @@
           '';
           sandboxFiles = {
             ".omp/agent/plugins-package.json" = sandboxManifest;
-          }
-          // lib.optionalAttrs (instructions.sandbox != null) {
-            ".omp/agent/AGENTS.md" = instructions.sandbox;
           };
           files = {
-            ".omp/agent/AGENTS.md" = instructions.host;
             ".omp/agent/config.yml" = linkOmp "config.yml";
             ".omp/agent/keybindings.yml" = linkOmp "keybindings.yml";
             ".omp/agent/permissions.yaml" = linkOmp "permissions.yaml";

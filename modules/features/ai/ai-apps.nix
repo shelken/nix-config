@@ -17,14 +17,13 @@
     }:
     let
       servers = config.programs.mcp.servers;
-      hostInstructions = config.shelken.dev.ai.instructions.host;
     in
     lib.mkMerge [
       {
-        home.file = {
-          ".claude/CLAUDE.md" = hostInstructions;
-          ".gemini/GEMINI.md" = hostInstructions;
-        };
+        shelken.dev.ai.instructionTargets = [
+          ".claude/CLAUDE.md"
+          ".gemini/GEMINI.md"
+        ];
         home.shellAliases.magpie = "/Applications/magpie.app/Contents/MacOS/magpie";
         shelken.secrets.wrappers = [
           "agy"
