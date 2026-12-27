@@ -29,5 +29,11 @@
         BUN_CONFIG_HTTP_IDLE_TIMEOUT = "5";
         BUN_CONFIG_HTTP_RETRY_COUNT = "1";
       };
+
+      shelken.dev.tools = {
+        node.package = "nodejs";
+        # renovate: datasource=github-releases depName=oven-sh/bun
+        bun.mise = "1.4.5";
+      };
     };
 }

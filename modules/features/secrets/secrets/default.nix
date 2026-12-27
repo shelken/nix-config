@@ -243,24 +243,6 @@
           }
         ];
 
-        # 条目必须放在 Agent vault：sec-run 用的 service account 只能读它（1Password 不允许授权 Personal）
-        shelken.secrets.opEnv = {
-          AGENT_GITHUB_TOKEN = "Agent/AGENT_GITHUB_TOKEN";
-          BRAVE_API_KEY = "Agent/BRAVE_API_KEY";
-          BRAVE_SEARCH_API_KEY = "Agent/BRAVE_SEARCH_API_KEY";
-          CONTEXT_API_KEY = "Agent/CONTEXT_API_KEY";
-          CPA_PI_API_KEY = "Agent/CPA_PI_API_KEY";
-          MAGPIE_API_KEY = "Agent/MAGPIE_API_KEY";
-          CPA_TOKEN = "Agent/CPA_TOKEN";
-          DEEPSEEK_API_KEY = "Agent/DEEPSEEK_API_KEY";
-          EXA_API_KEY = "Agent/EXA_API_KEY";
-          FIRECRAWL_API_KEY = "Agent/FIRECRAWL_API_KEY";
-          MNEMOPI_EMBEDDING_API_KEY = "Agent/MNEMOPI_EMBEDDING_API_KEY";
-          MODELSCOPE_API_KEY = "Agent/MODELSCOPE_API_KEY";
-          MODELSCOPE_API_TOKEN = "Agent/MODELSCOPE_API_TOKEN";
-          OMLX_API_KEY = "Agent/OMLX_API_KEY";
-        };
-
         sops.age.keyFile = "${config.home.homeDirectory}/.config/sops/age/keys.txt";
         home.sessionVariables.SOPS_AGE_KEY_FILE = config.sops.age.keyFile;
 

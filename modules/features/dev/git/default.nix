@@ -91,6 +91,8 @@
       };
     };
 
+  flake.modules.darwin.git-tools.homebrew.brews = [ "git-trim" ];
+
   flake.modules.homeManager.git-tools =
     { pkgs, ... }:
     {

@@ -20,6 +20,7 @@
       };
 
       config = {
+        shelken.secrets.opEnv.AGENT_GITHUB_TOKEN = "Agent/AGENT_GITHUB_TOKEN";
         shelken.dev.tools.gh.package =
           pkgs:
           import ./_package.nix {

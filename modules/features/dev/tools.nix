@@ -16,6 +16,7 @@
     }:
     let
       cfg = config.shelken.dev.tools;
+      sandboxCfg = config.shelken.dev.sandbox;
       resolve = p: if lib.isFunction p then p pkgs else pkgs.${p};
       nixPackages = builtins.map (tool: resolve tool.package) (
         builtins.filter (tool: tool.package != null) (builtins.attrValues cfg)
@@ -106,20 +107,34 @@
         );
       };
 
-      options.shelken.dev.sandbox.hostCommands = lib.mkOption {
-        type = lib.types.attrsOf lib.types.str;
-        default = { };
-        description = "宿主控制命令表（命令名 -> 沙箱内执行时的报错原因说明）";
-      };
+      options.shelken.dev.sandbox = {
+        hostCommands = lib.mkOption {
+          type = lib.types.attrsOf lib.types.str;
+          default = { };
+          description = "宿主控制命令表（命令名 -> 沙箱内执行时的报错原因说明）";
+        };
 
-      options.shelken.dev.sandbox.writableRoots = lib.mkOption {
-        type = lib.types.listOf lib.types.str;
-        default = [ ];
-        description = ''
-          沙箱里整体可写的配置根（相对 $HOME，如 ".omp/agent"）。
-          落在数据盘上、所有上下文共用；其中登记表 files 声明的路径逐项只读挂载在根上。
-          launcher 只执行发布出去的这份清单，根的增删只改 Nix。
-        '';
+        writableRoots = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = ''
+            沙箱里整体可写的配置根（相对 $HOME，如 ".omp/agent"）。
+            落在数据盘上、所有上下文共用；其中登记表 files 声明的路径逐项只读挂载在根上。
+            launcher 只执行发布出去的这份清单，根的增删只改 Nix。
+          '';
+        };
+
+        files = lib.mkOption {
+          type = lib.types.attrsOf lib.types.anything;
+          default = { };
+          description = "不归属单个工具、需要宿主与沙箱共用的配置文件；宿主侧照常作为 home.file";
+        };
+
+        fileOverrides = lib.mkOption {
+          type = lib.types.attrsOf lib.types.anything;
+          default = { };
+          description = "沙箱内按目标路径替代同名 files 的内容，宿主侧不受影响";
+        };
       };
 
       options.shelken.dev.miseTools = lib.mkOption {
@@ -136,8 +151,8 @@
               message = "shelken.dev.tools.${name}: 不能同时指定 package 与 mise（字段互斥）";
             }
             {
-              assertion = (tool.package != null || tool.mise != null) || (tool.files != { });
-              message = "shelken.dev.tools.${name}: 必须指定 package 或 mise 之一，或声明 files（纯配置条目）";
+              assertion = tool.package != null || tool.mise != null;
+              message = "shelken.dev.tools.${name}: 必须指定 package 或 mise 之一（不归属单个工具的共享文件请写 shelken.dev.sandbox.files）";
             }
           ]) cfg
         );
@@ -177,7 +192,8 @@
         );
 
         home.file = lib.mkMerge (
-          builtins.map (tool: lib.mkIf (tool.files != { }) tool.files) (builtins.attrValues cfg)
+          [ (lib.mkIf (sandboxCfg.files != { }) sandboxCfg.files) ]
+          ++ builtins.map (tool: lib.mkIf (tool.files != { }) tool.files) (builtins.attrValues cfg)
         );
 
         # 每次启动交互式 shell 都导出，避免继承 HM 的已加载标记后跳过变量更新。

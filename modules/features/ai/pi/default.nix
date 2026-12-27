@@ -8,6 +8,7 @@
       ...
     }:
     let
+      jsonFormat = pkgs.formats.json { };
       linkPi = rel: mylib.mkConfigFile config (./. + "/${rel}");
       linkPiConfig = rel: mylib.mkConfigFile config (./configs + "/${rel}");
 
@@ -63,6 +64,7 @@
       shelken.secrets.wrapperEnv.pi.AGENT_HARNESS = "pi";
 
       shelken.dev.sandbox.writableRoots = [ ".pi/agent" ];
+      shelken.dev.ai.instructionTargets = [ ".pi/agent/AGENTS.md" ];
 
       # pi 只在 `pi install` / `pi remove` 时改 npm/package.json，启动时只补装缺失的包、从不清理；
       # settings.json 由本仓库声明，删掉一行 pi 并不知情，旧包会一直留在安装目录。
@@ -78,27 +80,55 @@
         fi
       '';
 
-      shelken.dev.tools.pi.sandboxFiles = {
-        ".pi/agent/settings.json" = sandboxSettings;
-      };
-
-      shelken.dev.tools.pi.files = {
-        ".pi/agent/settings.json" = linkPi "settings.json";
-        ".pi/agent/keybindings.json" = linkPi "keybindings.json";
-        ".pi/agent/models.json" = {
-          source = generatedModels;
-          force = true;
+      shelken.dev.tools.pi = {
+        sandboxCommand = "pi";
+        mise = {
+          name = "npm:@earendil-works/pi-coding-agent";
+          version = "latest";
         };
-        ".pi/agent/permissions.yaml" = mylib.mkConfigFile config ../omp/permissions.yaml;
-        ".pi/agent/prompts" = linkPi "prompts";
+        env = {
+          FFF_ENABLE_HOME_SCAN = "0";
+        };
+        sandboxFiles = {
+          ".pi/agent/settings.json" = sandboxSettings;
+        };
+        files = {
+          ".config/rpiv-web-tools/config.json".source = jsonFormat.generate "rpiv-web-tools-config.json" {
+            interceptors = {
+              github = true;
+            };
+            provider = "exa";
+          };
 
-        ".pi/agent/extensions/pi-rename.json" = linkPiConfig "pi-rename.json";
-        ".pi/agent/extensions/pi-dynamic-models/config.json" = linkPiConfig "pi-dynamic-models.json";
-        ".pi/agent/extensions/subdir-context.ts" =
-          mylib.mkConfigFile config ../omp/extensions/subdir-context.ts;
-        ".pi/agent/extensions/guard" = mylib.mkConfigFile config ../omp/extensions/guard;
-        ".pi/agent/extensions/line-cap.ts" = linkPi "extensions/line-cap.ts";
-        ".pi/agent/extensions/fff-override-guard.ts" = linkPi "extensions/fff-override-guard.ts";
+          ".pi/agent/settings.json" = linkPi "settings.json";
+          ".pi/agent/keybindings.json" = linkPi "keybindings.json";
+          ".pi/agent/models.json" = {
+            source = generatedModels;
+            force = true;
+          };
+          ".pi/agent/permissions.yaml" = mylib.mkConfigFile config ../omp/permissions.yaml;
+          ".pi/agent/prompts" = linkPi "prompts";
+
+          # EXTERNAL: pi-fff 插件固定从 piDataDir() 读持久化配置，PI_CODING_AGENT_DIR 未设置时落在 ~/.pi/agent/pi-fff.json
+          ".pi/agent/pi-fff.json" = {
+            source = jsonFormat.generate "pi-fff.json" {
+              mode = "override";
+            };
+            force = true;
+          };
+          # EXTERNAL: pi-intercom 路径由 getAgentDirPath() 决定，无独立环境变量，沿用 ~/.pi/agent/intercom/config.json
+          ".pi/agent/intercom/config.json".source = jsonFormat.generate "pi-intercom-config.json" {
+            inboundTrigger = "always";
+          };
+
+          ".pi/agent/extensions/pi-rename.json" = linkPiConfig "pi-rename.json";
+          ".pi/agent/extensions/pi-dynamic-models/config.json" = linkPiConfig "pi-dynamic-models.json";
+          ".pi/agent/extensions/subdir-context.ts" =
+            mylib.mkConfigFile config ../omp/extensions/subdir-context.ts;
+          ".pi/agent/extensions/guard" = mylib.mkConfigFile config ../omp/extensions/guard;
+          ".pi/agent/extensions/line-cap.ts" = linkPi "extensions/line-cap.ts";
+          ".pi/agent/extensions/fff-override-guard.ts" = linkPi "extensions/fff-override-guard.ts";
+        };
       };
 
       shelken.backup.app.pi = [

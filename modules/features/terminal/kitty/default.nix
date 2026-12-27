@@ -8,6 +8,7 @@
       inputs,
       lib,
       myvars,
+      pkgs,
       ...
     }:
     let
@@ -18,8 +19,29 @@
       bar = hex palette.crust;
       pill = hex palette.mauve;
       dim = hex palette.overlay0;
+      newKitty = pkgs.writeShellScriptBin "new-kitty" (builtins.readFile ./scripts/new-kitty.sh);
+      openTerminalInFinderPath = pkgs.writeShellScriptBin "open-terminal-in-finder-path" (
+        builtins.readFile ./scripts/open-terminal-in-finder-path.sh
+      );
     in
     {
+      home.packages = [
+        newKitty
+        openTerminalInFinderPath
+      ];
+
+      shelken.tinycast.commands = [
+        {
+          name = "New Kitty Window";
+          command = lib.getExe newKitty;
+          iconSymbol = "terminal";
+        }
+        {
+          name = "在 Finder 当前目录打开 Kitty";
+          command = lib.getExe openTerminalInFinderPath;
+          iconSymbol = "folder";
+        }
+      ];
       programs.kitty = {
         enable = true;
 

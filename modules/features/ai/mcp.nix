@@ -54,25 +54,4 @@
       };
     };
 
-  flake.modules.homeManager.ai-apps =
-    {
-      config,
-      lib,
-      ...
-    }:
-    let
-      servers = config.programs.mcp.servers;
-    in
-    {
-      config = lib.mkIf (servers != { }) {
-        programs.mcp.enable = true;
-
-        programs.claude-code = {
-          enable = true;
-          package = null;
-          configDir = "${config.home.homeDirectory}/.claude";
-          enableMcpIntegration = true;
-        };
-      };
-    };
 }

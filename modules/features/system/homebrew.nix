@@ -12,7 +12,6 @@
     {
       config,
       lib,
-      pkgs,
       ...
     }:
     let
@@ -22,12 +21,6 @@
       };
     in
     {
-      environment.systemPackages = with pkgs; [
-        neovim
-        git
-        gnugrep
-      ];
-
       environment.variables = {
         TERMINFO_DIRS = map (path: path + "/share/terminfo") config.environment.profiles ++ [
           "/usr/share/terminfo"
@@ -35,11 +28,6 @@
         EDITOR = "nvim";
       }
       // homebrew_mirror_env;
-
-      programs.zsh.enable = true;
-      environment.shells = [
-        pkgs.zsh
-      ];
 
       homebrew = {
         enable = true;
@@ -57,10 +45,6 @@
             trusted = true;
           }
           {
-            name = "nikitabobko/tap";
-            trusted = true;
-          }
-          {
             name = "bigwig-club/brew";
             trusted = true;
           }
@@ -71,12 +55,10 @@
           "mas"
           "wget"
           "curl"
-          "aria2"
           "xh"
           "m-cli"
           "gnu-sed"
           "gnu-tar"
-          "git-trim"
         ];
       };
     };

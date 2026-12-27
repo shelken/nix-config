@@ -6,17 +6,12 @@
     }:
     {
       config = {
-        programs.opencode = {
-          enable = false;
-        };
-
         home.packages = [
           pkgs.ast-grep
           pkgs.imagemagick
         ];
 
         programs.mise.globalConfig.tools = {
-          herdr = "latest";
           # renovate: datasource=npm depName=ctx7
           "npm:ctx7" = "0.13.3";
           "npm:@seflless/deepwiki" = {
