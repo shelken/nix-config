@@ -158,7 +158,7 @@
       flake = false;
     };
     cursor-plugins = {
-      url = "git+https://github.com/cursor/plugins?ref=main&rev=6e5454d3122958dd6a90e7299668a37cf2440ec3&shallow=1";
+      url = "git+https://github.com/cursor/plugins?ref=main&rev=3f7f415a493a0d5d42c8a178469f0146e8e7f6a1&shallow=1";
       flake = false;
     };
     humanlayer-skills = {
@@ -178,7 +178,7 @@
       flake = false;
     };
     mattpocock-skills = {
-      url = "git+https://github.com/mattpocock/skills?ref=main&rev=6634aff3416b6cd9cc6ac825ab68349096ff35eb&shallow=1";
+      url = "git+https://github.com/mattpocock/skills?ref=main&rev=c00d7366b32ef2322bdf338c32962d7599c189d9&shallow=1";
       flake = false;
     };
     rime-main = {
@@ -194,7 +194,7 @@
       flake = false;
     };
     waza = {
-      url = "git+https://github.com/tw93/Waza?ref=main&rev=59f3ee707a24f1bfaa632f4c06c60dac91013278&shallow=1";
+      url = "git+https://github.com/tw93/Waza?ref=main&rev=2e4da8393179ad2b6e3a3c4286518e8cabe729dc&shallow=1";
       flake = false;
     };
     weixin-runtime = {
