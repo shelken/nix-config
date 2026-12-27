@@ -56,7 +56,6 @@
           mise = {
             name = "npm:@oh-my-pi/pi-coding-agent";
             version = "latest";
-            minimum_release_age = "0h";
             trust_policy_excludes = [ "chromium-bidi@157.0.8090-0" ];
           };
           env = {

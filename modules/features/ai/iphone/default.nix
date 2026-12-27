@@ -16,7 +16,6 @@
 
       programs.mise.globalConfig.tools."npm:@swipt/cli" = {
         version = "latest";
-        minimum_release_age = "0h";
         allow_low_downloads = true;
       };
       shelken.dev.sandbox.hostCommands.swipt = "swipt 侧载并连接 USB/局域网上的 iPhone，依赖宿主的 Xcode 与网络，沙箱内不可用";

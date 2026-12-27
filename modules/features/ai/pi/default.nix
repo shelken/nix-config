@@ -84,7 +84,6 @@
         mise = {
           name = "npm:@earendil-works/pi-coding-agent";
           version = "latest";
-          minimum_release_age = "0h";
         };
         env = {
           FFF_ENABLE_HOME_SCAN = "0";
