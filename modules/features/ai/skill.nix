@@ -197,7 +197,6 @@
       singles = [
         "${inputs.caldo-skills}/skills/untangle-codebase"
         "${inputs.cursor-plugins}/cursor-team-kit/skills/control-cli"
-        "${inputs.llamaparse-agent-skills}/skills/liteparse"
         {
           source = "${inputs.anti-slop}/skills/install-anti-slop";
           frontmatter.disable-model-invocation = true;

@@ -173,10 +173,6 @@
       url = "git+https://github.com/DinkDonk/kitty-icon?ref=main&rev=b0108d7d4059164744eadd57ed644a7b2808ed3b&shallow=1";
       flake = false;
     };
-    llamaparse-agent-skills = {
-      url = "git+https://github.com/run-llama/llamaparse-agent-skills?ref=main&rev=2dcef7c62417bd2ec4671fce4621bb1e8cce48d0&shallow=1";
-      flake = false;
-    };
     mattpocock-skills = {
       url = "git+https://github.com/mattpocock/skills?ref=main&rev=c00d7366b32ef2322bdf338c32962d7599c189d9&shallow=1";
       flake = false;
