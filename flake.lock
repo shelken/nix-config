@@ -101,17 +101,17 @@
     "cursor-plugins": {
       "flake": false,
       "locked": {
-        "lastModified": 1797745542,
-        "narHash": "sha256-O73FB11nrMZ6r28NaeiHtgQQuaTsTK2KF097LHSzIpo=",
+        "lastModified": 1798099893,
+        "narHash": "sha256-+RaJW4cvR+7SvZq0uh+faBudr1VOwdbv0gTsxJz2e3o=",
         "ref": "main",
-        "rev": "6e5454d3122958dd6a90e7299668a37cf2440ec3",
+        "rev": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cursor/plugins"
       },
       "original": {
         "ref": "main",
-        "rev": "6e5454d3122958dd6a90e7299668a37cf2440ec3",
+        "rev": "3f7f415a493a0d5d42c8a178469f0146e8e7f6a1",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/cursor/plugins"
@@ -327,17 +327,17 @@
     "mattpocock-skills": {
       "flake": false,
       "locked": {
-        "lastModified": 1797670499,
-        "narHash": "sha256-4hKYMz0//J5qbnQK8kNRJ5Vf/4oVByDMbnRZwazRuGM=",
+        "lastModified": 1798379924,
+        "narHash": "sha256-IGT0JCmz6BkzKH/Q0wk6eJq604C2dzI4tEoHjHcazJ4=",
         "ref": "main",
-        "rev": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+        "rev": "c00d7366b32ef2322bdf338c32962d7599c189d9",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/mattpocock/skills"
       },
       "original": {
         "ref": "main",
-        "rev": "6634aff3416b6cd9cc6ac825ab68349096ff35eb",
+        "rev": "c00d7366b32ef2322bdf338c32962d7599c189d9",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/mattpocock/skills"
@@ -630,17 +630,17 @@
     "waza": {
       "flake": false,
       "locked": {
-        "lastModified": 1797856048,
-        "narHash": "sha256-3szQwZ36r5gIBaeJ6C0k8wQyyvib/y2QLyEf5ELSRic=",
+        "lastModified": 1798334556,
+        "narHash": "sha256-ae8q3nbJVdPP2GbHnf82mLfwkm6LJfvovDgEgGdcLVw=",
         "ref": "main",
-        "rev": "59f3ee707a24f1bfaa632f4c06c60dac91013278",
+        "rev": "2e4da8393179ad2b6e3a3c4286518e8cabe729dc",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/tw93/Waza"
       },
       "original": {
         "ref": "main",
-        "rev": "59f3ee707a24f1bfaa632f4c06c60dac91013278",
+        "rev": "2e4da8393179ad2b6e3a3c4286518e8cabe729dc",
         "shallow": true,
         "type": "git",
         "url": "https://github.com/tw93/Waza"
