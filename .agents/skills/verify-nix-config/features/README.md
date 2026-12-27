@@ -12,13 +12,13 @@
 
 ## When no drive is required
 
-以下变更不改变任何 CLI 行为，不需要运行 `just hm-build`、`just hm`、`just sw` 或 `verify.sh`：
+以下变更无需构建或切换配置。按改动范围选择检查
 
-- `.agents/skills/`、`modules/features/ai/skills/` 与功能目录下登记的 skill 的正文、`references/`、feature 文档
-- `shelken.dev.ai.skills` 里外部 skill 的声明与 `frontmatter` 覆盖，以及为它新增或前进的 flake input
-- 仅被上述内容消费的 `utils/script/patch_frontmatter.py` 类改写脚本的文案调整
+- 只改 skill 正文、`references/` 或 feature 文档时，检查改动涉及的引用并对改动文件运行 `prek --files`，跳过 Nix
+- 增删或重命名由 Home Manager 部署的本地 skill 时，核对目标主机的技能清单。`skillUpstreams` 只列外部来源，查本地技能用 `nix eval --offline --no-update-lock-file --json .#homeConfigurations.<主机>.config.shelken.dev.ai.skills --apply 'map (s: s.name)'`
+- 修改外部 skill 声明、`frontmatter` 覆盖、相关 flake input 或 `utils/script/patch_frontmatter.py` 的文案时，运行 `nix flake lock` 和 `nix eval --json .#skillUpstreams.<本机>`
 
-验证到 `nix flake lock` 与 `nix eval --json .#skillUpstreams.<本机>` 为止，提交即可。改动涉及 `skill.nix` 的部署逻辑、部署路径或 `home.packages` 时，仍按对应 feature 驱动
+改动涉及 `skill.nix` 的部署逻辑、部署路径或 `home.packages` 时，仍按对应 feature 驱动
 
 ## Driving conventions
 
