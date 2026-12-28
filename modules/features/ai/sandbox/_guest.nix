@@ -12,11 +12,19 @@ let
   hostCommandsCfg = manifest.hostCommands;
   inherit (manifest) miseLayer guestPaths;
 
-  gitConfig = (pkgs.formats.gitIni { }).generate "sandbox-git-config" {
-    user = manifest.gitUser;
-    credential."https://github.com".helper = "!gh auth git-credential";
-    url."https://github.com/".insteadOf = "git@github.com:";
-  };
+  gitConfig = (pkgs.formats.gitIni { }).generate "sandbox-git-config" (
+    {
+      user = manifest.gitUser;
+      credential."https://github.com".helper = "!gh auth git-credential";
+      url."https://github.com/".insteadOf = "git@github.com:";
+    }
+    // lib.optionalAttrs (toolsCfg ? agent-co-authored-by-hook) {
+      hook."agent-co-authored-by" = {
+        event = "prepare-commit-msg";
+        command = "${toolsCfg.agent-co-authored-by-hook.package linuxPkgs}/bin/agent-co-authored-by-hook";
+      };
+    }
+  );
 
   baseTools = [ linuxPkgs.dig ];
 
