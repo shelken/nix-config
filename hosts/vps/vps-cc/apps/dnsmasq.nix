@@ -5,7 +5,7 @@
   ...
 }:
 let
-  address = myvars.networking.hostAddress."vps-cc-ts".address;
+  address = (import ./_common.nix { inherit myvars; }).bindAddress;
 in
 #  这里试过走 nixpkgs 的原生 module，落不下来：`services.dnsmasq.configFile`
 #  是 readOnly 的，配置只能由 `settings` 生成，而这份配置里的集群网关

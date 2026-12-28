@@ -1,6 +1,6 @@
 { config, myvars, ... }:
 let
-  address = myvars.networking.hostAddress."vps-cc-ts".address;
+  address = (import ../_common.nix { inherit myvars; }).bindAddress;
   dbDir = "/data/docker/fluent-bit/db";
   storageDir = "/data/docker/fluent-bit/storage";
 in

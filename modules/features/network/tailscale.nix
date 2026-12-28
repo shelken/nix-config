@@ -83,7 +83,7 @@
 
           networking.firewall = {
             trustedInterfaces = [ "tailscale0" ];
-            checkReversePath = "loose";
+            checkReversePath = lib.mkDefault "loose";
           };
 
           services.tailscale = {

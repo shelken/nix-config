@@ -1,6 +1,6 @@
 { myvars, ... }:
 let
-  address = myvars.networking.hostAddress."vps-cc-ts".address;
+  address = (import ./_common.nix { inherit myvars; }).bindAddress;
 in
 {
   virtualisation.oci-containers.containers.node-exporter = {

@@ -1,4 +1,5 @@
 {
+  config,
   self,
   myvars,
   ...
@@ -33,6 +34,13 @@ in
     snatSubnetRoutes = true;
   };
 
+  assertions = [
+    {
+      assertion = !config.networking.nftables.flushRuleset;
+      message = "hk1box: 不得开启 nftables.flushRuleset，否则重载防火墙会清空 sing-box（auto_redirect）自建表";
+    }
+  ];
+
   shelken.comin.buildDelay = 3600;
 
   systemd.services.tailscaled = {
@@ -59,8 +67,6 @@ in
     };
     firewall = {
       trustedInterfaces = [ interface ];
-      # 透明代理的回包从 tun 进来，严格反向路径过滤会丢掉
-      checkReversePath = "loose";
     };
   };
 
