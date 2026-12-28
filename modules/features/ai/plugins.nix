@@ -16,9 +16,6 @@
         };
 
         ".config/shelken-ai/plugins.json".source = jsonFormat.generate "shelken-ai-plugins.json" {
-          coAuthor = {
-            email = "hakase@ooooo.space";
-          };
           worktree = {
             root = "~/Code/worktrees";
           };

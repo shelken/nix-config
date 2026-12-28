@@ -1,26 +1,32 @@
 # ai/co-author
 
-基于 Git 2.54+ 原生 config-based hooks（`[hook "agent-co-authored-by"]`），替代 `@shelken/pi-co-authored-by`，为 `omp` 与 `pi` 的 Git commit 自动追加 `Co-Authored-By` 与 `Generated-By` trailer。
+基于 Git 2.54+ 原生 config-based hooks（`[hook "agent-co-authored-by"]`）为 AI agent 提交自动写入 `Co-Authored-By` 与 `Generated-By` trailer
 
-## 契约与边界
+## 功能
 
-- **只依赖已核实的原生信号**：不猜测第三方工具的未验证环境变量，不爬内部私有缓存，不硬编码工具目录或 npm 包名表，不碰 `core.hooksPath`，与本地 `.git/hooks` 共存。
-- **低开销与安全隔离**：`hook.sh` 纯 shell 门控，人类终端和 `!` 命令零子进程直接 `exit 0`；解析器经 `python3 -I` 隔离运行并以 `|| true` 兜底，异常绝不阻断提交。
+- 宿主与沙箱共用原生 `[hook "agent-co-authored-by"]`，不修改 `core.hooksPath`，与本地 `.git/hooks` 共存
+- 纯 shell 门控，人类普通提交、`!` 手动命令与 `--no-session` 零子进程跳过
+- 解析进程通过 `python3 -I` 隔离并以 `|| true` 兜底，异常不阻断提交
+- `Co-Authored-By` 使用模型 ID（三段式或带 provider 前缀时去掉首段保留二级），拿不到模型直接跳过
+- `Generated-By` 沿 `PATH` 跳过 `mise` 本体取 `realpath` 版本段，取不到时仅写 harness 名
+- 已有任意 `Co-Authored-By:` 时跳过追加，避免与自带署名的工具重复
+- hook 命令绑定 Nix store 绝对路径，非登录或极简 `PATH` 环境下同样可运行
+- 通过 `shelken.dev.ai.coAuthor.email` 统一配置默认邮箱
 
-## 规则
+## 各 harness 变量来源
 
-- **触发条件**：
-  - `omp`：`PI_SESSION_ID` + `PI_TOOL_CALL_ID` + 可读 `PI_SESSION_FILE`（跳过 `!` 与 `--no-session`）。
-  - `pi`：`PI_SESSION_ID` + `PI_MODEL`（支持 CLI 与未设 `AI_AGENT`/`PI_CODING_AGENT` 的嵌入式 SDK；跳过 `!`）。
-- **模型 ID**：
-  - `pi`：取 `PI_MODEL`，若带 `PI_PROVIDER/` 前缀则去掉。
-  - `omp`：从 `PI_SESSION_FILE` 尾部反向扫描，优先精确匹配 `PI_TOOL_CALL_ID` 对应的 `assistant` 记录，否则回退最近一条 `assistant` / `model_change`；`model_change` 无 `provider` 字段时去掉首个 `/` 前缀（如 `mp/codex/gpt-6.3-astra` → `codex/gpt-6.3-astra`）。
-- **版本号**：沿 `PATH` 找同名可执行文件，跳过 `mise` 本体，从 `realpath` 目录段提取纯版本号（如 `19.8.14`、`1.12.0`）；拿不到则 `Generated-By` 只写 harness 名。
-- **邮箱**：由 `shelken.dev.ai.coAuthor.email`（默认 `hakase@ooooo.space`）经 `CO_AUTHOR_DEFAULT_EMAIL` 传入。
-- **幂等与去重**：消息已有任意 `Co-Authored-By:` 时不再追加第二份；统一经 `git interpret-trailers --in-place --if-exists addIfDifferent` 写入，并对值做空白折叠防换行注入。
+- `omp`：子进程环境变量 `OMPCODE`、`PI_SESSION_ID`、`PI_TOOL_CALL_ID` 与 `PI_SESSION_FILE`（会话 `.jsonl` 末尾反向匹配 `toolCall` 或回退最近记录取模型 ID，无原生模型与版本变量，见 `cli.js` 与 `pi-natives/native/index.d.ts`）
+- `pi`：子进程环境变量 `AI_AGENT`、`PI_CODING_AGENT`、`PI_SESSION_ID`、`PI_PROVIDER` 与 `PI_MODEL`（嵌入式 SDK 无前两项时凭后两者识别，无显示名与版本变量，见 `docs/environment-variables.md` 与 `dist/core/tools/bash.js`）
+- `codex`：官方仅在子进程注入 `CODEX_THREAD_ID` 与 `CODEX_SANDBOX`，不导出模型与版本变量（未接入）
+- `claude`：本机二进制含 `CLAUDECODE`，不导出模型与版本给 Bash 子进程且自身会写署名（未接入）
+- `agy`：仓库既有代码使用 `ANTIGRAVITY_CONVERSATION_ID`，未确认会导出模型与版本变量（未接入）
+- `opencode`：未发现官方导出的会话、模型或版本变量（未接入）
 
-## 测试
+## 实现与测试
 
-```bash
-bash modules/features/ai/co-author/test.sh
-```
+- 模块与配置见 `default.nix`、`_package.nix`、`hook.sh`、`co_author.py`
+- 沙箱接入见 `../sandbox/_guest.nix` 与 `../../dev/git/default.nix`
+- 运行集成测试
+  ```bash
+  bash modules/features/ai/co-author/test.sh
+  ```
