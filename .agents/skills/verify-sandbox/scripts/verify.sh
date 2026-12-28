@@ -75,6 +75,7 @@ cmd_doctor() {
   check "共用 mise 目录存在" "test -d '$HOME/Data/sandboxes/mise/aarch64-linux'"
   check "已 setup：隔离配置已生成且受 GC root 保护" "test -L '$WORK/gen' && test -f '$WORK/sb-config.yaml'"
   check "隔离配置已发布" "test -f '$WORK/sbcfg/current/guest-env.sh'"
+  check "共享路径 ~/Code/kaiyuan 存在" "test -d '$HOME/Code/kaiyuan'"
   check "测试项目在挂载根内" "test -d '$PROJ/.git'"
   check "msb 配置的 home 指向隔离目录" "jq -e --arg h '$WORK/msb' '.home == \$h' '$WORK/msb.json'"
   check "Linux 构建器可用" "nix build --no-link --impure --expr '(builtins.getFlake \"nixpkgs\").legacyPackages.aarch64-linux.runCommand \"probe-\${toString builtins.currentTime}\" {} \"uname -m > \$out\"'"
@@ -116,7 +117,9 @@ cmd_cleanup() {
   done < <(cmd_msb volume ls --format json 2>/dev/null | jq -r '.[].name // empty')
   [[ -d "$WORK" ]] && rm -rf "$WORK"
   [[ -d "$PROJ" ]] && rm -rf "$PROJ"
-  echo "[+] 已清理 VM、卷、工作目录与测试项目；证据保留在 $EVIDENCE"
+  local repo_worktrees="$HOME/Code/worktrees/$(basename "$PROJ")"
+  if [[ -d "$repo_worktrees" ]]; then rm -rf "$repo_worktrees"; fi
+  echo "[+] 已清理 VM、卷、工作目录、测试项目与测试项目对应的宿主 worktree 目录；证据保留在 $EVIDENCE"
 }
 
 cmd_env() {

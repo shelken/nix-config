@@ -23,6 +23,7 @@ $V sb status      # 就绪：VM 状态 Running、上限一致 consistent、缺�
 ```
 
 - `setup` 需要 Linux 构建器（Native Linux Builder，无需手动启动）
+- 宿主 `shared_paths`（默认 `~/Code/kaiyuan`）必须存在，`doctor` 会检查
 - 主 VM 规格：`$CPUS` 照抄仓库 `sb.yaml`，`$MEMORY` 为验证用的较小值，用 `SB_VERIFY_MEMORY` 覆盖；其他字段照抄 `sb.yaml`
 - 首次 `sb up` 要装插件（`bun install`），耗时取决于网络；mise 工具来自宿主共用层，已装齐时不下载
 
@@ -60,7 +61,7 @@ $V run <名字> -- $V sb run uname -m
 $V cleanup
 ```
 
-不要按进程名 kill：日常主 VM 同样叫 `sb-main`。每次失败的迭代后也执行
+会清理测试项目对应的 `~/Code/worktrees/<repo>`（`<repo>` 为测试项目名）；证据目录保留在 `/tmp`。不要按进程名 kill：日常主 VM 同样叫 `sb-main`。每次失败的迭代后也执行
 
 ## 未覆盖的部分
 
