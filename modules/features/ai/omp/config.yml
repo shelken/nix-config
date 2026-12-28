@@ -109,8 +109,6 @@ task:
 browser:
   headless: true
   enabled: false
-coAuthor:
-  email: hakase@ooooo.space
 skills:
   ignoredSkills:
     - ponytail-debt
