@@ -14,6 +14,7 @@
       };
       system.disableInstallerTools = true;
       system.tools.nixos-version.enable = true;
+      systemd.oomd.enable = false;
     };
 
   flake.modules.homeManager.server-minimal = {
