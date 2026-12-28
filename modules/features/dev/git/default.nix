@@ -12,15 +12,17 @@
       ...
     }:
     let
-      gitPackage = if pkgs.stdenv.hostPlatform.isLinux then pkgs.gitMinimal else pkgs.git;
+      mkGitPackage = p: if p.stdenv.hostPlatform.isLinux then p.gitMinimal else p.git;
+      gitPackage = mkGitPackage pkgs;
     in
     {
+      shelken.dev.tools.git.package = mkGitPackage;
       shelken.dev.tools.git-scan.package =
         p:
         p.writeShellApplication {
           name = "git-scan";
           runtimeInputs = [
-            (if p.stdenv.hostPlatform.isLinux then p.gitMinimal else p.git)
+            (mkGitPackage p)
             p.findutils
             p.coreutils
           ];

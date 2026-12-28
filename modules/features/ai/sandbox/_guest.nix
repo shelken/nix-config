@@ -16,6 +16,10 @@ let
     user = manifest.gitUser;
     credential."https://github.com".helper = "!gh auth git-credential";
     url."https://github.com/".insteadOf = "git@github.com:";
+    hook."agent-co-authored-by" = {
+      event = "prepare-commit-msg";
+      command = "agent-co-authored-by-hook";
+    };
   };
 
   baseTools = [ linuxPkgs.dig ];
