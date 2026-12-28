@@ -12,10 +12,7 @@
 
   sops.defaultSopsFile = mylib.mkSopsFile "hosts/sakamoto-k8s.yaml";
 
-  shelken.comin = {
-    buildDelay = 3600;
-    exporterListenAddress = myvars.networking.hostAddress.sakamoto-k8s.address;
-  };
+  shelken.comin.buildDelay = 3600;
 
   shelken.disko.device = "/dev/vda";
 

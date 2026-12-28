@@ -6,8 +6,6 @@
     self.modules.nixos.nix-niks3-upload
   ];
 
-  shelken.comin.exporterListenAddress = myvars.networking.hostAddress.yuuko-k8s.address;
-
   shelken.disko.device = "/dev/vda";
 
   shelken.lima = {

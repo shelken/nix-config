@@ -63,6 +63,12 @@
           default = [ "node-type=remote:NoSchedule" ];
           description = "节点污点，默认隔离家庭普通负载与存储插件";
         };
+        tunnelUnit = lib.mkOption {
+          type = lib.types.str;
+          readOnly = true;
+          default = "wireguard-wg0.service";
+          description = "跨站 WireGuard 隧道对应的 systemd unit 名";
+        };
       };
 
       config = lib.mkMerge [
@@ -120,8 +126,8 @@
           };
 
           systemd.services.k3s = {
-            after = [ "wireguard-wg0.service" ];
-            wants = [ "wireguard-wg0.service" ];
+            after = [ cfg.tunnelUnit ];
+            wants = [ cfg.tunnelUnit ];
           };
         }
 
@@ -151,7 +157,7 @@
             k3s-token = k3sCommon.mkAgentTokenSecret mylib;
             "wireguard/remote-private-key" = {
               sopsFile = vpsSecrets;
-              restartUnits = [ "wireguard-wg0.service" ];
+              restartUnits = [ cfg.tunnelUnit ];
             };
           };
 

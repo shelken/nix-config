@@ -34,8 +34,8 @@
   shelken.comin.exporterListenAddress = config.shelken.k3sRemoteAgent.nodeIP;
 
   systemd.services.comin = {
-    after = [ "wireguard-wg0.service" ];
-    wants = [ "wireguard-wg0.service" ];
+    after = [ config.shelken.k3sRemoteAgent.tunnelUnit ];
+    wants = [ config.shelken.k3sRemoteAgent.tunnelUnit ];
   };
 
   networking.useDHCP = true;

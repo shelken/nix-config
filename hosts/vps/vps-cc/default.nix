@@ -1,4 +1,5 @@
 {
+  config,
   self,
   inputs,
   mylib,
@@ -76,8 +77,8 @@ in
 
   systemd.services = {
     comin = {
-      after = [ "tailscaled-autoconnect.service" ];
-      wants = [ "tailscaled-autoconnect.service" ];
+      after = [ config.shelken.tailscale.readyUnit ];
+      wants = [ config.shelken.tailscale.readyUnit ];
       serviceConfig.RestartSec = "5s";
     };
     docker = {

@@ -33,17 +33,11 @@ in
     snatSubnetRoutes = true;
   };
 
-  shelken.comin = {
-    buildDelay = 3600;
-    exporterListenAddress = myvars.networking.hostAddress.hk1box.address;
-  };
+  shelken.comin.buildDelay = 3600;
 
-  systemd.services = {
-    comin.after = [ "sing-box.service" ];
-    tailscaled = {
-      after = [ "time-sync.target" ];
-      wants = [ "time-sync.target" ];
-    };
+  systemd.services.tailscaled = {
+    after = [ "time-sync.target" ];
+    wants = [ "time-sync.target" ];
   };
 
   networking = {

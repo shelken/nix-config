@@ -8,6 +8,7 @@
       lib,
       options,
       mylib,
+      myvars,
       pkgs,
       ...
     }:
@@ -46,7 +47,8 @@
         };
         exporterListenAddress = lib.mkOption {
           type = lib.types.str;
-          default = "127.0.0.1";
+          default =
+            (myvars.networking.hostAddress.${config.networking.hostName} or { address = "127.0.0.1"; }).address;
           description = "Prometheus exporter 监听地址；仅对私网或隧道接口开放，避免暴露至公网";
         };
       };
