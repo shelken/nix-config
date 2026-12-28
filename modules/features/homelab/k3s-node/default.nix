@@ -148,6 +148,12 @@
               assertion = cfg.imageGC.low < cfg.imageGC.high;
               message = "k3s-node: 镜像回收目标必须低于触发阈值";
             }
+            {
+              assertion =
+                !(builtins.elem "node.longhorn.io/create-default-disk=true" cfg.nodeLabels)
+                || cfg.dataMounts != [ ];
+              message = "k3s-node: 声明 Longhorn 默认盘标签时必须配置 dataMounts，避免数据盘缺席仍启动 k3s";
+            }
           ]
           ++ k3sCommon.mkCommonAssertions {
             prefix = "k3s-node";

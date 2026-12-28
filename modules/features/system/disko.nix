@@ -117,6 +117,11 @@
           example = "8G";
           description = "仅 btrfs 布局：swapfile 大小，null 表示不建 swap";
         };
+        extraPartitions = lib.mkOption {
+          type = lib.types.attrsOf lib.types.anything;
+          default = { };
+          description = "追加到主盘 GPT 分区表的附加分区（需配合 rootSize 小于 100% 使用，且不得覆盖 root/ESP/boot）";
+        };
       };
 
       config = {
@@ -124,6 +129,15 @@
           {
             assertion = cfg.swapSize == null || cfg.layout == "btrfs";
             message = "shelken.disko.swapSize 只在 layout = \"btrfs\" 时生效";
+          }
+          {
+            assertion = cfg.extraPartitions == { } || cfg.rootSize != "100%";
+            message = "shelken.disko: 使用 extraPartitions 时必须将 rootSize 设为小于 100%";
+          }
+          {
+            assertion =
+              !(cfg.extraPartitions ? root) && !(cfg.extraPartitions ? ESP) && !(cfg.extraPartitions ? boot);
+            message = "shelken.disko: extraPartitions 不得覆盖内置分区 root/ESP/boot";
           }
         ];
 
@@ -137,7 +151,8 @@
             partitions = {
               root = if cfg.layout == "btrfs" then btrfsRoot else ext4Root;
             }
-            // (if cfg.boot == "bios" then { boot = biosBoot; } else { ESP = esp; });
+            // (if cfg.boot == "bios" then { boot = biosBoot; } else { ESP = esp; })
+            // cfg.extraPartitions;
           };
         };
       };
