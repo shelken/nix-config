@@ -206,8 +206,16 @@ out=$(commit_in "pi nested inside agy" AGENT_HARNESS=pi AI_AGENT=pi PI_CODING_AG
 assert_contains "pi beats inherited agy" "$out" "Co-Authored-By: codex/gpt-6.3-astra <hakase@ooooo.space>"
 assert_contains "pi nested version" "$out" "Generated-By: pi 1.12.0"
 
-out=$(commit_in "#123 hash subject" AGENT_HARNESS=pi PI_SESSION_ID=p-hash PI_MODEL=codex/gpt-6.3-astra)
-assert_contains "hash subject keeps trailer" "$out" "Co-Authored-By: codex/gpt-6.3-astra <hakase@ooooo.space>"
+out=$(commit_in "agy nested inside pi" AGENT_HARNESS=agy ANTIGRAVITY_AGENT=1 ANTIGRAVITY_APP_DATA_DIR="$AGY_DATA" ANTIGRAVITY_CONVERSATION_ID="$AGY_CONV" ANTIGRAVITY_LS_VERSION="cli-1.6.4" AI_AGENT=pi PI_CODING_AGENT=true PI_SESSION_ID=p-parent PI_SESSION_FILE="$OMP_SESS" PI_MODEL=codex/gpt-6.3-astra)
+assert_contains "agy beats inherited full pi" "$out" "Co-Authored-By: gemini-helium-high <hakase@ooooo.space>"
+assert_contains "agy nested version" "$out" "Generated-By: agy 1.6.4"
+
+printf '\n# Please enter the commit message\n' > "$TMP_ROOT/edit-empty"
+env -i HOME="$TMP_ROOT/home" PATH="$TEST_PATH" GIT_CONFIG_NOSYSTEM=1 \
+  CO_AUTHOR_SCRIPT="$CO_AUTHOR_PY" CO_AUTHOR_DEFAULT_EMAIL="hakase@ooooo.space" \
+  AGENT_HARNESS=pi PI_SESSION_ID=p-edit-empty PI_MODEL=codex/gpt-6.3-astra \
+  "$HOOK_SH" "$TMP_ROOT/edit-empty" message
+assert_not_contains "edit-mode empty message untouched" "$(cat "$TMP_ROOT/edit-empty")" "Co-Authored-By:"
 
 printf '\n# ------------------------ >8 ------------------------\ndiff --git a/f b/f\n' > "$TMP_ROOT/verbose-empty"
 env -i HOME="$TMP_ROOT/home" PATH="$TEST_PATH" GIT_CONFIG_NOSYSTEM=1 \

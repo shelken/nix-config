@@ -8,5 +8,5 @@ if [ -z "${PI_SESSION_ID:-}" ] && [ -z "${ANTIGRAVITY_AGENT:-}" ]; then
 fi
 
 script="${CO_AUTHOR_SCRIPT:-${0%/*}/co_author.py}"
-python3 -I "$script" "$@" || true
+python3 -I "$script" "$1" || true
 exit 0

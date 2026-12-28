@@ -26,13 +26,14 @@ def detect_harness() -> str:
     if env("PI_MODEL") and (env("OMPCODE") or env("PI_TOOL_CALL_ID")):
         return ""
     explicit = env("AGENT_HARNESS").lower()
+    agy_ready = bool(env("ANTIGRAVITY_AGENT") and env("ANTIGRAVITY_CONVERSATION_ID") and env("ANTIGRAVITY_APP_DATA_DIR") and not env("PI_TOOL_CALL_ID"))
+    if explicit == "agy" and agy_ready:
+        return "agy"
     if explicit == "pi" or (env("PI_SESSION_ID") and env("PI_MODEL")):
         return "pi"
-    if env("ANTIGRAVITY_AGENT") and env("ANTIGRAVITY_CONVERSATION_ID") and env("ANTIGRAVITY_APP_DATA_DIR") and not env("PI_TOOL_CALL_ID"):
+    if agy_ready:
         return "agy"
-    if explicit in ("omp", "agy"):
-        return explicit
-    if env("OMPCODE"):
+    if explicit == "omp" or env("OMPCODE"):
         return "omp"
     if env("AI_AGENT").lower() == "pi" or env("PI_CODING_AGENT"):
         return "pi"
@@ -46,20 +47,16 @@ def is_replaying() -> bool:
     return proc.returncode == 0 and any(line.strip() and Path(line.strip()).exists() for line in proc.stdout.splitlines())
 
 
-def has_commit_body(msg_path: Path, source: str) -> bool:
-    raw = msg_path.read_bytes()
-    if source == "message":
-        text = raw.decode("utf-8", errors="ignore")
-    else:
-        kept = []
-        for line in raw.decode("utf-8", errors="ignore").splitlines(keepends=True):
-            if SCISSORS_RE.match(line.rstrip("\r\n")):
-                break
-            kept.append(line)
-        proc = subprocess.run(["git", "stripspace", "--strip-comments"], input="".join(kept).encode("utf-8"), capture_output=True, check=False)
-        if proc.returncode != 0:
-            return False
-        text = proc.stdout.decode("utf-8", errors="ignore")
+def has_commit_body(msg_path: Path) -> bool:
+    kept = []
+    for line in msg_path.read_bytes().decode("utf-8", errors="ignore").splitlines(keepends=True):
+        if SCISSORS_RE.match(line.rstrip("\r\n")):
+            break
+        kept.append(line)
+    proc = subprocess.run(["git", "stripspace", "--strip-comments"], input="".join(kept).encode("utf-8"), capture_output=True, check=False)
+    if proc.returncode != 0:
+        return False
+    text = proc.stdout.decode("utf-8", errors="ignore")
     return any(line.strip() and not line.lstrip().lower().startswith("signed-off-by:") for line in text.splitlines())
 
 
@@ -227,9 +224,8 @@ def main() -> int:
     if not model:
         return 0
 
-    source = sys.argv[2] if len(sys.argv) >= 3 else ""
     email = clean(env("CO_AUTHOR_DEFAULT_EMAIL"))
-    if not email or is_replaying() or not has_commit_body(msg_path, source):
+    if not email or is_replaying() or not has_commit_body(msg_path):
         return 0
 
     trailers = []
