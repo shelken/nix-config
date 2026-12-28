@@ -12,6 +12,8 @@ elif [ -z "$harness" ] && [ -n "${PI_CODING_AGENT:-}" ]; then
   harness="pi"
 elif [ -z "$harness" ] && [ -n "${PI_SESSION_ID:-}" ] && [ -n "${PI_MODEL:-}" ]; then
   harness="pi"
+elif [ -z "$harness" ] && [ -n "${ANTIGRAVITY_AGENT:-}" ]; then
+  harness="agy"
 fi
 
 case "$harness" in
@@ -20,6 +22,9 @@ case "$harness" in
     ;;
   pi)
     [ -n "${PI_SESSION_ID:-}" ] && [ -n "${PI_MODEL:-}" ] || exit 0
+    ;;
+  agy)
+    [ -n "${ANTIGRAVITY_AGENT:-}" ] && [ -n "${ANTIGRAVITY_CONVERSATION_ID:-}" ] && [ -n "${ANTIGRAVITY_APP_DATA_DIR:-}" ] || exit 0
     ;;
   *)
     exit 0

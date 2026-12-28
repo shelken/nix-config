@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 VERSION_RE = re.compile(r"^v?(\d+(?:\.\d+)+(?:[-+][A-Za-z0-9._-]+)?)$")
+CONV_ID_RE = re.compile(r"^[A-Za-z0-9-]+$")
 CHUNK_SIZE = 65536
 
 
@@ -20,7 +21,7 @@ def clean(value: str) -> str:
 
 def detect_harness() -> str:
     explicit = env("AGENT_HARNESS").lower()
-    if explicit in ("omp", "pi"):
+    if explicit in ("omp", "pi", "agy"):
         return explicit
     if env("OMPCODE"):
         return "omp"
@@ -28,6 +29,8 @@ def detect_harness() -> str:
         return "pi"
     if env("PI_SESSION_ID") and env("PI_MODEL"):
         return "pi"
+    if env("ANTIGRAVITY_AGENT"):
+        return "agy"
     return ""
 
 
@@ -116,7 +119,32 @@ def read_omp_model(session_path: Path, tool_call_id: str) -> str:
     return fallback
 
 
+def read_agy_model(app_data_dir: str, conv_id: str) -> str:
+    if not CONV_ID_RE.match(conv_id):
+        return ""
+    transcript = Path(app_data_dir) / "brain" / conv_id / ".system_generated" / "logs" / "transcript.jsonl"
+    try:
+        for raw in iter_lines_reverse(transcript):
+            if b'"PLANNER_RESPONSE"' not in raw:
+                continue
+            try:
+                obj = json.loads(raw.decode("utf-8", errors="ignore"))
+            except json.JSONDecodeError:
+                continue
+            if isinstance(obj, dict) and obj.get("type") == "PLANNER_RESPONSE":
+                model = obj.get("model")
+                if isinstance(model, str) and model.strip():
+                    return normalize_model(model)
+    except OSError:
+        return ""
+    return ""
+
+
 def find_version(cmd: str) -> str:
+    if cmd == "agy":
+        ls_ver = clean(env("ANTIGRAVITY_LS_VERSION"))
+        if ls_ver:
+            return ls_ver.removeprefix("cli-")
     for entry in os.environ.get("PATH", "").split(os.pathsep):
         if not entry:
             continue
@@ -154,6 +182,12 @@ def main() -> int:
         if not (env("PI_SESSION_ID") and tool_call_id and session_file):
             return 0
         model = read_omp_model(Path(session_file), tool_call_id)
+    elif harness == "agy":
+        app_data_dir = env("ANTIGRAVITY_APP_DATA_DIR")
+        conv_id = env("ANTIGRAVITY_CONVERSATION_ID")
+        if not (env("ANTIGRAVITY_AGENT") and app_data_dir and conv_id):
+            return 0
+        model = read_agy_model(app_data_dir, conv_id)
     else:
         return 0
 

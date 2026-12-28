@@ -19,7 +19,7 @@
 - `pi`：子进程环境变量 `AI_AGENT`、`PI_CODING_AGENT`、`PI_SESSION_ID`、`PI_PROVIDER` 与 `PI_MODEL`（嵌入式 SDK 无前两项时凭后两者识别，无显示名与版本变量，见 `docs/environment-variables.md` 与 `dist/core/tools/bash.js`）
 - `codex`：官方仅在子进程注入 `CODEX_THREAD_ID` 与 `CODEX_SANDBOX`，不导出模型与版本变量（未接入）
 - `claude`：本机二进制含 `CLAUDECODE`，不导出模型与版本给 Bash 子进程且自身会写署名（未接入）
-- `agy`：仓库既有代码使用 `ANTIGRAVITY_CONVERSATION_ID`，未确认会导出模型与版本变量（未接入）
+- `agy`：子进程环境变量 `ANTIGRAVITY_AGENT`、`ANTIGRAVITY_APP_DATA_DIR`、`ANTIGRAVITY_CONVERSATION_ID` 与 `ANTIGRAVITY_LS_VERSION`（直接读 `<ANTIGRAVITY_APP_DATA_DIR>/brain/<ANTIGRAVITY_CONVERSATION_ID>/.system_generated/logs/transcript.jsonl` 末尾最新 `PLANNER_RESPONSE.model`，无原生模型变量）
 - `opencode`：未发现官方导出的会话、模型或版本变量（未接入）
 
 ## 实现与测试

@@ -187,5 +187,16 @@ PY
 out=$(commit_in "big session" AGENT_HARNESS=omp PI_SESSION_ID=o3 PI_TOOL_CALL_ID=old PI_SESSION_FILE="$BIG")
 assert_contains "big session exact match" "$out" "Co-Authored-By: gemini-4-neon <hakase@ooooo.space>"
 
+AGY_DATA="$TMP_ROOT/agy-data"
+AGY_CONV="conv-1234"
+mkdir -p "$AGY_DATA/brain/$AGY_CONV/.system_generated/logs"
+cat > "$AGY_DATA/brain/$AGY_CONV/.system_generated/logs/transcript.jsonl" <<'EOF'
+{"step_index":1,"type":"PLANNER_RESPONSE","model":"gemini-4-neon-high"}
+{"step_index":2,"type":"PLANNER_RESPONSE","model":"gemini-helium-high"}
+EOF
+out=$(commit_in "agy native" ANTIGRAVITY_AGENT=1 ANTIGRAVITY_APP_DATA_DIR="$AGY_DATA" ANTIGRAVITY_CONVERSATION_ID="$AGY_CONV" ANTIGRAVITY_LS_VERSION="cli-1.6.4")
+assert_contains "agy model" "$out" "Co-Authored-By: gemini-helium-high <hakase@ooooo.space>"
+assert_contains "agy version" "$out" "Generated-By: agy 1.6.4"
+
 printf 'PASS: %d, FAIL: %d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
