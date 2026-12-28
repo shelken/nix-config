@@ -71,7 +71,8 @@
   "sandboxExclude": [
     "npm:@shelken/simple-plannotator",
     "npm:@shelken/pi-sounds",
-    "npm:@ff-labs/pi-fff"
+    "npm:@ff-labs/pi-fff",
+    "git:github.com/shelken/omp-antigravity-bridge"
   ],
   "packages": [
     "npm:pi-posthorse@0.10.111",
@@ -109,6 +110,7 @@
     },
     "npm:pi-better@0.2.0",
     "npm:pi-inspect@0.6.0",
+    "git:github.com/shelken/omp-antigravity-bridge@ff59dfef69d76e230a9bff3ee00b8b4bed643b9d",
     "-npm:pi-rewind",
     "-npm:pi-observational-memory",
     "-/Users/shelken/Code/active/pi-balance",

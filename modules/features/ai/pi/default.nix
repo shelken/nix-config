@@ -32,7 +32,7 @@
       unversioned =
         s:
         let
-          m = builtins.match "(npm:@?[^@]+)(@.*)?" s;
+          m = builtins.match "((npm:@?[^@]+)|(git:[^@]+))(@.*)?" s;
         in
         if m == null then s else builtins.head m;
       entrySource = p: unversioned (if builtins.isString p then p else p.source);
@@ -106,6 +106,7 @@
         };
         env = {
           FFF_ENABLE_HOME_SCAN = "0";
+          AGY_ACP_LEAN_AGENT_OPT_IN = "false";
         };
         sandboxFiles = {
           ".pi/agent/settings.json" = sandboxSettings;

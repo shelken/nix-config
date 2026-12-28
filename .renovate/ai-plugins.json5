@@ -19,13 +19,16 @@
       packageNameTemplate: "https://github.com/{{{depName}}}",
       datasourceTemplate: "git-refs",
     },
+    {
+      customType: "regex",
+      description: "追踪 fork 所基于的 trozzelle/omp-antigravity-bridge 上游基线版本，提醒同步补丁",
+      managerFilePatterns: ["/(^|/)modules/features/ai/omp/plugins/package\\.json$/"],
+      matchStrings: ['"_upstreamBase":\\s*"(?<currentValue>[^"]+)"'],
+      depNameTemplate: "trozzelle/omp-antigravity-bridge",
+      datasourceTemplate: "github-releases",
+    },
   ],
   packageRules: [
-    {
-      description: "omp-antigravity-bridge 的 -bundle tag 是预构建变体，不是升级目标",
-      matchPackageNames: ["trozzelle/omp-antigravity-bridge"],
-      allowedVersions: "!/-bundle$/",
-    },
     {
       description: "第三方 pi / omp 插件：保持独立 PR，每周一检查",
       matchFileNames: [
@@ -33,6 +36,13 @@
         "modules/features/ai/omp/plugins/package.json",
       ],
       schedule: ["* 0-3 * * 1"],
+    },
+    {
+      description: "omp-antigravity-bridge 的 -bundle tag 是预构建变体，不是升级目标；仅提醒人工同步 fork 补丁，禁止自动合并",
+      matchPackageNames: ["trozzelle/omp-antigravity-bridge"],
+      allowedVersions: "!/-bundle$/",
+      automerge: false,
+      schedule: ["* 0-3 * * *"],
     },
     {
       description: "自维护 pi / omp 插件：每天检查，合为一个 PR 自动合并",
