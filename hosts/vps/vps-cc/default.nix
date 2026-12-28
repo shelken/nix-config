@@ -11,6 +11,7 @@ in
 {
   imports = [
     self.modules.nixos.vps
+    self.modules.nixos.zram
     self.modules.nixos.hysteria2
     self.modules.nixos.disko
     self.modules.nixos.comin

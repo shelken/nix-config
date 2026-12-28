@@ -98,8 +98,6 @@
             }
           ];
 
-          zramSwap.enable = lib.mkForce false;
-
           boot.kernel.sysctl."net.ipv4.ip_forward" = lib.mkDefault 1;
 
           networking.firewall = {
