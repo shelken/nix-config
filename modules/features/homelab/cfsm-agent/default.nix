@@ -38,6 +38,9 @@ in
           }
         ];
       }
+      // lib.optionalAttrs (options ? shelken.impermanence) {
+        shelken.impermanence.directories = [ "/var/lib/private/cf-probe" ];
+      }
       // lib.optionalAttrs (options ? sops) {
         sops.secrets = {
           "cfsm/api_secret" = {

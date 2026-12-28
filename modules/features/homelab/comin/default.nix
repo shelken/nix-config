@@ -127,6 +127,10 @@
             sopsFile = mylib.mkSopsFile "comin.yaml";
           };
         })
+
+        (lib.optionalAttrs (options ? shelken.impermanence) {
+          shelken.impermanence.directories = [ "/var/lib/comin" ];
+        })
       ];
     };
 }

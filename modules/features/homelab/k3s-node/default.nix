@@ -238,6 +238,16 @@
             sops.secrets.k3s-token = k3sCommon.mkAgentTokenSecret mylib;
           }
         ))
+
+        (lib.optionalAttrs (options ? shelken.impermanence) {
+          shelken.impermanence.directories = [
+            "/etc/rancher/node"
+            "/var/lib/rancher/k3s"
+            "/var/lib/kubelet"
+            "/var/lib/cni"
+            "/var/lib/iscsi"
+          ];
+        })
       ];
     };
 }

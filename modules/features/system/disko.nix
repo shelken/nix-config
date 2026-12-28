@@ -59,6 +59,10 @@
               mountpoint = "/var/log";
               mountOptions = btrfsOpts;
             };
+            "@persist" = {
+              mountpoint = "/persist";
+              mountOptions = btrfsOpts;
+            };
           }
           // lib.optionalAttrs (cfg.swapSize != null) {
             "@swap" = {
@@ -135,32 +139,37 @@
                 ) "shelken.disko: extraPartitions 不得覆盖内置分区 root/ESP/boot" cfg.extraPartitions
               );
         in
-        {
-          assertions = [
-            {
-              assertion = cfg.swapSize == null || cfg.layout == "btrfs";
-              message = "shelken.disko.swapSize 只在 layout = \"btrfs\" 时生效";
-            }
-          ];
+        lib.mkMerge [
+          {
+            assertions = [
+              {
+                assertion = cfg.swapSize == null || cfg.layout == "btrfs";
+                message = "shelken.disko.swapSize 只在 layout = \"btrfs\" 时生效";
+              }
+            ];
 
-          boot.loader = {
-            grub.enable = lib.mkIf (cfg.boot == "bios") true;
-            systemd-boot.enable = lib.mkIf (cfg.boot == "uefi") (lib.mkDefault true);
-          };
-
-          disko.devices.disk.main = {
-            type = "disk";
-            inherit (cfg) device;
-            content = {
-              type = "gpt";
-              partitions =
-                checkedExtraPartitions
-                // {
-                  root = if cfg.layout == "btrfs" then btrfsRoot else ext4Root;
-                }
-                // (if cfg.boot == "bios" then { boot = biosBoot; } else { ESP = esp; });
+            boot.loader = {
+              grub.enable = lib.mkIf (cfg.boot == "bios") true;
+              systemd-boot.enable = lib.mkIf (cfg.boot == "uefi") (lib.mkDefault true);
             };
-          };
-        };
+
+            disko.devices.disk.main = {
+              type = "disk";
+              inherit (cfg) device;
+              content = {
+                type = "gpt";
+                partitions =
+                  checkedExtraPartitions
+                  // {
+                    root = if cfg.layout == "btrfs" then btrfsRoot else ext4Root;
+                  }
+                  // (if cfg.boot == "bios" then { boot = biosBoot; } else { ESP = esp; });
+              };
+            };
+          }
+          (lib.mkIf (cfg.layout == "btrfs") {
+            fileSystems."/persist".neededForBoot = true;
+          })
+        ];
     };
 }

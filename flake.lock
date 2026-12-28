@@ -252,6 +252,29 @@
         "url": "https://github.com/humanlayer/skills"
       }
     },
+    "impermanence": {
+      "inputs": {
+        "home-manager": [
+          "home-manager"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797613556,
+        "narHash": "sha256-lKaNbpmwVoKm6Red1AC3L2KWmRzlu0KhtDoz3nF4Xxk=",
+        "owner": "nix-community",
+        "repo": "impermanence",
+        "rev": "2d2055b71d42671d37737ca52deb45851d4ed51b",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-community",
+        "repo": "impermanence",
+        "type": "github"
+      }
+    },
     "import-tree": {
       "locked": {
         "lastModified": 1788467110,
@@ -441,6 +464,7 @@
         "flake-parts": "flake-parts",
         "home-manager": "home-manager",
         "humanlayer-skills": "humanlayer-skills",
+        "impermanence": "impermanence",
         "import-tree": "import-tree",
         "improve": "improve",
         "kitty-icon": "kitty-icon",
