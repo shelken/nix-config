@@ -16,18 +16,16 @@
       cfg = config.shelken.k3s;
       isServer = cfg.role == "server";
       yaml = pkgs.formats.yaml { };
-      # renovate: datasource=github-releases depName=k3s-io/k3s
-      k3sMinor = "1.37";
+      k3sCommon = import ./_common.nix { inherit lib; };
 
-      kubeletArgs = [
-        "image-gc-low-threshold=${toString cfg.imageGC.low}"
-        "image-gc-high-threshold=${toString cfg.imageGC.high}"
-        "feature-gates=ImageVolume=true"
-        "allowed-unsafe-sysctls=net.ipv6.*"
-      ]
-      ++ lib.optional isServer "system-reserved=memory=4500Mi"
-      # 磁盘两项是在覆盖默认值，必须连同内存一起重复写
-      ++ [ "eviction-hard=memory.available<500Mi,nodefs.available<5%,imagefs.available<5%" ];
+      kubeletArgs = k3sCommon.mkKubeletArgs {
+        imageGCLow = cfg.imageGC.low;
+        imageGCHigh = cfg.imageGC.high;
+        extraArgs = [
+          "allowed-unsafe-sysctls=net.ipv6.*"
+        ]
+        ++ lib.optional isServer "system-reserved=memory=4500Mi";
+      };
 
       controllerArgs = [
         "bind-address=0.0.0.0"
@@ -126,6 +124,11 @@
           default = [ ];
           description = "节点注册时带上的标签";
         };
+        nodeTaints = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = "节点注册时带上的污点";
+        };
         nodeIP = lib.mkOption {
           type = lib.types.str;
           default = myvars.networking.hostAddress.${config.networking.hostName}.address;
@@ -145,21 +148,19 @@
               assertion = cfg.imageGC.low < cfg.imageGC.high;
               message = "k3s-node: 镜像回收目标必须低于触发阈值";
             }
-            {
-              assertion = !config.zramSwap.enable && config.swapDevices == [ ];
-              message = "k3s-node: kubelet 在开启 swap 时默认拒绝启动，不得启用 zramSwap 或 swapDevices";
-            }
-            {
-              assertion = options ? sops;
-              message = "k3s-node: 必须导入 self.modules.nixos.sops（控制面解密 etcd-s3 凭证，agent 解密 k3s-token）";
-            }
-          ];
+          ]
+          ++ k3sCommon.mkCommonAssertions {
+            prefix = "k3s-node";
+            inherit config options;
+            sopsMessage = "必须导入 self.modules.nixos.sops（控制面解密 etcd-s3 凭证，agent 解密 k3s-token）";
+          };
 
           services.k3s = {
             enable = true;
             # 写死 minor：升级 minor 必须有意为之，先 server 后 agent
-            package = pkgs."k3s_${lib.replaceStrings [ "." ] [ "_" ] k3sMinor}";
+            package = k3sCommon.mkPackage pkgs;
             inherit (cfg) role;
+            nodeTaint = cfg.nodeTaints;
             configPath = yaml.generate "k3s-config.yaml" (
               commonConfig // lib.optionalAttrs isServer serverConfig
             );
@@ -224,13 +225,11 @@
         (lib.mkIf (!isServer) (
           lib.optionalAttrs (options ? sops) {
             services.k3s = {
-              serverAddr = "https://${myvars.networking.hostAddress."sakamoto-k8s".address}:6443";
+              serverAddr = k3sCommon.defaultServerAddr myvars;
               tokenFile = config.sops.secrets.k3s-token.path;
             };
 
-            sops.secrets.k3s-token = {
-              sopsFile = mylib.mkSopsFile "k8s.yaml";
-            };
+            sops.secrets.k3s-token = k3sCommon.mkAgentTokenSecret mylib;
           }
         ))
       ];
