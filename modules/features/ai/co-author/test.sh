@@ -202,6 +202,27 @@ out=$(commit_in "agy bypass wrapper" AGENT_HARNESS=omp OMPCODE=1 ANTIGRAVITY_AGE
 assert_contains "agy beats stale omp harness" "$out" "Co-Authored-By: gemini-helium-high <hakase@ooooo.space>"
 assert_contains "agy bypass version" "$out" "Generated-By: agy 1.6.4"
 
+out=$(commit_in "pi nested inside agy" AGENT_HARNESS=pi AI_AGENT=pi PI_CODING_AGENT=true PI_SESSION_ID=p-in-agy PI_SESSION_FILE="$OMP_SESS" PI_MODEL=codex/gpt-6.3-astra ANTIGRAVITY_AGENT=1 ANTIGRAVITY_APP_DATA_DIR="$AGY_DATA" ANTIGRAVITY_CONVERSATION_ID="$AGY_CONV" ANTIGRAVITY_LS_VERSION="cli-1.6.4")
+assert_contains "pi beats inherited agy" "$out" "Co-Authored-By: codex/gpt-6.3-astra <hakase@ooooo.space>"
+assert_contains "pi nested version" "$out" "Generated-By: pi 1.12.0"
+
+out=$(commit_in "#123 hash subject" AGENT_HARNESS=pi PI_SESSION_ID=p-hash PI_MODEL=codex/gpt-6.3-astra)
+assert_contains "hash subject keeps trailer" "$out" "Co-Authored-By: codex/gpt-6.3-astra <hakase@ooooo.space>"
+
+printf '\n# ------------------------ >8 ------------------------\ndiff --git a/f b/f\n' > "$TMP_ROOT/verbose-empty"
+env -i HOME="$TMP_ROOT/home" PATH="$TEST_PATH" GIT_CONFIG_NOSYSTEM=1 \
+  CO_AUTHOR_SCRIPT="$CO_AUTHOR_PY" CO_AUTHOR_DEFAULT_EMAIL="hakase@ooooo.space" \
+  AGENT_HARNESS=pi PI_SESSION_ID=p-verb PI_MODEL=codex/gpt-6.3-astra \
+  "$HOOK_SH" "$TMP_ROOT/verbose-empty"
+assert_not_contains "verbose empty untouched" "$(cat "$TMP_ROOT/verbose-empty")" "Co-Authored-By:"
+
+printf '\nSigned-off-by: Test <t@e.com>\n' > "$TMP_ROOT/sob-only"
+env -i HOME="$TMP_ROOT/home" PATH="$TEST_PATH" GIT_CONFIG_NOSYSTEM=1 \
+  CO_AUTHOR_SCRIPT="$CO_AUTHOR_PY" CO_AUTHOR_DEFAULT_EMAIL="hakase@ooooo.space" \
+  AGENT_HARNESS=pi PI_SESSION_ID=p-sob PI_MODEL=codex/gpt-6.3-astra \
+  "$HOOK_SH" "$TMP_ROOT/sob-only"
+assert_not_contains "sob-only untouched" "$(cat "$TMP_ROOT/sob-only")" "Co-Authored-By:"
+
 out=$(commit_in "omp pi conflict" AGENT_HARNESS=omp OMPCODE=1 PI_SESSION_ID=o1 PI_TOOL_CALL_ID=call_a PI_SESSION_FILE="$OMP_SESS" PI_MODEL=codex/gpt-6.3-astra)
 assert_not_contains "conflict skips Co-Authored-By" "$out" "Co-Authored-By:"
 assert_not_contains "conflict skips Generated-By" "$out" "Generated-By:"

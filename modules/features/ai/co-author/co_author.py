@@ -19,37 +19,48 @@ def clean(value: str) -> str:
     return " ".join(value.split())
 
 
+SCISSORS_RE = re.compile(r"^# -+ >8 -+$")
+
+
 def detect_harness() -> str:
     if env("PI_MODEL") and (env("OMPCODE") or env("PI_TOOL_CALL_ID")):
         return ""
-    if (
-        env("ANTIGRAVITY_AGENT")
-        and env("ANTIGRAVITY_CONVERSATION_ID")
-        and env("ANTIGRAVITY_APP_DATA_DIR")
-        and not env("PI_TOOL_CALL_ID")
-    ):
-        return "agy"
     explicit = env("AGENT_HARNESS").lower()
-    if explicit in ("omp", "pi", "agy"):
+    if explicit == "pi" or (env("PI_SESSION_ID") and env("PI_MODEL")):
+        return "pi"
+    if env("ANTIGRAVITY_AGENT") and env("ANTIGRAVITY_CONVERSATION_ID") and env("ANTIGRAVITY_APP_DATA_DIR") and not env("PI_TOOL_CALL_ID"):
+        return "agy"
+    if explicit in ("omp", "agy"):
         return explicit
     if env("OMPCODE"):
         return "omp"
     if env("AI_AGENT").lower() == "pi" or env("PI_CODING_AGENT"):
         return "pi"
-    if env("PI_SESSION_ID") and env("PI_MODEL"):
-        return "pi"
     return ""
 
 
 def is_replaying() -> bool:
-    args = ["git", "rev-parse", "--git-path", "CHERRY_PICK_HEAD", "--git-path", "rebase-merge", "--git-path", "rebase-apply"]
-    proc = subprocess.run(args, capture_output=True, text=True, check=False)
+    if subprocess.run(["git", "rev-parse", "--verify", "-q", "CHERRY_PICK_HEAD"], capture_output=True, check=False).returncode == 0:
+        return True
+    proc = subprocess.run(["git", "rev-parse", "--git-path", "rebase-merge", "--git-path", "rebase-apply"], capture_output=True, text=True, check=False)
     return proc.returncode == 0 and any(line.strip() and Path(line.strip()).exists() for line in proc.stdout.splitlines())
 
 
-def has_commit_body(msg_path: Path) -> bool:
-    proc = subprocess.run(["git", "stripspace", "--strip-comments"], input=msg_path.read_bytes(), capture_output=True, check=False)
-    return proc.returncode == 0 and bool(proc.stdout.strip())
+def has_commit_body(msg_path: Path, source: str) -> bool:
+    raw = msg_path.read_bytes()
+    if source == "message":
+        text = raw.decode("utf-8", errors="ignore")
+    else:
+        kept = []
+        for line in raw.decode("utf-8", errors="ignore").splitlines(keepends=True):
+            if SCISSORS_RE.match(line.rstrip("\r\n")):
+                break
+            kept.append(line)
+        proc = subprocess.run(["git", "stripspace", "--strip-comments"], input="".join(kept).encode("utf-8"), capture_output=True, check=False)
+        if proc.returncode != 0:
+            return False
+        text = proc.stdout.decode("utf-8", errors="ignore")
+    return any(line.strip() and not line.lstrip().lower().startswith("signed-off-by:") for line in text.splitlines())
 
 
 def normalize_model(model: str, provider: str = "", strip_first: bool = False) -> str:
@@ -216,8 +227,9 @@ def main() -> int:
     if not model:
         return 0
 
+    source = sys.argv[2] if len(sys.argv) >= 3 else ""
     email = clean(env("CO_AUTHOR_DEFAULT_EMAIL"))
-    if not email or is_replaying() or not has_commit_body(msg_path):
+    if not email or is_replaying() or not has_commit_body(msg_path, source):
         return 0
 
     trailers = []
