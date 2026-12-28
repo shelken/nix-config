@@ -46,7 +46,7 @@
 
       serverConfig = {
         cluster-init = true;
-        cluster-cidr = "10.42.0.0/16";
+        cluster-cidr = myvars.networking.cidrs.k8sPod;
         disable = [
           "flannel"
           "local-storage"
@@ -91,7 +91,7 @@
         kube-scheduler-arg = controllerArgs;
         # 控制面恢复的 etcd 里 Secret 已加密，缺了这项就读不出来
         secrets-encryption = true;
-        service-cidr = "10.43.0.0/16";
+        service-cidr = myvars.networking.cidrs.k8sService;
         tls-san = [
           cfg.nodeIP
           "k8s-vip.lan"

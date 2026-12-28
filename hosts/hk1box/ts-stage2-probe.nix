@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  myvars,
   pkgs,
   ...
 }:
@@ -8,7 +9,7 @@ let
   stateDir = "/var/lib/ts-stage2-probe";
   samplesFile = "${stateDir}/samples.jsonl";
   tsTarget = "100.97.2.2";
-  wgTarget = "10.99.0.2";
+  wgTarget = myvars.networking.remoteWireguard.remoteIP;
   peerHost = "vps-oc-arm";
 
   probe = pkgs.writeShellApplication {

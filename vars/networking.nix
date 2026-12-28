@@ -63,11 +63,31 @@ let
     ))
     (lib.foldl' (acc: hosts: acc // hosts) { })
   ];
+  cidrs = {
+    lan = "192.168.6.0/24";
+    k8sLb = "192.168.69.0/24";
+    k8sPod = "10.42.0.0/16";
+    k8sService = "10.43.0.0/16";
+    remoteWg = "10.99.0.0/30";
+  };
+
+  remoteWireguard = {
+    port = 27419;
+    cidr = cidrs.remoteWg;
+    routerIP = "10.99.0.1";
+    remoteIP = "10.99.0.2";
+    prefixLength = 30;
+  };
 in
 {
-  inherit prefixLength hostAddress;
+  inherit
+    prefixLength
+    hostAddress
+    cidrs
+    remoteWireguard
+    ;
 
-  remoteWireguardPort = 27419;
+  remoteWireguardPort = remoteWireguard.port;
 
   ssh = {
     extraConfig = lib.concatStringsSep "\n\n" (

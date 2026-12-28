@@ -27,8 +27,8 @@ in
     acceptRoutes = false;
     routingFeatures = "server";
     advertiseRoutes = [
-      "192.168.6.0/24"
-      "192.168.69.0/24"
+      myvars.networking.cidrs.lan
+      myvars.networking.cidrs.k8sLb
     ];
     snatSubnetRoutes = true;
   };

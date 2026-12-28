@@ -35,7 +35,7 @@
       options.shelken.k3sRemoteAgent = {
         wgAddress = lib.mkOption {
           type = lib.types.str;
-          default = "10.99.0.2/30";
+          default = "${myvars.networking.remoteWireguard.remoteIP}/${toString myvars.networking.remoteWireguard.prefixLength}";
           description = "跨站 WireGuard 隧道接口地址（CIDR）";
         };
         wgListenPort = lib.mkOption {
@@ -50,7 +50,7 @@
         };
         nodeIP = lib.mkOption {
           type = lib.types.str;
-          default = "10.99.0.2";
+          default = myvars.networking.remoteWireguard.remoteIP;
           description = "节点向控制面通告的 InternalIP（取 WG 地址）";
         };
         serverAddr = lib.mkOption {
@@ -173,10 +173,10 @@
               {
                 publicKey = secretVars.routerWireguardPublicKey;
                 allowedIPs = [
-                  "10.99.0.1/32"
-                  "192.168.6.0/24"
-                  "192.168.69.0/24"
-                  "10.42.0.0/16"
+                  "${myvars.networking.remoteWireguard.routerIP}/32"
+                  myvars.networking.cidrs.lan
+                  myvars.networking.cidrs.k8sLb
+                  myvars.networking.cidrs.k8sPod
                 ];
               }
             ];
