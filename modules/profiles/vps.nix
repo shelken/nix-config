@@ -27,5 +27,7 @@ in
         ports = [ 60223 ];
         openFirewall = lib.mkForce false;
       };
+
+      boot.kernel.sysctl."net.ipv4.tcp_fastopen" = 3;
     };
 }

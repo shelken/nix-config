@@ -1,4 +1,9 @@
-{ config, self, ... }:
+{
+  config,
+  lib,
+  self,
+  ...
+}:
 {
   imports = [
     self.modules.nixos.vps
@@ -38,7 +43,13 @@
     wants = [ config.shelken.k3sRemoteAgent.tunnelUnit ];
   };
 
-  networking.useDHCP = true;
+  networking = {
+    useDHCP = true;
+    timeServers = lib.mkForce [
+      "time.cloudflare.com"
+      "ntp.ubuntu.com"
+    ];
+  };
 
   system.stateVersion = "26.05";
 }

@@ -1,4 +1,4 @@
-{ self, ... }:
+{ lib, self, ... }:
 {
   imports = [
     self.modules.nixos.vps
@@ -28,7 +28,13 @@
 
   boot.kernelParams = [ "console=ttyS0" ];
 
-  networking.useDHCP = true;
+  networking = {
+    useDHCP = true;
+    timeServers = lib.mkForce [
+      "time.cloudflare.com"
+      "ntp.ubuntu.com"
+    ];
+  };
 
   system.stateVersion = "26.05";
 }

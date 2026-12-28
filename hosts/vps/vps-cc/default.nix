@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   self,
   inputs,
   mylib,
@@ -35,6 +36,10 @@ in
 
   networking = {
     usePredictableInterfaceNames = false;
+    timeServers = lib.mkForce [
+      "time.cloudflare.com"
+      "ntp.ubuntu.com"
+    ];
     useDHCP = false;
     nameservers = [
       "127.0.0.1"
