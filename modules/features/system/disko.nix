@@ -97,7 +97,7 @@
           default = "uefi";
           description = ''
             固件引导方式。目标机里 `ls /sys/firmware/efi` 存在就是 uefi，不存在就是 bios。
-            bios 会建 EF02 分区并启用 GRUB（安装到 device）；uefi 的引导程序由主机自己配置。
+            bios 会建 EF02 分区并启用 GRUB（安装到 device）；uefi 默认启用 systemd-boot（可通过显式配置覆盖）。
           '';
         };
         rootSize = lib.mkOption {
@@ -141,7 +141,10 @@
           }
         ];
 
-        boot.loader.grub.enable = lib.mkIf (cfg.boot == "bios") true;
+        boot.loader = {
+          grub.enable = lib.mkIf (cfg.boot == "bios") true;
+          systemd-boot.enable = lib.mkIf (cfg.boot == "uefi") (lib.mkDefault true);
+        };
 
         disko.devices.disk.main = {
           type = "disk";

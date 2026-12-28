@@ -4,7 +4,12 @@ let
 in
 {
   flake.modules.nixos.vps =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      myvars,
+      ...
+    }:
     {
       imports = [
         nixos.server
@@ -24,7 +29,7 @@ in
         flushRuleset = false;
       };
       services.openssh = {
-        ports = [ 60223 ];
+        ports = [ myvars.networking.vpsSshPort ];
         openFirewall = lib.mkForce false;
       };
 

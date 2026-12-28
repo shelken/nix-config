@@ -37,15 +37,32 @@
     };
 
   flake.modules.nixos.account-root-password =
-    { config, mylib, ... }:
     {
-      sops.secrets."nixos/root-password-hash" = {
-        sopsFile = mylib.mkSopsFile "nixos.yaml";
-        neededForUsers = true;
-      };
+      config,
+      lib,
+      options,
+      mylib,
+      ...
+    }:
+    lib.mkMerge [
+      {
+        assertions = [
+          {
+            assertion = options ? sops;
+            message = "account-root-password: 必须导入 self.modules.nixos.sops 以解密 root 口令哈希";
+          }
+        ];
+      }
 
-      users.users.root.hashedPasswordFile = config.sops.secrets."nixos/root-password-hash".path;
-    };
+      (lib.optionalAttrs (options ? sops) {
+        sops.secrets."nixos/root-password-hash" = {
+          sopsFile = mylib.mkSopsFile "nixos.yaml";
+          neededForUsers = true;
+        };
+
+        users.users.root.hashedPasswordFile = config.sops.secrets."nixos/root-password-hash".path;
+      })
+    ];
 
   flake.modules.darwin.account =
     { myvars, ... }:

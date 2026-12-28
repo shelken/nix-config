@@ -1,6 +1,7 @@
 { lib }:
 let
   prefixLength = 24;
+  vpsSshPort = 60223;
 
   groups = {
     workstations = {
@@ -34,7 +35,7 @@ let
         router-old = "192.168.8.1";
         vps-cc-ts = {
           address = "100.97.2.1";
-          port = 60223;
+          port = vpsSshPort;
         };
       };
     };
@@ -82,6 +83,7 @@ in
 {
   inherit
     prefixLength
+    vpsSshPort
     hostAddress
     cidrs
     remoteWireguard
