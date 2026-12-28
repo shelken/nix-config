@@ -1,7 +1,4 @@
 {
-  "coAuthor": {
-    "email": "hakase@ooooo.space"
-  },
   "compaction": {
     "reserveTokens": 22000,
     "modelOverrides": {

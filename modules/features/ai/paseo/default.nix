@@ -15,7 +15,6 @@
       pluginNames = [
         "paseo-worktree-path"
         "paseo-context-badge"
-        "paseo-co-authored-by"
       ];
       pluginFiles = builtins.listToAttrs (
         map (name: {
