@@ -32,23 +32,16 @@
 
 主工作区和所有现存关联 worktree 的真实路径都必须在 `mount_roots` 内，任一越界会导致启动上下文失败。满足条件时，从 Git 项目启动上下文，`sb` 会自动挂载主工作区和所有现存关联 worktree，并在宿主创建、挂载 `~/Code/worktrees/<主仓库名>`。同名仓库共用该目录
 
-1. 在宿主进入 Git 项目并启动上下文（假设主仓库在 `~/Code/my-app`）：
+1. 在宿主进入 Git 项目并启动上下文（假设主仓库名为 `my-app`）：
    ```bash
-   cd ~/Code/my-app
+   cd ~/Code/active/my-app
    omp-sb            # 或用 sb shell 进入交互 shell
    ```
-2. 在沙箱内从项目根创建新的 worktree 并进入：
+2. 在沙箱内使用宿主绝对路径创建新的 worktree 并进入（沙箱内 `~` 展开为 `/root`，不能写 `~/Code/...`）：
    ```bash
-   git worktree add -b fix-login ../worktrees/my-app/fix-login
-   cd ../worktrees/my-app/fix-login
+   git worktree add -b fix-login /Users/<用户>/Code/worktrees/my-app/fix-login
+   cd /Users/<用户>/Code/worktrees/my-app/fix-login
    ```
-
-沙箱内 `~` 展开为 `/root`，不能写 `~/Code/...`。也可以使用完整宿主绝对路径：
-
-```bash
-git worktree add -b fix-login /Users/<你>/Code/worktrees/my-app/fix-login
-cd /Users/<你>/Code/worktrees/my-app/fix-login
-```
 
 宿主和当前上下文立即可见新 worktree，后续同仓库上下文会自动发现它
 

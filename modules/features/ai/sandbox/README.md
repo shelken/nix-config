@@ -55,7 +55,7 @@ flowchart LR
 
 - **全局共享路径**：`shared_paths` 对所有执行上下文默认读写。本仓库配置 `~/Code/kaiyuan`，任何项目的 Agent 都能改写它，误改直接影响宿主和其他上下文。可用 `:ro` 后缀或 `{ path: ..., readonly: true }` 声明只读；同一真实路径只挂载一次，任一声明只读则按只读挂载。路径必须存在，解析符号链接后的真实位置须在 `mount_roots` 内
 - **只读冲突**：当前项目根目录和 Git 公共目录必须可写；只读声明覆盖它们或其父目录时挂载解析报错，项目内的普通子目录可以只读
-- **工作区自动挂载**：进入 Git 项目时，自动以读写方式挂载主工作区和所有现存关联工作区，即使未设置 `worktree_root` 这些工作区也互相可见。同一仓库所有现存关联 worktree 的真实路径都必须位于 `mount_roots` 内，任一越界会拒绝启动。本仓库设置 `worktree_root: ~/Code/worktrees`，启动上下文时在宿主创建并读写挂载 `<worktree_root>/<主仓库名>`，同名仓库共用该目录。沙箱内 `~` 是 `/root`，不能写 `~/Code/...`；以主仓库 `~/Code/my-app` 为例，可在项目根执行 `git worktree add -b fix-login ../worktrees/my-app/fix-login` 后 `cd ../worktrees/my-app/fix-login`，或使用宿主绝对路径 `/Users/<你>/Code/worktrees/my-app/fix-login`。宿主和当前上下文立即可见，后续上下文自动发现
+- **工作区自动挂载**：进入 Git 项目时，自动以读写方式挂载主工作区和所有现存关联工作区，即使未设置 `worktree_root` 这些工作区也互相可见。同一仓库所有现存关联 worktree 的真实路径都必须位于 `mount_roots` 内，任一越界会拒绝启动。本仓库设置 `worktree_root: ~/Code/worktrees`，启动上下文时在宿主创建并读写挂载 `<worktree_root>/<主仓库名>`，同名仓库共用该目录，新建工作区写法见 [用户指南](../../../../docs/user-guide/03-agent-sandbox.md#git-worktree)
 - **挂载清单**：`sb plan` 只列出实际需要的挂载点，权限与最近已挂载父目录相同的子目录会被省略
 - **空闲超时**：`idle_timeout` 只把附着的 `msb exec` 会话算作活跃，上下文内 `nohup` 后台进程会随 VM 停止；`sb status` 执行一次 `msb exec` 会重置计时
 - **secret 注入时机**：真实值只在 VM 创建与启动时由 `sb` 交给 msb，`exec` 与 `copy` 不注入，日常 `sb run` 不触发 `op run`
@@ -123,7 +123,7 @@ flowchart LR
 
 `shared_paths` 同一真实路径多个声明取只读优先，避免其他声明意外放开只读意图；只读声明与必须可写的项目根、Git 公共目录冲突时直接报错，避免挂载后出现难以定位的写失败。路径必须存在且真实位置在 `mount_roots` 内，防止绕过挂载根授权
 
-进入 Git 项目自动挂载主工作区和所有现存关联工作区，让 worktree 内的 Agent 能看到同一仓库的兄弟工作区；`worktree_root` 预建并挂载 `<worktree_root>/<主仓库名>`，让 Agent 在沙箱内用宿主绝对路径或相对项目根路径 `git worktree add`，新工作区写回宿主并被后续上下文自动发现。同名仓库共用目录
+进入 Git 项目自动挂载主工作区和所有现存关联工作区，让 worktree 内的 Agent 能看到同一仓库的兄弟工作区；`worktree_root` 预建并挂载 `<worktree_root>/<主仓库名>`，让 Agent 在沙箱内直接 `git worktree add`，新工作区写回宿主并被后续上下文自动发现。同名仓库共用目录
 
 代价：共享路径对所有项目可写，没有项目级隔离；同名仓库共用 worktree 目录
 
