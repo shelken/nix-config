@@ -74,6 +74,11 @@
       "source": "directory",
       "path": "/Users/shelken/.paseo/plugins/paseo-context-badge",
       "enabled": true
+    },
+    "paseo-co-authored-by": {
+      "source": "directory",
+      "path": "/Users/shelken/.paseo/plugins/paseo-co-authored-by",
+      "enabled": true
     }
   },
   "worktrees": {
