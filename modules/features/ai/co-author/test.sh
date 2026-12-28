@@ -198,5 +198,71 @@ out=$(commit_in "agy native" ANTIGRAVITY_AGENT=1 ANTIGRAVITY_APP_DATA_DIR="$AGY_
 assert_contains "agy model" "$out" "Co-Authored-By: gemini-helium-high <hakase@ooooo.space>"
 assert_contains "agy version" "$out" "Generated-By: agy 1.6.4"
 
+out=$(commit_in "agy bypass wrapper" AGENT_HARNESS=omp OMPCODE=1 ANTIGRAVITY_AGENT=1 ANTIGRAVITY_APP_DATA_DIR="$AGY_DATA" ANTIGRAVITY_CONVERSATION_ID="$AGY_CONV" ANTIGRAVITY_LS_VERSION="cli-1.6.4")
+assert_contains "agy beats stale omp harness" "$out" "Co-Authored-By: gemini-helium-high <hakase@ooooo.space>"
+assert_contains "agy bypass version" "$out" "Generated-By: agy 1.6.4"
+
+out=$(commit_in "omp pi conflict" AGENT_HARNESS=omp OMPCODE=1 PI_SESSION_ID=o1 PI_TOOL_CALL_ID=call_a PI_SESSION_FILE="$OMP_SESS" PI_MODEL=codex/gpt-6.3-astra)
+assert_not_contains "conflict skips Co-Authored-By" "$out" "Co-Authored-By:"
+assert_not_contains "conflict skips Generated-By" "$out" "Generated-By:"
+
+out=$(commit_in "pi cli no-session" AI_AGENT=pi PI_CODING_AGENT=true PI_SESSION_ID=p-mem PI_MODEL=codex/gpt-6.3-astra)
+assert_not_contains "pi --no-session skips Co-Authored-By" "$out" "Co-Authored-By:"
+
+out=$(commit_in "divider dedup"$'\n\n'"---"$'\n\n'"Co-Authored-By: Existing <a@b.com>" AGENT_HARNESS=pi PI_SESSION_ID=p-div PI_MODEL=codex/gpt-6.3-astra)
+assert_eq "divider no duplicate Co-Authored-By" "$(printf '%s\n' "$out" | grep -ci '^Co-Authored-By:')" "1"
+assert_contains "divider adds Generated-By" "$out" "Generated-By: pi 1.12.0"
+
+printf '\n# only comment\n' > "$TMP_ROOT/empty-msg"
+env -i HOME="$TMP_ROOT/home" PATH="$TEST_PATH" GIT_CONFIG_NOSYSTEM=1 \
+  CO_AUTHOR_SCRIPT="$CO_AUTHOR_PY" CO_AUTHOR_DEFAULT_EMAIL="hakase@ooooo.space" \
+  AGENT_HARNESS=pi PI_SESSION_ID=p-empty PI_MODEL=codex/gpt-6.3-astra \
+  "$HOOK_SH" "$TMP_ROOT/empty-msg"
+assert_not_contains "comment-only msg untouched" "$(cat "$TMP_ROOT/empty-msg")" "Co-Authored-By:"
+
+printf 'empty-check\n' >> "$REPO/f"
+git -C "$REPO" add f
+if env -i HOME="$TMP_ROOT/home" PATH="$TEST_PATH" GIT_CONFIG_NOSYSTEM=1 \
+  CO_AUTHOR_SCRIPT="$CO_AUTHOR_PY" CO_AUTHOR_DEFAULT_EMAIL="hakase@ooooo.space" \
+  GIT_EDITOR=true AGENT_HARNESS=pi PI_SESSION_ID=p-empty2 PI_MODEL=codex/gpt-6.3-astra \
+  git -C "$REPO" commit -q 2>/dev/null; then
+  FAIL=$((FAIL + 1))
+  printf 'FAIL [empty commit rejected]: expected commit to fail\n' >&2
+else
+  PASS=$((PASS + 1))
+fi
+git -C "$REPO" reset -q HEAD -- f
+git -C "$REPO" checkout -q -- f
+
+CP_REPO="$TMP_ROOT/cp-repo"
+mkdir -p "$CP_REPO"
+git -C "$CP_REPO" init -q -b main
+git -C "$CP_REPO" config user.name "Test"
+git -C "$CP_REPO" config user.email "test@example.com"
+git -C "$CP_REPO" config hook.agent-co-authored-by.event prepare-commit-msg
+git -C "$CP_REPO" config hook.agent-co-authored-by.command "$HOOK_SH"
+echo "base" > "$CP_REPO/f" && git -C "$CP_REPO" add f && git -C "$CP_REPO" commit -q -m "base"
+git -C "$CP_REPO" checkout -q -b src
+echo "src-change" > "$CP_REPO/s" && git -C "$CP_REPO" add s && git -C "$CP_REPO" commit -q -m "human src"
+SRC_SHA=$(git -C "$CP_REPO" rev-parse HEAD)
+git -C "$CP_REPO" checkout -q main
+echo "main-change" > "$CP_REPO/m" && git -C "$CP_REPO" add m && git -C "$CP_REPO" commit -q -m "human main"
+env -i HOME="$TMP_ROOT/home" PATH="$TEST_PATH" GIT_CONFIG_NOSYSTEM=1 \
+  CO_AUTHOR_SCRIPT="$CO_AUTHOR_PY" CO_AUTHOR_DEFAULT_EMAIL="hakase@ooooo.space" \
+  AGENT_HARNESS=pi PI_SESSION_ID=p-cp PI_MODEL=codex/gpt-6.3-astra \
+  git -C "$CP_REPO" cherry-pick "$SRC_SHA" >/dev/null
+cp_out=$(git -C "$CP_REPO" log -1 --format=%B)
+assert_not_contains "cherry-pick skips Co-Authored-By" "$cp_out" "Co-Authored-By:"
+git -C "$CP_REPO" checkout -q -b rb src~1
+echo "rb-change" > "$CP_REPO/r" && git -C "$CP_REPO" add r && git -C "$CP_REPO" commit -q -m "human rb"
+env -i HOME="$TMP_ROOT/home" PATH="$TEST_PATH" GIT_CONFIG_NOSYSTEM=1 \
+  CO_AUTHOR_SCRIPT="$CO_AUTHOR_PY" CO_AUTHOR_DEFAULT_EMAIL="hakase@ooooo.space" \
+  AGENT_HARNESS=pi PI_SESSION_ID=p-rb PI_MODEL=codex/gpt-6.3-astra \
+  git -C "$CP_REPO" rebase main >/dev/null
+rb_out=$(git -C "$CP_REPO" log -1 --format=%B)
+assert_eq "rebase replayed human rb" "$(printf '%s\n' "$rb_out" | head -n 1)" "human rb"
+assert_not_contains "rebase skips Co-Authored-By" "$rb_out" "Co-Authored-By:"
+assert_not_contains "rebase skips Generated-By" "$rb_out" "Generated-By:"
+
 printf 'PASS: %d, FAIL: %d\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

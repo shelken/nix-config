@@ -20,6 +20,15 @@ def clean(value: str) -> str:
 
 
 def detect_harness() -> str:
+    if env("PI_MODEL") and (env("OMPCODE") or env("PI_TOOL_CALL_ID")):
+        return ""
+    if (
+        env("ANTIGRAVITY_AGENT")
+        and env("ANTIGRAVITY_CONVERSATION_ID")
+        and env("ANTIGRAVITY_APP_DATA_DIR")
+        and not env("PI_TOOL_CALL_ID")
+    ):
+        return "agy"
     explicit = env("AGENT_HARNESS").lower()
     if explicit in ("omp", "pi", "agy"):
         return explicit
@@ -29,9 +38,18 @@ def detect_harness() -> str:
         return "pi"
     if env("PI_SESSION_ID") and env("PI_MODEL"):
         return "pi"
-    if env("ANTIGRAVITY_AGENT"):
-        return "agy"
     return ""
+
+
+def is_replaying() -> bool:
+    args = ["git", "rev-parse", "--git-path", "CHERRY_PICK_HEAD", "--git-path", "rebase-merge", "--git-path", "rebase-apply"]
+    proc = subprocess.run(args, capture_output=True, text=True, check=False)
+    return proc.returncode == 0 and any(line.strip() and Path(line.strip()).exists() for line in proc.stdout.splitlines())
+
+
+def has_commit_body(msg_path: Path) -> bool:
+    proc = subprocess.run(["git", "stripspace", "--strip-comments"], input=msg_path.read_bytes(), capture_output=True, check=False)
+    return proc.returncode == 0 and bool(proc.stdout.strip())
 
 
 def normalize_model(model: str, provider: str = "", strip_first: bool = False) -> str:
@@ -175,6 +193,10 @@ def main() -> int:
     if harness == "pi":
         if not (env("PI_SESSION_ID") and env("PI_MODEL")):
             return 0
+        if (env("AI_AGENT").lower() == "pi" or env("PI_CODING_AGENT")) and not env(
+            "PI_SESSION_FILE"
+        ):
+            return 0
         model = normalize_model(env("PI_MODEL"), env("PI_PROVIDER"))
     elif harness == "omp":
         session_file = env("PI_SESSION_FILE")
@@ -195,12 +217,12 @@ def main() -> int:
         return 0
 
     email = clean(env("CO_AUTHOR_DEFAULT_EMAIL"))
-    if not email:
+    if not email or is_replaying() or not has_commit_body(msg_path):
         return 0
 
     trailers = []
     parsed = subprocess.run(
-        ["git", "interpret-trailers", "--parse", str(msg_path)],
+        ["git", "interpret-trailers", "--no-divider", "--parse", str(msg_path)],
         capture_output=True,
         text=True,
         check=False,
@@ -215,18 +237,7 @@ def main() -> int:
     generated_by = f"{harness} {version}" if version else harness
     trailers.extend(["--trailer", f"Generated-By: {generated_by}"])
 
-    subprocess.run(
-        [
-            "git",
-            "interpret-trailers",
-            "--in-place",
-            "--if-exists",
-            "addIfDifferent",
-            *trailers,
-            str(msg_path),
-        ],
-        check=False,
-    )
+    subprocess.run(["git", "interpret-trailers", "--no-divider", "--in-place", "--if-exists", "addIfDifferent", *trailers, str(msg_path)], check=False)
     return 0
 
 
