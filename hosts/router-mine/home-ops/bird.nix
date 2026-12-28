@@ -42,7 +42,7 @@ in
 
             ipv4 {
                 import filter {
-                    if net ~ [ 192.168.69.0/24{24,32}, 10.42.0.0/16{16,32} ] then accept;
+                    if net ~ [ ${net.cidrs.k8sLb}{24,32}, ${net.cidrs.k8sPod}{16,32} ] then accept;
                     reject;
                 };
                 export none;
@@ -63,14 +63,14 @@ in
         # 远程节点经 WireGuard 对等，仅接受其 PodCIDR，拒绝任何家庭 LB VIP 通告
         protocol bgp vps_oc_arm {
             local as LOCAL_ASN;
-            neighbor 10.99.0.2 as K8S_ASN;
+            neighbor ${net.remoteWireguard.remoteIP} as K8S_ASN;
             multihop 10;
             hold time 90;
             keepalive time 30;
 
             ipv4 {
                 import filter {
-                    if net ~ [ 10.42.0.0/16{24,32} ] then accept;
+                    if net ~ [ ${net.cidrs.k8sPod}{24,32} ] then accept;
                     reject;
                 };
                 export none;

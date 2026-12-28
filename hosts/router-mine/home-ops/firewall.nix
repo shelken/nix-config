@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ lib, myvars, ... }:
 let
   ext = {
     caddy-external = "::63:d3ff:fe26:b439/::ffff:ffff:ffff:ffff";
@@ -54,7 +54,7 @@ in
       {
         _type = "rule";
         dest = "lan";
-        dest_ip = "192.168.69.0/24";
+        dest_ip = myvars.networking.cidrs.k8sLb;
         name = "Allow-K8s-LB-Asymmetric";
         proto = [ "all" ];
         src = "lan";

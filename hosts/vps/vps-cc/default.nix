@@ -1,4 +1,6 @@
 {
+  config,
+  lib,
   self,
   inputs,
   mylib,
@@ -11,6 +13,7 @@ in
 {
   imports = [
     self.modules.nixos.vps
+    self.modules.nixos.zram
     self.modules.nixos.hysteria2
     self.modules.nixos.disko
     self.modules.nixos.comin
@@ -33,6 +36,10 @@ in
 
   networking = {
     usePredictableInterfaceNames = false;
+    timeServers = lib.mkForce [
+      "time.cloudflare.com"
+      "ntp.ubuntu.com"
+    ];
     useDHCP = false;
     nameservers = [
       "127.0.0.1"
@@ -75,8 +82,8 @@ in
 
   systemd.services = {
     comin = {
-      after = [ "tailscaled-autoconnect.service" ];
-      wants = [ "tailscaled-autoconnect.service" ];
+      after = [ config.shelken.tailscale.readyUnit ];
+      wants = [ config.shelken.tailscale.readyUnit ];
       serviceConfig.RestartSec = "5s";
     };
     docker = {

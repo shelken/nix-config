@@ -81,6 +81,8 @@ in
         unitConfig.ConditionPathExists = configFile;
       };
 
+      systemd.services.comin.after = lib.mkIf config.services.comin.enable [ "sing-box.service" ];
+
       # 只由自己的 timer 触发，不挂到任何 target 上：挂上去的话，激活时会因为它是
       # 「完成即 inactive 的 oneshot」被当成没在运行而再拉一遍，订阅服务恰好不通就让
       # 激活失败、触发 deploy-rs 回滚。这里让激活路径完全没有入口启动它。

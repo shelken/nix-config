@@ -8,6 +8,7 @@
       lib,
       options,
       mylib,
+      myvars,
       pkgs,
       ...
     }:
@@ -21,7 +22,7 @@
       options.shelken.comin = {
         pollInterval = lib.mkOption {
           type = lib.types.ints.positive;
-          default = 300;
+          default = 1800;
           description = "轮询配置仓库的间隔秒数";
         };
         testingBranch = lib.mkOption {
@@ -46,7 +47,8 @@
         };
         exporterListenAddress = lib.mkOption {
           type = lib.types.str;
-          default = "127.0.0.1";
+          default =
+            (myvars.networking.hostAddress.${config.networking.hostName} or { address = "127.0.0.1"; }).address;
           description = "Prometheus exporter 监听地址；仅对私网或隧道接口开放，避免暴露至公网";
         };
       };
@@ -108,6 +110,7 @@
             wants = [ "network-online.target" ];
             # EXTERNAL: flake 仍有 git+https 静态输入（ADR 0006），comin 主机 eval 引用到时 nix 需 exec git 拉取，service PATH 默认不含 git
             path = [ pkgs.git ];
+            serviceConfig.Nice = 19;
           };
         }
 

@@ -12,10 +12,7 @@
 
   sops.defaultSopsFile = mylib.mkSopsFile "hosts/sakamoto-k8s.yaml";
 
-  shelken.comin = {
-    buildDelay = 3600;
-    exporterListenAddress = myvars.networking.hostAddress.sakamoto-k8s.address;
-  };
+  shelken.comin.buildDelay = 3600;
 
   shelken.disko.device = "/dev/vda";
 
@@ -38,11 +35,8 @@
     dataMounts = [ "/mnt/lima-longhorn" ];
     # Longhorn 只在带此标签的节点建默认盘（createDefaultDiskLabeledNodes）
     nodeLabels = [ "node.longhorn.io/create-default-disk=true" ];
+    nodeTaints = [ "node-role.kubernetes.io/control-plane=true:PreferNoSchedule" ];
   };
-
-  services.k3s.nodeTaint = [
-    "node-role.kubernetes.io/control-plane=true:PreferNoSchedule"
-  ];
 
   # Lima 附加盘 longhorn：Longhorn 的 defaultDataPath。按 label 挂，换盘或重建实例后 label 不变
   fileSystems."/mnt/lima-longhorn" = {

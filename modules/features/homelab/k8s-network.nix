@@ -52,11 +52,11 @@
             };
             routes = [
               {
-                Destination = "10.99.0.0/30";
+                Destination = myvars.networking.cidrs.remoteWg;
                 Gateway = myvars.networking.hostAddress.router-mine.address;
               }
               {
-                Destination = "10.42.0.0/16";
+                Destination = myvars.networking.cidrs.k8sPod;
                 Gateway = myvars.networking.hostAddress.router-mine.address;
               }
             ];

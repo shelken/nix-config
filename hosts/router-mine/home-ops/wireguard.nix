@@ -5,10 +5,12 @@
   ...
 }:
 let
-  ip = name: myvars.networking.hostAddress.${name}.address;
-  routerWgIp = "10.99.0.1";
-  remoteNodeIp = "10.99.0.2";
-  podCidr = "10.42.0.0/16";
+  net = myvars.networking;
+  wg = net.remoteWireguard;
+  ip = name: net.hostAddress.${name}.address;
+  routerWgIp = wg.routerIP;
+  remoteNodeIp = wg.remoteIP;
+  podCidr = net.cidrs.k8sPod;
   remoteSources = [
     remoteNodeIp
     podCidr
@@ -36,7 +38,7 @@ in
     network = {
       wg_remote = {
         _type = "interface";
-        addresses = [ "${routerWgIp}/30" ];
+        addresses = [ "${routerWgIp}/${toString wg.prefixLength}" ];
         mtu = "1420";
         private_key = "{{ sops.wireguard.router-private-key }}";
         proto = "wireguard";

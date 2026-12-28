@@ -64,6 +64,12 @@
           default = "tailscale/oauth-secret";
           description = "sops 密文文件中 OAuth Client Secret 对应的键名";
         };
+        readyUnit = lib.mkOption {
+          type = lib.types.str;
+          readOnly = true;
+          default = if hasAutoAuth then "tailscaled-autoconnect.service" else "tailscaled.service";
+          description = "Tailscale 完成就绪（含自动入网）的 systemd unit 名";
+        };
       };
 
       config = lib.mkMerge [
@@ -77,7 +83,7 @@
 
           networking.firewall = {
             trustedInterfaces = [ "tailscale0" ];
-            checkReversePath = "loose";
+            checkReversePath = lib.mkDefault "loose";
           };
 
           services.tailscale = {

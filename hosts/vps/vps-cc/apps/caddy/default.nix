@@ -6,7 +6,7 @@
   ...
 }:
 let
-  address = myvars.networking.hostAddress."vps-cc-ts".address;
+  address = (import ../_common.nix { inherit myvars; }).bindAddress;
   dataDir = "/data/docker/caddy";
   logDir = "/var/log/caddy";
 in

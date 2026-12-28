@@ -1,4 +1,5 @@
 {
+  config,
   self,
   myvars,
   ...
@@ -27,23 +28,24 @@ in
     acceptRoutes = false;
     routingFeatures = "server";
     advertiseRoutes = [
-      "192.168.6.0/24"
-      "192.168.69.0/24"
+      myvars.networking.cidrs.lan
+      myvars.networking.cidrs.k8sLb
     ];
     snatSubnetRoutes = true;
   };
 
-  shelken.comin = {
-    buildDelay = 3600;
-    exporterListenAddress = myvars.networking.hostAddress.hk1box.address;
-  };
+  assertions = [
+    {
+      assertion = !config.networking.nftables.flushRuleset;
+      message = "hk1box: 不得开启 nftables.flushRuleset，否则重载防火墙会清空 sing-box（auto_redirect）自建表";
+    }
+  ];
 
-  systemd.services = {
-    comin.after = [ "sing-box.service" ];
-    tailscaled = {
-      after = [ "time-sync.target" ];
-      wants = [ "time-sync.target" ];
-    };
+  shelken.comin.buildDelay = 3600;
+
+  systemd.services.tailscaled = {
+    after = [ "time-sync.target" ];
+    wants = [ "time-sync.target" ];
   };
 
   networking = {
@@ -65,8 +67,6 @@ in
     };
     firewall = {
       trustedInterfaces = [ interface ];
-      # 透明代理的回包从 tun 进来，严格反向路径过滤会丢掉
-      checkReversePath = "loose";
     };
   };
 
@@ -78,6 +78,5 @@ in
     "net.ipv4.conf.all.send_redirects" = 0;
     "net.ipv4.conf.default.send_redirects" = 0;
     "net.ipv4.conf.${interface}.send_redirects" = 0;
-    "net.core.default_qdisc" = "fq";
   };
 }

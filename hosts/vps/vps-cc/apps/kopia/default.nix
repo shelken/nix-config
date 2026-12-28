@@ -5,7 +5,7 @@
   ...
 }:
 let
-  address = myvars.networking.hostAddress."vps-cc-ts".address;
+  address = (import ../_common.nix { inherit myvars; }).bindAddress;
   logDir = "/data/docker/kopia/logs";
 
   cacheVolume = "homelab-compose_kopia_cache";

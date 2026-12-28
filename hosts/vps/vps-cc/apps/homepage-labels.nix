@@ -9,7 +9,7 @@
 #  filters 区分（其源码注释：docker exposes health only as a filter on the list
 #  endpoint, never as a field）。
 let
-  address = myvars.networking.hostAddress."vps-cc-ts".address;
+  address = (import ./_common.nix { inherit myvars; }).bindAddress;
 
   labelled = lib.filterAttrs (
     _: container: (container.labels or { }) ? "homepage.name"

@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ lib, myvars, ... }:
 {
   uci.settings.firewall = {
     zone = [
@@ -56,7 +56,7 @@
       {
         _type = "rule";
         dest = "lan";
-        dest_ip = [ "10.42.0.0/16" ];
+        dest_ip = [ myvars.networking.cidrs.k8sPod ];
         enabled = "0";
         name = "Allow-K8s-Pod-Zt-to-Lan";
         src = "zt";

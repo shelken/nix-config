@@ -1,4 +1,9 @@
-{ config, self, ... }:
+{
+  config,
+  lib,
+  self,
+  ...
+}:
 {
   imports = [
     self.modules.nixos.vps
@@ -22,10 +27,7 @@
   };
 
   boot.loader = {
-    systemd-boot = {
-      enable = true;
-      configurationLimit = 4;
-    };
+    systemd-boot.configurationLimit = 4;
     efi.canTouchEfiVariables = false;
   };
 
@@ -34,11 +36,17 @@
   shelken.comin.exporterListenAddress = config.shelken.k3sRemoteAgent.nodeIP;
 
   systemd.services.comin = {
-    after = [ "wireguard-wg0.service" ];
-    wants = [ "wireguard-wg0.service" ];
+    after = [ config.shelken.k3sRemoteAgent.tunnelUnit ];
+    wants = [ config.shelken.k3sRemoteAgent.tunnelUnit ];
   };
 
-  networking.useDHCP = true;
+  networking = {
+    useDHCP = true;
+    timeServers = lib.mkForce [
+      "time.cloudflare.com"
+      "ntp.ubuntu.com"
+    ];
+  };
 
   system.stateVersion = "26.05";
 }

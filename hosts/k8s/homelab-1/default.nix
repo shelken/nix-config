@@ -1,6 +1,5 @@
 {
   mylib,
-  myvars,
   pkgs,
   self,
   ...
@@ -26,12 +25,10 @@ in
 
   sops.defaultSopsFile = mylib.mkSopsFile "hosts/homelab-1.yaml";
 
-  shelken.comin.exporterListenAddress = myvars.networking.hostAddress.homelab-1.address;
-
   shelken.disko.device = "/dev/sda";
   # 两者在同一块盘上：整盘重装（nixos-anywhere 默认模式）会连数据分区一起擦掉，先把数据导出
   shelken.disko.rootSize = "80G";
-  disko.devices.disk.main.content.partitions.longhorn = {
+  shelken.disko.extraPartitions.longhorn = {
     size = "100%";
     content = {
       type = "filesystem";
@@ -44,7 +41,6 @@ in
       ];
     };
   };
-  boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   services.qemuGuest.enable = true;
 
