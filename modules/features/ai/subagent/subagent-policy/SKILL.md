@@ -15,7 +15,9 @@ description: 子代理的派发、审查与规划规范，含 `spawn-subagent` �
 - reviewer时默认用`reviewer-gpt`; 其次是`reviewer-gemini`
 - 普通简单任务 `gemini-helium:high` 直接完成
 - 需要复杂代码工作的 用 `gemini-4-neon:high`
-- 需要精准信息核查用`reviewer-gpt`
+- `需要精准信息核查|事实核查`用`reviewer-gpt`等GPT家族
+- 文档工作(润色和面向用户等)使用`gemini-helium:medium`(ds或gemini家族)完成
+- 禁止使用GPT家族的模型来参与代码设计,文档编辑工作
 - 当前不可用有: claude相关模型
 
 ## 基本规范
