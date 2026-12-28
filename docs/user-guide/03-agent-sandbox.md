@@ -8,7 +8,11 @@
    ```bash
    just hm
    ```
-2. 进入位于挂载根（默认 `~/Code`、`~/nix-config`）内的项目目录，启动 Agent：
+2. 确保宿主共享目录 `~/Code/kaiyuan` 存在：
+   ```bash
+   mkdir -p ~/Code/kaiyuan
+   ```
+3. 进入位于挂载根（默认 `~/Code`、`~/nix-config`）内的项目目录，启动 Agent：
    ```bash
    cd ~/Code/my-app
    omp-sb            # 启动 OMP，参数原样透传；启动 pi 用 pi-sb
@@ -18,11 +22,28 @@
 
 ## 日常操作
 
-### 多开、worktree 与临时命令
+### 多开、共享目录与临时命令
 
 - **多开**：在不同终端分别运行 `omp-sb` 或 `pi-sb` 即可；同项目并发时避免同时改同一文件
-- **worktree**：直接进入 `~/Code/worktrees/<项目>/<分支>` 启动，要求 worktree 与主仓库都在挂载根内
+- **共享目录**：所有上下文默认可读写 `~/Code/kaiyuan`，无需项目配置或 `sb trust`，修改直接写回宿主
 - **临时命令**：`sb run git status` 跑单条命令，`sb shell`（或 `sb run -t bash`）进入当前项目上下文
+
+### Git worktree
+
+主工作区和所有现存关联 worktree 的真实路径都必须在 `mount_roots` 内，任一越界会导致启动上下文失败。满足条件时，从 Git 项目启动上下文，`sb` 会自动挂载主工作区和所有现存关联 worktree，并在宿主创建、挂载 `~/Code/worktrees/<主仓库名>`。同名仓库共用该目录
+
+1. 在宿主进入 Git 项目并启动上下文（假设主仓库名为 `my-app`）：
+   ```bash
+   cd ~/Code/active/my-app
+   omp-sb            # 或用 sb shell 进入交互 shell
+   ```
+2. 在沙箱内使用宿主绝对路径创建新的 worktree 并进入（沙箱内 `~` 展开为 `/root`，不能写 `~/Code/...`）：
+   ```bash
+   git worktree add -b fix-login /Users/<用户>/Code/worktrees/my-app/fix-login
+   cd /Users/<用户>/Code/worktrees/my-app/fix-login
+   ```
+
+宿主和当前上下文立即可见新 worktree，后续同仓库上下文会自动发现它
 
 ### 误删项目文件恢复
 
@@ -43,7 +64,7 @@ sudo umount /tmp/snap
 
 ## 项目授权（`.sandbox.yaml`）
 
-项目需要宿主凭据、私网服务或项目外目录时，在项目根创建 `.sandbox.yaml`：
+项目需要宿主凭据、私网服务，或访问 `shared_paths` 和 worktree 之外的目录时，在项目根创建 `.sandbox.yaml`：
 
 ```yaml
 imports:
@@ -91,7 +112,7 @@ just hm
 sb sync            # 改了插件或 mise 工具清单时补齐
 ```
 
-修改 `sb.yaml` 中的 `network.default_grant` 不触发重建（下一个新上下文生效）；只改 `volume.size` 也不改变 VM 指纹（不会扩容已有卷，仅新建卷时读取）；其余会改变 VM 指纹的 `sb.yaml` 变更需退出运行中的 Agent 后再启动以重建主 VM
+修改 `sb.yaml` 中的 `shared_paths`、`worktree_root` 或 `network.default_grant` 后，新开上下文生效，不会触发主 VM 重建；只改 `volume.size` 也不改变 VM 指纹（不会扩容已有卷，仅新建卷时读取）；其余会改变 VM 指纹的配置需等上下文空闲后重建主 VM
 
 ```bash
 sb status          # 查看主 VM 状态、上限是否一致与缺失工具

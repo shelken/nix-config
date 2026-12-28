@@ -3,16 +3,16 @@
     "agent-sandbox": {
       "flake": false,
       "locked": {
-        "lastModified": 1797811793,
-        "narHash": "sha256-+bsL/btQE7sP+3ONylpL3KWGnuB6o+jOivK8NRuRkN0=",
+        "lastModified": 1798416555,
+        "narHash": "sha256-rwi+hG/hub0o6zc0n1/4qJBYqzKinHop5XueLm9taGQ=",
         "owner": "shelken",
         "repo": "agent-sandbox",
-        "rev": "63ec62f7ed1be4926cc23dfe24b83a78314b0f2c",
+        "rev": "11599836e9161fae0bad3f2a7295f4fdd6a367a1",
         "type": "github"
       },
       "original": {
         "owner": "shelken",
-        "ref": "v0.2.1",
+        "ref": "v0.2.2",
         "repo": "agent-sandbox",
         "type": "github"
       }

@@ -15,6 +15,11 @@ mount_roots:
   # 临时目录也能作项目根；写真实路径，macOS 的 /tmp 是指向它的符号链接
   - "/private/tmp"
 
+shared_paths:
+  - "${HOME}/Code/kaiyuan"
+
+worktree_root: "${HOME}/Code/worktrees"
+
 network:
   policy: "public"
   allow:

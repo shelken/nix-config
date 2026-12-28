@@ -1,8 +1,8 @@
 # Agent 沙箱
 
-`sb` 与 `omp-sb`、`pi-sb` 等 harness 命令让 Agent 在 Linux 虚拟机里运行，只看得到当前项目。本文讲机制与取舍，日常操作见 [用户指南](../../../../docs/user-guide/03-agent-sandbox.md)
+`sb` 与 `omp-sb`、`pi-sb` 等 harness 命令让 Agent 在 Linux 虚拟机里运行。执行上下文默认可见当前项目、同一仓库的 Git 工作区和宿主配置的全局共享路径，本仓库默认将 `~/Code/kaiyuan` 作为全局可写共享路径。本文讲机制与取舍，日常操作见 [用户指南](../../../../docs/user-guide/03-agent-sandbox.md)
 
-威胁模型只防 Agent 误操作（越界删除、误连其他项目的私网服务），不防恶意逃逸。项目内的误删靠启动前的宿主快照撤销。共享工具登记表的决策见 [ADR 0003](../../../../docs/adr/0003-shared-tool-single-declaration.md)
+威胁模型只防 Agent 误操作（越界删除、误连其他项目的私网服务），不防恶意逃逸。项目文件误删靠启动前的宿主快照恢复；任何项目的 Agent 都能改写全局共享路径，误改会直接影响宿主和其他上下文。共享工具登记表的决策见 [ADR 0003](../../../../docs/adr/0003-shared-tool-single-declaration.md)
 
 ## 架构
 
@@ -32,8 +32,8 @@ flowchart LR
 
 - **主 VM (Main VM)**：长期运行的一台沙箱 VM，承载所有日常执行上下文
 - **执行上下文 (Execution Context)**：一次 Agent 启动所见的受限环境，同一项目可同时存在多个
-- **能力上限 (Capability Ceiling)**：主 VM 创建时固定的挂载根、VM 级网络策略、secret 与空闲超时，只能通过重建 VM 改变
-- **能力授权 (Capability Grant)**：单次执行上下文实际获得的额外路径、导入文件和私网目标
+- **能力上限 (Capability Ceiling)**：由 [sb.yaml](./sb.yaml) 定义的全局上限，包含挂载根、全局共享路径、worktree 根、VM 级网络策略、secret 与空闲超时；其中挂载根、网络策略、secret 与空闲超时只能通过重建 VM 改变，共享路径与 worktree 根在启动上下文时解析
+- **能力授权 (Capability Grant)**：单次执行上下文实际获得的挂载、导入文件和私网目标
 - **批准 (Approval)**：宿主上对项目 `.sandbox.yaml` 规范化内容哈希的记录
 - **执行计划 (Plan)**：host 到 guest 的唯一契约，由上游 [agent-sandbox](https://github.com/shelken/agent-sandbox) 的 Rust 策略层（`src/policy/`）与 `guest/plan.sh` 共同维护并做契约测试
 - **发布目录 (Published Config)**：宿主 `~/.config/sandbox/current` 指向的版本化符号链接（目标为只读 `/nix/store` 静态配置目录），只读挂进 VM `/run/sandbox-config`，旧版本软链保留 7 天
@@ -45,14 +45,18 @@ flowchart LR
 1. 启动新执行上下文不得停止、替换或破坏已运行的上下文，上下文内进程也不能修改自身授权
 2. 能力授权始终是能力上限的子集；导入文件归宿主所有，上下文修改不写回
 3. 补齐（`sb sync`）只补缺、不升级；执行上下文可写共用安装层安装项目工具
-4. 上限指纹只含 guest 侧挂载声明，宿主路径变化不触发 VM 重建
-5. 项目配置未批准或内容变更后不得启动上下文；批准只发生在宿主
+4. 上限指纹只含 guest 侧挂载声明；保持 `mount_roots` 不变时，调整 `shared_paths` 或 `worktree_root` 不触发 VM 重建，只对新上下文生效
+5. 项目有 `.sandbox.yaml` 时，未批准或内容变更后不得启动上下文；批准只发生在宿主
 6. 声明配置由只读挂载保证，运行中的上下文继续看到启动时的快照，新配置在新上下文生效
 
 ## 两层能力
 
-**能力上限**定义在 [sb.yaml](./sb.yaml)，在主 VM 创建时固定；**能力授权**由项目根 `.sandbox.yaml` 声明（用法见 [用户指南](../../../../docs/user-guide/03-agent-sandbox.md)）。其中额外路径受 `mount_roots` 约束，导入文件与私网目标由 `sb trust` 批准决定
+**能力上限**定义在 [sb.yaml](./sb.yaml)，`mount_roots` 限定可挂载的宿主范围。宿主在该范围内直接授权全局共享路径和 Git 工作区，项目无需 `.sandbox.yaml` 或 `sb trust` 即可使用。**能力授权**由项目根 `.sandbox.yaml` 申请额外路径、导入文件与私网目标（用法见 [用户指南](../../../../docs/user-guide/03-agent-sandbox.md)），额外路径同样受 `mount_roots` 约束，导入文件与私网目标由 `sb trust` 批准决定
 
+- **全局共享路径**：`shared_paths` 对所有执行上下文默认读写。本仓库配置 `~/Code/kaiyuan`，任何项目的 Agent 都能改写它，误改直接影响宿主和其他上下文。可用 `:ro` 后缀或 `{ path: ..., readonly: true }` 声明只读；同一真实路径只挂载一次，任一声明只读则按只读挂载。路径必须存在，解析符号链接后的真实位置须在 `mount_roots` 内
+- **只读冲突**：当前项目根目录和 Git 公共目录必须可写；只读声明覆盖它们或其父目录时挂载解析报错，项目内的普通子目录可以只读
+- **工作区自动挂载**：进入 Git 项目时，自动以读写方式挂载主工作区和所有现存关联工作区，即使未设置 `worktree_root` 这些工作区也互相可见。同一仓库所有现存关联 worktree 的真实路径都必须位于 `mount_roots` 内，任一越界会拒绝启动。本仓库设置 `worktree_root: ~/Code/worktrees`，启动上下文时在宿主创建并读写挂载 `<worktree_root>/<主仓库名>`，同名仓库共用该目录，新建工作区写法见 [用户指南](../../../../docs/user-guide/03-agent-sandbox.md#git-worktree)
+- **挂载清单**：`sb plan` 只列出实际需要的挂载点，权限与最近已挂载父目录相同的子目录会被省略
 - **空闲超时**：`idle_timeout` 只把附着的 `msb exec` 会话算作活跃，上下文内 `nohup` 后台进程会随 VM 停止；`sb status` 执行一次 `msb exec` 会重置计时
 - **secret 注入时机**：真实值只在 VM 创建与启动时由 `sb` 交给 msb，`exec` 与 `copy` 不注入，日常 `sb run` 不触发 `op run`
 - **批准范围**：`sb trust` 对规范化内容做 SHA-256 记入宿主 `$MSB_HOME/approvals/`，只看内容不看路径，同一文件跨 worktree 只批准一次；沙箱内 `sb` 被宿主命令桩拒绝，Agent 无法批准自己
@@ -107,15 +111,25 @@ flowchart LR
 
 早期在 `sb.yaml` 逐项写允许的私网 IP 进 VM 配置有两个痛点：改一次授权就要等空闲重建 VM；上限是全局的，放进白名单的 IP 会被任意仓库的 `.sandbox.yaml` 直接申请。msb 的 `allow` 支持 `private` 组，而每个上下文已有按源地址隔离的 iptables 链（`guest/launcher.sh`），VM 级逐项列 IP 是重复层
 
-因此 VM 级放开私网，逐项限制交给上下文 iptables 链，导入文件与私网目标改由宿主 `sb trust` 批准决定（`paths` 仍受 `mount_roots` 约束）。放弃了「保留逐项上限」「批准绑定路径（每个 worktree 都要重批）」「交互式确认（会卡住后台脚本）」
+因此 VM 级放开私网，逐项限制交给上下文 iptables 链，项目 `.sandbox.yaml` 的导入文件与私网目标改由宿主 `sb trust` 批准决定（额外 `paths` 仍受 `mount_roots` 约束）。放弃了「保留逐项上限」「批准绑定路径（每个 worktree 都要重批）」「交互式确认（会卡住后台脚本）」
 
 ### 默认放行模型服务的私网端口
 
 模型服务解析到私网 IP，上下文默认拒绝全部私网，不放行时每个新项目都要先写 `.sandbox.yaml` 才能调模型，否则请求反复重试表现为卡住。`network.default_grant` 只接受 `IP:端口` 按端口收窄，属于上下文级授权，不进 VM 配置、不改指纹，改后下一个新上下文生效。放弃了按 IP 整体放行和逐项目声明
 
+### 全局共享路径与 Git 工作区由宿主直接授权
+
+常用共享目录和同一仓库的工作区需要跨多个项目、多个上下文使用，逐项目写 `.sandbox.yaml` 并 `sb trust` 会带来重复批准。两者由宿主在 [sb.yaml](./sb.yaml) 直接授权、启动上下文时解析，保持 `mount_roots` 不变时调整只对新上下文生效，无需重建主 VM
+
+`shared_paths` 同一真实路径多个声明取只读优先，避免其他声明意外放开只读意图；只读声明与必须可写的项目根、Git 公共目录冲突时直接报错，避免挂载后出现难以定位的写失败。路径必须存在且真实位置在 `mount_roots` 内，防止绕过挂载根授权
+
+进入 Git 项目自动挂载主工作区和所有现存关联工作区，让 worktree 内的 Agent 能看到同一仓库的兄弟工作区；`worktree_root` 预建并挂载 `<worktree_root>/<主仓库名>`，让 Agent 在沙箱内直接 `git worktree add`，新工作区写回宿主并被后续上下文自动发现。同名仓库共用目录
+
+代价：共享路径对所有项目可写，没有项目级隔离；同名仓库共用 worktree 目录
+
 ### 启动上下文前建宿主快照
 
-项目根与 worktree 的 git common dir 对上下文可写直通宿主，Agent `rm -rf` 会直接删宿主文件。每次 `sb run` 前执行 `tmutil localsnapshot`（普通用户可跑、不到 1 秒、VM 内无法触及），失败只告警不阻断启动
+项目根、worktree、Git 公共目录和全局共享路径都直接可写挂载自宿主，Agent `rm -rf` 会直接删宿主文件。每次 `sb run` 前执行 `tmutil localsnapshot`（普通用户可跑、不到 1 秒、VM 内无法触及），失败只告警不阻断启动
 
 局限：本地快照属可清除空间，磁盘紧张时系统会清理，只防近期误删，不覆盖远端破坏（如 force push）。放弃了 overlayfs（与宿主实时编辑冲突且需回写流程）和 `.git` 只读（无法 commit）
 
