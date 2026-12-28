@@ -241,25 +241,29 @@ git -C "$CP_REPO" config user.name "Test"
 git -C "$CP_REPO" config user.email "test@example.com"
 git -C "$CP_REPO" config hook.agent-co-authored-by.event prepare-commit-msg
 git -C "$CP_REPO" config hook.agent-co-authored-by.command "$HOOK_SH"
-echo "base" > "$CP_REPO/f" && git -C "$CP_REPO" add f && git -C "$CP_REPO" commit -q -m "base"
-git -C "$CP_REPO" checkout -q -b src
-echo "src-change" > "$CP_REPO/s" && git -C "$CP_REPO" add s && git -C "$CP_REPO" commit -q -m "human src"
-SRC_SHA=$(git -C "$CP_REPO" rev-parse HEAD)
-git -C "$CP_REPO" checkout -q main
-echo "main-change" > "$CP_REPO/m" && git -C "$CP_REPO" add m && git -C "$CP_REPO" commit -q -m "human main"
+clean_git() {
+  env -i HOME="$TMP_ROOT/home" PATH="$BASE_PATH" GIT_CONFIG_NOSYSTEM=1 git -C "$CP_REPO" "$@"
+}
+echo "base" > "$CP_REPO/f" && clean_git add f && clean_git commit -q -m "base"
+clean_git checkout -q -b src
+echo "src-change" > "$CP_REPO/s" && clean_git add s && clean_git commit -q -m "human src"
+SRC_SHA=$(clean_git rev-parse HEAD)
+clean_git checkout -q main
+echo "main-change" > "$CP_REPO/m" && clean_git add m && clean_git commit -q -m "human main"
 env -i HOME="$TMP_ROOT/home" PATH="$TEST_PATH" GIT_CONFIG_NOSYSTEM=1 \
   CO_AUTHOR_SCRIPT="$CO_AUTHOR_PY" CO_AUTHOR_DEFAULT_EMAIL="hakase@ooooo.space" \
   AGENT_HARNESS=pi PI_SESSION_ID=p-cp PI_MODEL=codex/gpt-6.3-astra \
   git -C "$CP_REPO" cherry-pick "$SRC_SHA" >/dev/null
-cp_out=$(git -C "$CP_REPO" log -1 --format=%B)
+cp_out=$(clean_git log -1 --format=%B)
 assert_not_contains "cherry-pick skips Co-Authored-By" "$cp_out" "Co-Authored-By:"
-git -C "$CP_REPO" checkout -q -b rb src~1
-echo "rb-change" > "$CP_REPO/r" && git -C "$CP_REPO" add r && git -C "$CP_REPO" commit -q -m "human rb"
+assert_not_contains "cherry-pick skips Generated-By" "$cp_out" "Generated-By:"
+clean_git checkout -q -b rb src~1
+echo "rb-change" > "$CP_REPO/r" && clean_git add r && clean_git commit -q -m "human rb"
 env -i HOME="$TMP_ROOT/home" PATH="$TEST_PATH" GIT_CONFIG_NOSYSTEM=1 \
   CO_AUTHOR_SCRIPT="$CO_AUTHOR_PY" CO_AUTHOR_DEFAULT_EMAIL="hakase@ooooo.space" \
   AGENT_HARNESS=pi PI_SESSION_ID=p-rb PI_MODEL=codex/gpt-6.3-astra \
   git -C "$CP_REPO" rebase main >/dev/null
-rb_out=$(git -C "$CP_REPO" log -1 --format=%B)
+rb_out=$(clean_git log -1 --format=%B)
 assert_eq "rebase replayed human rb" "$(printf '%s\n' "$rb_out" | head -n 1)" "human rb"
 assert_not_contains "rebase skips Co-Authored-By" "$rb_out" "Co-Authored-By:"
 assert_not_contains "rebase skips Generated-By" "$rb_out" "Generated-By:"
