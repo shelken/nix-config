@@ -50,12 +50,12 @@ just gen-image --compress
    - 确认引导卷与 NIC 为 `PARAVIRTUALIZED`，兼容形状包含 `VM.Standard.E2.1.Micro`
    - 此时可删除 Object Storage 桶内的原始 `.qcow2` 释放额度；该 Custom Image 不含密钥与主机配置，可长期保留复用
 4. 使用该 Custom Image 直接 **Create Instance**（OCI 不允许跨操作系统原地执行 Replace Boot Volume）
-5. 实例开机后一步接管为 `vps-oc-amd`：
+5. 实例开机后接管为 `vps-oc-amd`（使用 `--boot` 避开热切换时通用镜像已生成的 `/etc/ssh/ssh_host_*` 与 `/etc/machine-id` 触发 `impermanence` 挂载冲突并返回失败）：
    ```bash
-   just deploy vps-oc-amd --bootstrap <公网IP>
+   just deploy vps-oc-amd --bootstrap <公网IP> --boot
    ```
-   首次连接公网 IP 时会提示核对并确认主机 SSH 指纹（可对照 OCI Serial Console 校验），确认后在本次流程内锁定该指纹，随后自动从 `age.yaml` 写入 `/persist/var/lib/sops-nix/key.txt` 并在 `homelab-1` 构建激活正式配置（自动解密 `tailscale.yaml` 入网、切 SSH `:60223`、关闭公网 SSH 并启用 `zram0`）。由于通用镜像首启已在 `@root` 生成 `/etc/machine-id` 与 `/etc/ssh/ssh_host_*`，首次热切换时 `impermanence` 的文件挂载单元可能报错，激活完成后需立即 `reboot` 一次以触发 `btrfs-rollback` 并在干净 `@root` 上完成持久化挂载。若首次激活因外部凭据异常中途失败导致未入网，可通过 OCI Serial Console 使用 sops root 口令登录排查，或重建实例重跑上述命令
-6. 在 Tailscale 控制台确认新节点 IP 后，将 `~/.ssh/specific` 的 `vps-oc-amd` 指向该 Tailscale IP 与端口 `60223`，重启一次后登录核对 `df -h /`、`swapon --show` 与 `btrfs subvolume list /`
+   首次连接公网 IP 时会提示核对并确认主机 SSH 指纹（可对照 OCI Serial Console 校验），确认后在本次流程内锁定该指纹，随后自动从 `age.yaml` 写入 `/persist/var/lib/sops-nix/key.txt` 并在 `homelab-1` 构建写入下次启动配置。完成后从 OCI 控制台重启实例（或经 SSH 执行 `reboot`），首次重启会触发 `btrfs-rollback` 并在干净 `@root` 上启用正式配置（生成并持久化永久 SSH 主机密钥、解密 `tailscale.yaml` 入网、切 SSH `:60223`、关闭公网 SSH 并启用 `zram0`）。若重启后未入网，可通过 OCI Serial Console 使用 sops root 口令登录排查，或重建实例重跑上述命令
+6. 在 Tailscale 控制台确认新节点 IP 后，将 `~/.ssh/specific` 的 `vps-oc-amd` 指向该 Tailscale IP 与端口 `60223`，登录核对 `df -h /`、`swapon --show` 与 `btrfs subvolume list /`
 
 ## 日常部署
 
