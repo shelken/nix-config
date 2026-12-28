@@ -124,40 +124,43 @@
         };
       };
 
-      config = {
-        assertions = [
-          {
-            assertion = cfg.swapSize == null || cfg.layout == "btrfs";
-            message = "shelken.disko.swapSize 只在 layout = \"btrfs\" 时生效";
-          }
-          {
-            assertion = cfg.extraPartitions == { } || cfg.rootSize != "100%";
-            message = "shelken.disko: 使用 extraPartitions 时必须将 rootSize 设为小于 100%";
-          }
-          {
-            assertion =
-              !(cfg.extraPartitions ? root) && !(cfg.extraPartitions ? ESP) && !(cfg.extraPartitions ? boot);
-            message = "shelken.disko: extraPartitions 不得覆盖内置分区 root/ESP/boot";
-          }
-        ];
-
-        boot.loader = {
-          grub.enable = lib.mkIf (cfg.boot == "bios") true;
-          systemd-boot.enable = lib.mkIf (cfg.boot == "uefi") (lib.mkDefault true);
-        };
-
-        disko.devices.disk.main = {
-          type = "disk";
-          inherit (cfg) device;
-          content = {
-            type = "gpt";
-            partitions = {
-              root = if cfg.layout == "btrfs" then btrfsRoot else ext4Root;
+      config =
+        let
+          checkedExtraPartitions =
+            lib.throwIf (cfg.extraPartitions != { } && cfg.rootSize == "100%")
+              "shelken.disko: 使用 extraPartitions 时必须将 rootSize 设为小于 100%"
+              (
+                lib.throwIf (
+                  cfg.extraPartitions ? root || cfg.extraPartitions ? ESP || cfg.extraPartitions ? boot
+                ) "shelken.disko: extraPartitions 不得覆盖内置分区 root/ESP/boot" cfg.extraPartitions
+              );
+        in
+        {
+          assertions = [
+            {
+              assertion = cfg.swapSize == null || cfg.layout == "btrfs";
+              message = "shelken.disko.swapSize 只在 layout = \"btrfs\" 时生效";
             }
-            // (if cfg.boot == "bios" then { boot = biosBoot; } else { ESP = esp; })
-            // cfg.extraPartitions;
+          ];
+
+          boot.loader = {
+            grub.enable = lib.mkIf (cfg.boot == "bios") true;
+            systemd-boot.enable = lib.mkIf (cfg.boot == "uefi") (lib.mkDefault true);
+          };
+
+          disko.devices.disk.main = {
+            type = "disk";
+            inherit (cfg) device;
+            content = {
+              type = "gpt";
+              partitions =
+                checkedExtraPartitions
+                // {
+                  root = if cfg.layout == "btrfs" then btrfsRoot else ext4Root;
+                }
+                // (if cfg.boot == "bios" then { boot = biosBoot; } else { ESP = esp; });
+            };
           };
         };
-      };
     };
 }
