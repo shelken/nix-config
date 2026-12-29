@@ -37,6 +37,7 @@ in
             message = "cfsm-agent: 必须导入 self.modules.nixos.sops 以解密 CF-Server-Monitor 上报凭证";
           }
         ];
+        shelken.impermanence.directories = [ "/var/lib/private/cf-probe" ];
       }
       // lib.optionalAttrs (options ? sops) {
         sops.secrets = {

@@ -130,6 +130,10 @@
             })
           ]
         ))
+
+        {
+          shelken.impermanence.directories = [ "/var/lib/tailscale" ];
+        }
       ];
     };
 }

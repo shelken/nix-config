@@ -181,6 +181,10 @@
 
           services.k3s.tokenFile = config.sops.secrets.k3s-token.path;
         })
+
+        {
+          shelken.impermanence.directories = k3sCommon.persistDirectories;
+        }
       ];
     };
 }

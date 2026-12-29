@@ -8,7 +8,7 @@
       imports = [ inputs.sops-nix.nixosModules.sops ];
 
       sops.age = {
-        keyFile = "/var/lib/sops-nix/key.txt";
+        keyFile = lib.mkDefault "/var/lib/sops-nix/key.txt";
         sshKeyPaths = lib.mkForce [ ];
       };
       sops.gnupg.sshKeyPaths = lib.mkForce [ ];

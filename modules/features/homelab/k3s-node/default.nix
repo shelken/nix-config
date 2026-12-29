@@ -238,6 +238,10 @@
             sops.secrets.k3s-token = k3sCommon.mkAgentTokenSecret mylib;
           }
         ))
+
+        {
+          shelken.impermanence.directories = k3sCommon.persistDirectories ++ [ "/var/lib/iscsi" ];
+        }
       ];
     };
 }

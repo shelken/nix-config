@@ -1,22 +1,18 @@
-{ lib, self, ... }:
+{
+  lib,
+  mylib,
+  self,
+  ...
+}:
 {
   imports = [
     self.modules.nixos.vps
     self.modules.nixos.zram
   ];
 
-  fileSystems = {
-    "/" = {
-      device = "/dev/disk/by-label/nixos";
-      fsType = "ext4";
-      autoResize = true;
-    };
-    "/boot" = {
-      device = "/dev/disk/by-label/ESP";
-      fsType = "vfat";
-    };
-  };
+  fileSystems = mylib.btrfsLayout.labelFileSystems;
   boot.growPartition = true;
+  shelken.impermanence.enable = true;
 
   boot.loader = {
     systemd-boot = {

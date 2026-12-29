@@ -3,20 +3,16 @@
   flake.modules.nixos.k8s.imports = [ config.flake.modules.nixos.disko ];
 
   flake.modules.nixos.disko =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      mylib,
+      ...
+    }:
     let
       cfg = config.shelken.disko;
 
-      esp = {
-        type = "EF00";
-        size = cfg.espSize;
-        content = {
-          type = "filesystem";
-          format = "vfat";
-          mountpoint = "/boot";
-          mountOptions = [ "umask=0077" ];
-        };
-      };
+      esp = mylib.btrfsLayout.mkEspPartition { size = cfg.espSize; };
 
       # GPT + BIOS：GRUB 的 core.img 没有 MBR 间隙可放，必须有一个不带文件系统的 EF02 分区
       biosBoot = {
@@ -33,40 +29,10 @@
         };
       };
 
-      btrfsOpts = [
-        "compress=zstd"
-        "noatime"
-      ];
-      btrfsRoot = {
+      btrfsRoot = mylib.btrfsLayout.mkDiskoBtrfsRoot {
+        inherit lib;
         size = cfg.rootSize;
-        content = {
-          type = "btrfs";
-          extraArgs = [ "-f" ];
-          subvolumes = {
-            "@root" = {
-              mountpoint = "/";
-              mountOptions = btrfsOpts;
-            };
-            "@home" = {
-              mountpoint = "/home";
-              mountOptions = btrfsOpts;
-            };
-            "@nix" = {
-              mountpoint = "/nix";
-              mountOptions = btrfsOpts;
-            };
-            "@log" = {
-              mountpoint = "/var/log";
-              mountOptions = btrfsOpts;
-            };
-          }
-          // lib.optionalAttrs (cfg.swapSize != null) {
-            "@swap" = {
-              mountpoint = "/.swapvol";
-              swap.swapfile.size = cfg.swapSize;
-            };
-          };
-        };
+        swapSize = cfg.swapSize;
       };
     in
     {
@@ -135,32 +101,37 @@
                 ) "shelken.disko: extraPartitions 不得覆盖内置分区 root/ESP/boot" cfg.extraPartitions
               );
         in
-        {
-          assertions = [
-            {
-              assertion = cfg.swapSize == null || cfg.layout == "btrfs";
-              message = "shelken.disko.swapSize 只在 layout = \"btrfs\" 时生效";
-            }
-          ];
+        lib.mkMerge [
+          {
+            assertions = [
+              {
+                assertion = cfg.swapSize == null || cfg.layout == "btrfs";
+                message = "shelken.disko.swapSize 只在 layout = \"btrfs\" 时生效";
+              }
+            ];
 
-          boot.loader = {
-            grub.enable = lib.mkIf (cfg.boot == "bios") true;
-            systemd-boot.enable = lib.mkIf (cfg.boot == "uefi") (lib.mkDefault true);
-          };
-
-          disko.devices.disk.main = {
-            type = "disk";
-            inherit (cfg) device;
-            content = {
-              type = "gpt";
-              partitions =
-                checkedExtraPartitions
-                // {
-                  root = if cfg.layout == "btrfs" then btrfsRoot else ext4Root;
-                }
-                // (if cfg.boot == "bios" then { boot = biosBoot; } else { ESP = esp; });
+            boot.loader = {
+              grub.enable = lib.mkIf (cfg.boot == "bios") true;
+              systemd-boot.enable = lib.mkIf (cfg.boot == "uefi") (lib.mkDefault true);
             };
-          };
-        };
+
+            disko.devices.disk.main = {
+              type = "disk";
+              inherit (cfg) device;
+              content = {
+                type = "gpt";
+                partitions =
+                  checkedExtraPartitions
+                  // {
+                    root = if cfg.layout == "btrfs" then btrfsRoot else ext4Root;
+                  }
+                  // (if cfg.boot == "bios" then { boot = biosBoot; } else { ESP = esp; });
+              };
+            };
+          }
+          (lib.mkIf (cfg.layout == "btrfs") {
+            fileSystems.${mylib.btrfsLayout.persistDir}.neededForBoot = true;
+          })
+        ];
     };
 }

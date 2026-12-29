@@ -33,6 +33,8 @@ in
         restartUnits = [ "niks3-auto-upload.service" ];
       };
 
+      shelken.impermanence.directories = [ "/var/lib/private/niks3-hook" ];
+
       nix.settings.post-build-hook = toString postBuildHook;
 
       systemd.sockets.niks3-auto-upload = {

@@ -28,7 +28,7 @@ just anywhere::install vps-oc-arm <ip>
 
 ## 首次装机（AMD：通用 UEFI VM 镜像 + `--bootstrap` 接管）
 
-1c1g 内存不足以在目标机运行 `nixos-anywhere` 或本机编译，先在 `homelab-1` 生成不含密钥与生产配置的通用 NixOS UEFI VM 镜像上传 OCI Custom Image（一次生成，长期复用），建好实例后经 `just deploy --bootstrap` 一步注入私钥并切入正式生产配置
+1c1g 内存不足以在目标机运行 `nixos-anywhere` 或本机编译，先在 `homelab-1` 生成不含密钥与生产配置的通用 NixOS Btrfs UEFI VM 镜像（含 `@root`/`@home`/`@nix`/`@log`/`@persist` 子卷，默认挂载 `/persist` 且不启用回滚）上传 OCI Custom Image（一次生成，长期复用），建好实例后经 `just deploy --bootstrap` 一步注入私钥并切入正式生产配置（切换后启用 `@root` 启动回滚与 `impermanence`）
 
 ```bash
 # 生成通用 x86_64 UEFI QCOW2 镜像（默认走 homelab-1 构建，加 --compress 压缩上传体积）
@@ -49,13 +49,13 @@ just gen-image --compress
    - **Firmware**：取消勾选 `BIOS`，仅保留 `UEFI_64`（关闭 Secure Boot）
    - 确认引导卷与 NIC 为 `PARAVIRTUALIZED`，兼容形状包含 `VM.Standard.E2.1.Micro`
    - 此时可删除 Object Storage 桶内的原始 `.qcow2` 释放额度；该 Custom Image 不含密钥与主机配置，可长期保留复用
-4. 使用该 Custom Image 直接 **Create Instance**（OCI 不允许跨操作系统原地执行 Replace Boot Volume）
-5. 实例开机后一步接管为 `vps-oc-amd`：
+4. 使用该 Custom Image 直接 **Create Instance**。在已有 NixOS 实例上用 [Replace boot volume](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/replacingbootvolume.htm) 换盘时，若 **Select from a list** 提示操作系统不匹配，开启 **Preserve boot volume**，改选 **Image → Input OCID** 并填入新 NixOS 镜像的 OCID。OCI 不支持跨 Linux 发行版换盘
+5. 实例开机后接管为 `vps-oc-amd`（使用 `--boot` 避开热切换时通用镜像已生成的 `/etc/ssh/ssh_host_*` 与 `/etc/machine-id` 触发 `impermanence` 挂载冲突并返回失败）：
    ```bash
-   just deploy vps-oc-amd --bootstrap <公网IP>
+   just deploy vps-oc-amd --bootstrap <公网IP> --boot
    ```
-   首次连接公网 IP 时会提示核对并确认主机 SSH 指纹（可对照 OCI Serial Console 校验），确认后在本次流程内锁定该指纹，随后自动从 `age.yaml` 写入 `/var/lib/sops-nix/key.txt` 并在 `homelab-1` 构建激活正式配置（自动解密 `tailscale.yaml` 入网、切 SSH `:60223`、关闭公网 SSH 并启用 `zram0`）。若首次激活因外部凭据异常中途失败导致未入网，可通过 OCI Serial Console 使用 sops root 口令登录排查，或重建实例重跑上述命令
-6. 在 Tailscale 控制台确认新节点 IP 后，将 `~/.ssh/specific` 的 `vps-oc-amd` 指向该 Tailscale IP 与端口 `60223`，登录核对 `df -h /` 与 `swapon --show`
+   首次连接公网 IP 时会提示核对并确认主机 SSH 指纹（可对照 OCI Serial Console 校验），确认后在本次流程内锁定该指纹，随后自动从 `age.yaml` 写入 `/persist/var/lib/sops-nix/key.txt` 并在 `homelab-1` 构建写入下次启动配置。完成后从 OCI 控制台重启实例（或经 SSH 执行 `reboot`），首次重启会触发 `btrfs-rollback` 并在干净 `@root` 上启用正式配置（生成并持久化永久 SSH 主机密钥、解密 `tailscale.yaml` 入网、切 SSH `:60223`、关闭公网 SSH 并启用 `zram0`）。若重启后未入网，可通过 OCI Serial Console 使用 sops root 口令登录排查，或重建实例重跑上述命令
+6. 在 Tailscale 控制台确认新节点 IP 后，将 `~/.ssh/specific` 的 `vps-oc-amd` 指向该 Tailscale IP 与端口 `60223`，登录核对 `df -h /`、`swapon --show` 与 `btrfs subvolume list /`
 
 ## 日常部署
 

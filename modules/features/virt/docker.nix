@@ -33,9 +33,12 @@ in
       };
     };
 
-  flake.modules.nixos.docker.virtualisation.docker = {
-    enable = true;
-    enableOnBoot = true;
+  flake.modules.nixos.docker = {
+    virtualisation.docker = {
+      enable = true;
+      enableOnBoot = true;
+    };
+    shelken.impermanence.directories = [ "/var/lib/docker" ];
   };
 
   flake.modules.homeManager.docker.programs.zsh.oh-my-zsh.plugins = [ "docker" ];
