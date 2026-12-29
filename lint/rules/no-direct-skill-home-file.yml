@@ -1,0 +1,18 @@
+id: no-direct-skill-home-file
+language: nix
+severity: error
+message: 禁止直接往 agent skills 目录写文件，统一登记到 shelken.dev.ai.skills
+note: |
+  modules/features/ai/skill.nix 统一将 shelken.dev.ai.skills 分发到各 skillTargets（.claude/skills、.agents/skills、.workbuddy/skills、.dsh/skills）并纳入 flake.skillUpstreams。
+  请改用 shelken.dev.ai.skills = [ ... ];。
+files:
+  - modules/features/**/*.nix
+ignores:
+  - modules/features/ai/skill.nix
+rule:
+  all:
+    - kind: string_expression
+    - regex: '^"\.(agents|claude|workbuddy|dsh)/skills/'
+    - inside:
+        kind: attrpath
+        stopBy: end

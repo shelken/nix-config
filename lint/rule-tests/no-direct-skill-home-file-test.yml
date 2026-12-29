@@ -1,0 +1,33 @@
+id: no-direct-skill-home-file
+valid:
+  - |
+    {
+      shelken.dev.ai.skills = [ "${inputs.obelisk-skill}/skills/obelisk" ];
+    }
+  - |
+    {
+      home.file.".obelisk/settings.json".source = settingsFile;
+    }
+  - |
+    {
+      home.file.".agents/pi-auto-model-prompts/config.json" = link "config.json";
+    }
+invalid:
+  - |
+    {
+      home.file.".agents/skills/obelisk".source = "${inputs.obelisk-skill}/skills/obelisk";
+    }
+  - |
+    {
+      home.file = {
+        ".claude/skills/foo".source = foo;
+      };
+    }
+  - |
+    {
+      home.file.".workbuddy/skills/bar".source = bar;
+    }
+  - |
+    {
+      home.file.".dsh/skills/baz".source = baz;
+    }
