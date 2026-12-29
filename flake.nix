@@ -184,6 +184,10 @@
       url = "git+https://github.com/mattpocock/skills?ref=main&rev=c00d7366b32ef2322bdf338c32962d7599c189d9&shallow=1";
       flake = false;
     };
+    obelisk-skill = {
+      url = "git+https://github.com/tommy0103/obelisk-skill?ref=main&rev=d32d1b9494b9529b3f642397d4def36a7c1a5715&shallow=1";
+      flake = false;
+    };
     rime-main = {
       url = "git+https://github.com/iDvel/rime-ice?ref=main&rev=1b6b7d8f02889df9a7fb17e6597bcb4b3835c8f9&shallow=1";
       flake = false;
