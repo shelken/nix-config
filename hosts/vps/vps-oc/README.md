@@ -49,7 +49,7 @@ just gen-image --compress
    - **Firmware**：取消勾选 `BIOS`，仅保留 `UEFI_64`（关闭 Secure Boot）
    - 确认引导卷与 NIC 为 `PARAVIRTUALIZED`，兼容形状包含 `VM.Standard.E2.1.Micro`
    - 此时可删除 Object Storage 桶内的原始 `.qcow2` 释放额度；该 Custom Image 不含密钥与主机配置，可长期保留复用
-4. 使用该 Custom Image 直接 **Create Instance**（OCI 不允许跨操作系统原地执行 Replace Boot Volume）
+4. 使用该 Custom Image 直接 **Create Instance**。在已有 NixOS 实例上用 [Replace boot volume](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/replacingbootvolume.htm) 换盘时，若 **Select from a list** 提示操作系统不匹配，开启 **Preserve boot volume**，改选 **Image → Input OCID** 并填入新 NixOS 镜像的 OCID。OCI 不支持跨 Linux 发行版换盘
 5. 实例开机后接管为 `vps-oc-amd`（使用 `--boot` 避开热切换时通用镜像已生成的 `/etc/ssh/ssh_host_*` 与 `/etc/machine-id` 触发 `impermanence` 挂载冲突并返回失败）：
    ```bash
    just deploy vps-oc-amd --bootstrap <公网IP> --boot
