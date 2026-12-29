@@ -7,17 +7,19 @@ usage() {
   exit 2
 }
 
+stage_only_mode=false
 stage_only=""
 nix_args=()
 while (($#)); do
   case "$1" in
     --stage-only)
-      (($# >= 2)) || usage
+      (($# >= 2)) && [[ -n "$2" ]] || usage
+      stage_only_mode=true
       stage_only="$2"
       shift 2
       ;;
     --override-input)
-      (($# >= 3)) || usage
+      (($# >= 3)) && [[ -n "$2" && -n "$3" ]] || usage
       nix_args+=(--override-input "$2" "$3")
       shift 3
       ;;
@@ -37,14 +39,28 @@ while (($#)); do
   esac
 done
 
+if [[ ${#nix_args[@]} -gt 0 && "$stage_only_mode" != true ]]; then
+  echo "anywhere-install: --override-input 仅可配合 --stage-only 使用" >&2
+  exit 2
+fi
+
 host="${1:-}"
 [[ -n "$host" ]] || usage
-if [[ -n "$stage_only" ]]; then
+if [[ "$stage_only_mode" == true ]]; then
   extra="${2:-}"
   (($# <= 2)) || usage
-  if [[ -e "$stage_only" ]]; then
+  if [[ -e "$stage_only" || -L "$stage_only" ]]; then
     [[ -d "$stage_only" ]] || { echo "anywhere-install: --stage-only 目标不是目录: $stage_only" >&2; exit 1; }
-    [[ -z "$(ls -A "$stage_only")" ]] || { echo "anywhere-install: --stage-only 目标目录非空: $stage_only" >&2; exit 1; }
+    [[ -r "$stage_only" && -w "$stage_only" && -x "$stage_only" ]] || {
+      echo "anywhere-install: --stage-only 目标目录权限不足（需读写执行）: $stage_only" >&2
+      exit 1
+    }
+    stage_entries=""
+    stage_entries=$(ls -A "$stage_only") || {
+      echo "anywhere-install: 无法读取 --stage-only 目标目录: $stage_only" >&2
+      exit 1
+    }
+    [[ -z "$stage_entries" ]] || { echo "anywhere-install: --stage-only 目标目录非空: $stage_only" >&2; exit 1; }
   fi
 else
   target="${2:-}"
@@ -55,16 +71,17 @@ else
 fi
 
 if [[ -n "$extra" ]]; then
-  [[ -d "$extra" ]] || { echo "extra-files 目录不存在: $extra" >&2; exit 1; }
-  extra=$(cd "$extra" && pwd)
-  [[ "$extra" != "/" ]] || { echo "extra-files 目录不能为 /" >&2; exit 1; }
+  [[ -d "$extra" ]] || { echo "anywhere-install: extra-files 目录不存在: $extra" >&2; exit 1; }
+  extra=$(cd -P "$extra" && pwd -P)
+  [[ "$extra" != "/" ]] || { echo "anywhere-install: extra-files 目录不能为 /" >&2; exit 1; }
 fi
 
 command -v jq >/dev/null || { echo "PATH 里没有 jq：先 nix develop" >&2; exit 1; }
 
-host_meta=$(nix eval --json ${nix_args[@]+"${nix_args[@]}"} ".#nixosConfigurations.${host}.config" --apply '
-  c:
+host_meta=$(nix eval --json ${nix_args[@]+"${nix_args[@]}"} ".#nixosConfigurations.${host}" --apply '
+  n:
   let
+    c = n.config;
     imp = c.shelken.impermanence.enable or false;
     persistMap = if imp then (c.environment.persistence or { }) else { };
     persistKeys = builtins.attrNames persistMap;
@@ -79,6 +96,7 @@ host_meta=$(nix eval --json ${nix_args[@]+"${nix_args[@]}"} ".#nixosConfiguratio
   in {
     impermanence = imp;
     inherit persistDir;
+    secretsPath = n._module.specialArgs.inputs.secrets.outPath;
     keyFile = if (c ? sops) && (c.sops.age.keyFile or null) != null then toString c.sops.age.keyFile else "";
     persistDirs = map (d: d.directory) p.directories;
     persistFiles = map (f: f.file) p.files;
@@ -91,6 +109,7 @@ host_meta=$(nix eval --json ${nix_args[@]+"${nix_args[@]}"} ".#nixosConfiguratio
 
 impermanence=$(jq -r '.impermanence' <<< "$host_meta")
 persist_dir=$(jq -r '.persistDir' <<< "$host_meta")
+secrets_path=$(jq -r '.secretsPath' <<< "$host_meta")
 key_file=$(jq -r '.keyFile' <<< "$host_meta")
 substituters=$(jq -r '.substituters' <<< "$host_meta")
 keys=$(jq -r '.trustedPublicKeys' <<< "$host_meta")
@@ -135,6 +154,9 @@ is_on_persistent_mount() {
   return 1
 }
 
+restore_dirs=()
+restore_modes=()
+
 copy_extra_entry() {
   local rel="$1" prefix_dir="$2" dest_rel="$3"
   local dst_cur="$merged_extra" src_cur="$extra" rel_dir part
@@ -152,7 +174,11 @@ copy_extra_entry() {
     for part in "${parts[@]}"; do
       src_cur="$src_cur/$part"
       dst_cur="$dst_cur/$part"
-      [[ -d "$dst_cur" ]] || install -d -m "$(file_mode "$src_cur")" "$dst_cur"
+      if [[ ! -d "$dst_cur" ]]; then
+        install -d -m 700 "$dst_cur"
+        restore_dirs+=("$dst_cur")
+        restore_modes+=("$(file_mode "$src_cur")")
+      fi
     done
   fi
   if [[ -e "$merged_extra/$dest_rel" || -L "$merged_extra/$dest_rel" ]]; then
@@ -205,15 +231,23 @@ if [[ -n "$extra" || -n "$key_file" ]]; then
       done < <(find "$extra" \( -type f -o -type l \) ! -name .DS_Store -print0)
     else
       cp -a "$extra"/. "$merged_extra"/
+      chmod -R u+w "$merged_extra"
       find "$merged_extra" -name .DS_Store -delete
+      while IFS= read -r -d '' dir; do
+        rel_dir="${dir#"$extra"/}"
+        [[ -d "$merged_extra/$rel_dir" ]] && chmod "$(file_mode "$dir")" "$merged_extra/$rel_dir"
+      done < <(find "$extra" -mindepth 1 -depth -type d -print0)
     fi
   fi
 
   if [[ -n "$key_file" && ! -f "$merged_extra/${key_file#/}" ]]; then
+    age_file="${secrets_path}/sops/secrets/age.yaml"
+    [[ -f "$age_file" ]] || {
+      echo "anywhere-install: 缺少 ${age_file}，无法自动注入 ${key_file}（离线预检可在 extra-files 中提供密钥文件）" >&2
+      exit 1
+    }
     command -v sops >/dev/null || { echo "PATH 里没有 sops：先 nix develop" >&2; exit 1; }
-    secrets_path=$(nix eval --raw --impure --expr 'builtins.getFlake (toString ./.)' \
-      --apply 'f: f.inputs.secrets.outPath')
-    key=$(sops -d --output-type json "$secrets_path/sops/secrets/age.yaml" \
+    key=$(sops -d --output-type json "$age_file" \
       | jq -er --arg host "$host" '.[$host] | select(type == "string" and length > 0)')
 
     rel_key="${key_file#/}"
@@ -232,10 +266,14 @@ if [[ -n "$extra" || -n "$key_file" ]]; then
     printf '%s\n' "$key" > "$merged_extra/$rel_key"
     unset key
   fi
+
+  for ((i = ${#restore_dirs[@]} - 1; i >= 0; i--)); do
+    chmod "${restore_modes[$i]}" "${restore_dirs[$i]}"
+  done
 fi
 
-if [[ -n "$stage_only" ]]; then
-  install -d -m 755 "$stage_only"
+if [[ "$stage_only_mode" == true ]]; then
+  [[ -d "$stage_only" ]] || install -d -m 755 "$stage_only"
   if [[ -n "$merged_extra" ]]; then
     cp -a "$merged_extra"/. "$stage_only"/
   fi
