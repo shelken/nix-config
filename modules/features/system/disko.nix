@@ -3,20 +3,16 @@
   flake.modules.nixos.k8s.imports = [ config.flake.modules.nixos.disko ];
 
   flake.modules.nixos.disko =
-    { config, lib, ... }:
+    {
+      config,
+      lib,
+      mylib,
+      ...
+    }:
     let
       cfg = config.shelken.disko;
 
-      esp = {
-        type = "EF00";
-        size = cfg.espSize;
-        content = {
-          type = "filesystem";
-          format = "vfat";
-          mountpoint = "/boot";
-          mountOptions = [ "umask=0077" ];
-        };
-      };
+      esp = mylib.btrfsLayout.mkEspPartition { size = cfg.espSize; };
 
       # GPT + BIOS：GRUB 的 core.img 没有 MBR 间隙可放，必须有一个不带文件系统的 EF02 分区
       biosBoot = {
@@ -33,44 +29,10 @@
         };
       };
 
-      btrfsOpts = [
-        "compress=zstd"
-        "noatime"
-      ];
-      btrfsRoot = {
+      btrfsRoot = mylib.btrfsLayout.mkDiskoBtrfsRoot {
+        inherit lib;
         size = cfg.rootSize;
-        content = {
-          type = "btrfs";
-          extraArgs = [ "-f" ];
-          subvolumes = {
-            "@root" = {
-              mountpoint = "/";
-              mountOptions = btrfsOpts;
-            };
-            "@home" = {
-              mountpoint = "/home";
-              mountOptions = btrfsOpts;
-            };
-            "@nix" = {
-              mountpoint = "/nix";
-              mountOptions = btrfsOpts;
-            };
-            "@log" = {
-              mountpoint = "/var/log";
-              mountOptions = btrfsOpts;
-            };
-            "@persist" = {
-              mountpoint = "/persist";
-              mountOptions = btrfsOpts;
-            };
-          }
-          // lib.optionalAttrs (cfg.swapSize != null) {
-            "@swap" = {
-              mountpoint = "/.swapvol";
-              swap.swapfile.size = cfg.swapSize;
-            };
-          };
-        };
+        swapSize = cfg.swapSize;
       };
     in
     {
@@ -168,7 +130,7 @@
             };
           }
           (lib.mkIf (cfg.layout == "btrfs") {
-            fileSystems."/persist".neededForBoot = true;
+            fileSystems.${mylib.btrfsLayout.persistDir}.neededForBoot = true;
           })
         ];
     };

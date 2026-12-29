@@ -131,9 +131,9 @@
           ]
         ))
 
-        (lib.optionalAttrs (options ? shelken.impermanence) {
+        {
           shelken.impermanence.directories = [ "/var/lib/tailscale" ];
-        })
+        }
       ];
     };
 }

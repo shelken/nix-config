@@ -182,14 +182,9 @@
           services.k3s.tokenFile = config.sops.secrets.k3s-token.path;
         })
 
-        (lib.optionalAttrs (options ? shelken.impermanence) {
-          shelken.impermanence.directories = [
-            "/etc/rancher/node"
-            "/var/lib/rancher/k3s"
-            "/var/lib/kubelet"
-            "/var/lib/cni"
-          ];
-        })
+        {
+          shelken.impermanence.directories = k3sCommon.persistDirectories;
+        }
       ];
     };
 }

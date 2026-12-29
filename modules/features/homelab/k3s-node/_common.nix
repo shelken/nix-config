@@ -43,4 +43,11 @@ in
   mkAgentTokenSecret = mylib: {
     sopsFile = mylib.mkSopsFile "k8s.yaml";
   };
+
+  persistDirectories = [
+    "/etc/rancher/node"
+    "/var/lib/rancher/k3s"
+    "/var/lib/kubelet"
+    "/var/lib/cni"
+  ];
 }

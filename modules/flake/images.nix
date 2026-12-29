@@ -26,10 +26,6 @@ in
         isAarch64 = lib.hasPrefix "aarch64-" system;
         arch = if isAarch64 then "aarch64" else "x86_64";
         imageName = "nixos-efi-${arch}";
-        btrfsOpts = [
-          "compress=zstd"
-          "noatime"
-        ];
         vmSystem = mylib.nixosSystem {
           inherit
             inputs
@@ -60,94 +56,17 @@ in
                   content = {
                     type = "gpt";
                     partitions = {
-                      ESP = {
-                        type = "EF00";
-                        label = "ESP";
-                        size = "1G";
-                        content = {
-                          type = "filesystem";
-                          format = "vfat";
-                          extraArgs = [
-                            "-n"
-                            "ESP"
-                          ];
-                          mountpoint = "/boot";
-                          mountOptions = [ "umask=0077" ];
-                        };
-                      };
-                      root = {
-                        label = "nixos";
-                        size = "100%";
-                        content = {
-                          type = "btrfs";
-                          extraArgs = [
-                            "-f"
-                            "-L"
-                            "nixos"
-                          ];
-                          subvolumes = {
-                            "@root" = {
-                              mountpoint = "/";
-                              mountOptions = btrfsOpts;
-                            };
-                            "@home" = {
-                              mountpoint = "/home";
-                              mountOptions = btrfsOpts;
-                            };
-                            "@nix" = {
-                              mountpoint = "/nix";
-                              mountOptions = btrfsOpts;
-                            };
-                            "@log" = {
-                              mountpoint = "/var/log";
-                              mountOptions = btrfsOpts;
-                            };
-                            "@persist" = {
-                              mountpoint = "/persist";
-                              mountOptions = btrfsOpts;
-                            };
-                          };
-                        };
+                      ESP = mylib.btrfsLayout.mkEspPartition { withLabel = true; };
+                      root = mylib.btrfsLayout.mkDiskoBtrfsRoot {
+                        inherit lib;
+                        withLabel = true;
                       };
                     };
                   };
                 };
               };
 
-              fileSystems = {
-                "/" = {
-                  device = "/dev/disk/by-label/nixos";
-                  fsType = "btrfs";
-                  options = [ "subvol=@root" ] ++ btrfsOpts;
-                  autoResize = true;
-                };
-                "/home" = {
-                  device = "/dev/disk/by-label/nixos";
-                  fsType = "btrfs";
-                  options = [ "subvol=@home" ] ++ btrfsOpts;
-                };
-                "/nix" = {
-                  device = "/dev/disk/by-label/nixos";
-                  fsType = "btrfs";
-                  options = [ "subvol=@nix" ] ++ btrfsOpts;
-                };
-                "/var/log" = {
-                  device = "/dev/disk/by-label/nixos";
-                  fsType = "btrfs";
-                  options = [ "subvol=@log" ] ++ btrfsOpts;
-                };
-                "/persist" = {
-                  device = "/dev/disk/by-label/nixos";
-                  fsType = "btrfs";
-                  options = [ "subvol=@persist" ] ++ btrfsOpts;
-                  neededForBoot = true;
-                };
-                "/boot" = {
-                  device = "/dev/disk/by-label/ESP";
-                  fsType = "vfat";
-                  options = [ "umask=0077" ];
-                };
-              };
+              fileSystems = mylib.btrfsLayout.labelFileSystems;
 
               boot.growPartition = true;
               boot.loader = {

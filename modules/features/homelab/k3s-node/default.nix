@@ -239,15 +239,9 @@
           }
         ))
 
-        (lib.optionalAttrs (options ? shelken.impermanence) {
-          shelken.impermanence.directories = [
-            "/etc/rancher/node"
-            "/var/lib/rancher/k3s"
-            "/var/lib/kubelet"
-            "/var/lib/cni"
-            "/var/lib/iscsi"
-          ];
-        })
+        {
+          shelken.impermanence.directories = k3sCommon.persistDirectories ++ [ "/var/lib/iscsi" ];
+        }
       ];
     };
 }

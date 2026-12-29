@@ -10,7 +10,6 @@ in
       config,
       lib,
       mylib,
-      options,
       pkgs,
       ...
     }:
@@ -29,85 +28,82 @@ in
       '';
     in
     {
-      config = {
-        sops.secrets."niks3/api-token" = {
-          sopsFile = mylib.mkSopsFile "niks3.yaml";
-          restartUnits = [ "niks3-auto-upload.service" ];
-        };
+      sops.secrets."niks3/api-token" = {
+        sopsFile = mylib.mkSopsFile "niks3.yaml";
+        restartUnits = [ "niks3-auto-upload.service" ];
+      };
 
-        nix.settings.post-build-hook = toString postBuildHook;
+      shelken.impermanence.directories = [ "/var/lib/private/niks3-hook" ];
 
-        systemd.sockets.niks3-auto-upload = {
-          description = "niks3 auto-upload socket";
-          wantedBy = [ "sockets.target" ];
-          socketConfig = {
-            ListenStream = socketPath;
-            SocketUser = "root";
-            SocketGroup = "nixbld";
-            SocketMode = "0660";
-            RemoveOnStop = true;
-          };
-        };
+      nix.settings.post-build-hook = toString postBuildHook;
 
-        systemd.services.niks3-auto-upload = {
-          description = "niks3 auto-upload daemon";
-          after = [ "network.target" ];
-          requires = [ "niks3-auto-upload.socket" ];
-          path = [ config.nix.package ];
-          environment = {
-            XDG_CACHE_HOME = "%C/niks3-hook";
-            NIX_REMOTE = "daemon";
-          };
-          serviceConfig = {
-            Type = "simple";
-            ExecStart = lib.concatStringsSep " " [
-              (lib.getExe' pkgs.niks3 "niks3-hook")
-              "serve"
-              "--server-url"
-              serverUrl
-              "--auth-token-path"
-              "%d/auth-token"
-              "--socket"
-              socketPath
-              "--db-path"
-              "/var/lib/niks3-hook/upload-queue.db"
-            ];
-            Restart = "on-failure";
-            RestartSec = "5s";
-            DynamicUser = true;
-            StateDirectory = "niks3-hook";
-            CacheDirectory = "niks3-hook";
-            LoadCredential = [
-              "auth-token:${config.sops.secrets."niks3/api-token".path}"
-            ];
-            NoNewPrivileges = true;
-            PrivateTmp = true;
-            PrivateDevices = true;
-            ProtectSystem = "strict";
-            ProtectHome = true;
-            ProtectControlGroups = true;
-            ProtectKernelModules = true;
-            ProtectKernelTunables = true;
-            RestrictAddressFamilies = [
-              "AF_UNIX"
-              "AF_INET"
-              "AF_INET6"
-            ];
-            RestrictNamespaces = true;
-            RestrictRealtime = true;
-            RestrictSUIDSGID = true;
-            RemoveIPC = true;
-            LockPersonality = true;
-            SystemCallFilter = [
-              "@system-service"
-              "~@privileged"
-            ];
-            SystemCallArchitectures = "native";
-          };
+      systemd.sockets.niks3-auto-upload = {
+        description = "niks3 auto-upload socket";
+        wantedBy = [ "sockets.target" ];
+        socketConfig = {
+          ListenStream = socketPath;
+          SocketUser = "root";
+          SocketGroup = "nixbld";
+          SocketMode = "0660";
+          RemoveOnStop = true;
         };
-      }
-      // lib.optionalAttrs (options ? shelken.impermanence) {
-        shelken.impermanence.directories = [ "/var/lib/private/niks3-hook" ];
+      };
+
+      systemd.services.niks3-auto-upload = {
+        description = "niks3 auto-upload daemon";
+        after = [ "network.target" ];
+        requires = [ "niks3-auto-upload.socket" ];
+        path = [ config.nix.package ];
+        environment = {
+          XDG_CACHE_HOME = "%C/niks3-hook";
+          NIX_REMOTE = "daemon";
+        };
+        serviceConfig = {
+          Type = "simple";
+          ExecStart = lib.concatStringsSep " " [
+            (lib.getExe' pkgs.niks3 "niks3-hook")
+            "serve"
+            "--server-url"
+            serverUrl
+            "--auth-token-path"
+            "%d/auth-token"
+            "--socket"
+            socketPath
+            "--db-path"
+            "/var/lib/niks3-hook/upload-queue.db"
+          ];
+          Restart = "on-failure";
+          RestartSec = "5s";
+          DynamicUser = true;
+          StateDirectory = "niks3-hook";
+          CacheDirectory = "niks3-hook";
+          LoadCredential = [
+            "auth-token:${config.sops.secrets."niks3/api-token".path}"
+          ];
+          NoNewPrivileges = true;
+          PrivateTmp = true;
+          PrivateDevices = true;
+          ProtectSystem = "strict";
+          ProtectHome = true;
+          ProtectControlGroups = true;
+          ProtectKernelModules = true;
+          ProtectKernelTunables = true;
+          RestrictAddressFamilies = [
+            "AF_UNIX"
+            "AF_INET"
+            "AF_INET6"
+          ];
+          RestrictNamespaces = true;
+          RestrictRealtime = true;
+          RestrictSUIDSGID = true;
+          RemoveIPC = true;
+          LockPersonality = true;
+          SystemCallFilter = [
+            "@system-service"
+            "~@privileged"
+          ];
+          SystemCallArchitectures = "native";
+        };
       };
     };
 

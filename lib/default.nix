@@ -8,6 +8,7 @@ let
   inherit (lib) mkOption types;
 in
 rec {
+  btrfsLayout = import ./btrfsLayout.nix;
   deployNode = import ./deployNode.nix;
   deployRsLib = import ./deployRsLib.nix;
   macosSystem = import ./macosSystem.nix;
