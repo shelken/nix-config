@@ -54,9 +54,9 @@
     }
     {
       effect = {
-        flags = 524576;
-        keycode = 0;
-        type = "keyboardShortcut";
+        button = 2;
+        nOfClicks = 1;
+        type = "mouseButton";
       };
       modifiers = { };
       trigger = {
