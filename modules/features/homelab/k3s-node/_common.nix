@@ -49,5 +49,8 @@ in
     "/var/lib/rancher/k3s"
     "/var/lib/kubelet"
     "/var/lib/cni"
+    "/var/lib/fluent-bit"
+    "/var/mnt/local-hostpath"
+    "/data/envoy-geoip"
   ];
 }

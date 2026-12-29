@@ -122,7 +122,7 @@
                       continue
                     fi
                     mtime_epoch="$(stat -c %Y "$entry" 2>/dev/null)" || continue
-                    if [ "$year" -lt ${toString minValidYear} ] || [ "$mtime_epoch" -lt "$cutoff_epoch" ]; then
+                    if [ "$year" -ge ${toString minValidYear} ] && [ "$mtime_epoch" -lt "$cutoff_epoch" ]; then
                       btrfs subvolume delete --recursive "$entry" || printf 'btrfs-rollback: failed to delete %s\n' "$entry" >&2
                     fi
                   done

@@ -92,6 +92,7 @@ in
     };
   };
   systemd.tmpfiles.rules = [ "d /data/docker 0755 root root -" ];
+  shelken.impermanence.directories = [ "/data/docker" ];
 
   sops.defaultSopsFile = mylib.mkSopsFile "hosts/vps-cc.yaml";
 
