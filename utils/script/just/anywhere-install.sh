@@ -206,38 +206,32 @@ if [[ -n "$extra" || -n "$key_file" ]]; then
       fi
     done < <(find "$extra" -mindepth 1 -depth -type d -print0)
 
-    if [[ "$impermanence" == "true" ]]; then
-      persist_prefix="${persist_dir%/}"
-      while IFS= read -r -d '' entry; do
-        rel="${entry#"$extra"/}"
-        abs="/${rel}"
-        if [[ "$abs" == "${persist_prefix}/"* ]]; then
-          inner="/${abs#"${persist_prefix}/"}"
-          if ! is_declared_persisted "$inner"; then
-            echo "anywhere-install: ${host} 的 extra-files 中 ${abs} 对应的 ${inner} 未在 impermanence 中声明持久化" >&2
-            exit 1
-          fi
-          copy_extra_entry "$rel" "" "$rel"
-        elif is_declared_persisted "$abs"; then
-          dest_rel="${persist_prefix#/}/${rel}"
-          echo "anywhere-install: 易失根映射 ${abs} -> /${dest_rel}" >&2
-          copy_extra_entry "$rel" "${persist_prefix#/}" "$dest_rel"
-        elif is_on_persistent_mount "$abs"; then
-          copy_extra_entry "$rel" "" "$rel"
-        else
-          echo "anywhere-install: ${host} 已启用易失根，extra-files 中的 ${abs} 未声明持久化且不在独立持久挂载点下，首次重启会被清空" >&2
+    persist_prefix="${persist_dir%/}"
+    while IFS= read -r -d '' entry; do
+      rel="${entry#"$extra"/}"
+      if [[ "$impermanence" != "true" ]]; then
+        copy_extra_entry "$rel" "" "$rel"
+        continue
+      fi
+      abs="/${rel}"
+      if [[ "$abs" == "${persist_prefix}/"* ]]; then
+        inner="/${abs#"${persist_prefix}/"}"
+        if ! is_declared_persisted "$inner"; then
+          echo "anywhere-install: ${host} 的 extra-files 中 ${abs} 对应的 ${inner} 未在 impermanence 中声明持久化" >&2
           exit 1
         fi
-      done < <(find "$extra" \( -type f -o -type l \) ! -name .DS_Store -print0)
-    else
-      cp -a "$extra"/. "$merged_extra"/
-      chmod -R u+w "$merged_extra"
-      find "$merged_extra" -name .DS_Store -delete
-      while IFS= read -r -d '' dir; do
-        rel_dir="${dir#"$extra"/}"
-        [[ -d "$merged_extra/$rel_dir" ]] && chmod "$(file_mode "$dir")" "$merged_extra/$rel_dir"
-      done < <(find "$extra" -mindepth 1 -depth -type d -print0)
-    fi
+        copy_extra_entry "$rel" "" "$rel"
+      elif is_declared_persisted "$abs"; then
+        dest_rel="${persist_prefix#/}/${rel}"
+        echo "anywhere-install: 易失根映射 ${abs} -> /${dest_rel}" >&2
+        copy_extra_entry "$rel" "${persist_prefix#/}" "$dest_rel"
+      elif is_on_persistent_mount "$abs"; then
+        copy_extra_entry "$rel" "" "$rel"
+      else
+        echo "anywhere-install: ${host} 已启用易失根，extra-files 中的 ${abs} 未声明持久化且不在独立持久挂载点下，首次重启会被清空" >&2
+        exit 1
+      fi
+    done < <(find "$extra" \( -type f -o -type l \) ! -name .DS_Store -print0)
   fi
 
   if [[ -n "$key_file" && ! -f "$merged_extra/${key_file#/}" ]]; then
@@ -273,7 +267,11 @@ if [[ -n "$extra" || -n "$key_file" ]]; then
 fi
 
 if [[ "$stage_only_mode" == true ]]; then
-  [[ -d "$stage_only" ]] || install -d -m 755 "$stage_only"
+  if [[ -d "$stage_only" ]]; then
+    chmod go-w "$stage_only"
+  else
+    install -d -m 755 "$stage_only"
+  fi
   if [[ -n "$merged_extra" ]]; then
     cp -a "$merged_extra"/. "$stage_only"/
   fi
