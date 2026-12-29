@@ -15,12 +15,15 @@
     jq = { };
   };
 
-  flake.modules.homeManager.tools-workstation.shelken.dev.tools = {
-    prek = { };
-    mermaid-lint.mise = {
-      name = "npm:@mermaid-lint/cli";
-      # renovate: datasource=npm depName=@mermaid-lint/cli
-      version = "0.86.0";
+  flake.modules.homeManager.tools-workstation = {
+    home.sessionVariables.GRYPE_DB_AUTO_UPDATE = "false";
+    shelken.dev.tools = {
+      prek = { };
+      mermaid-lint.mise = {
+        name = "npm:@mermaid-lint/cli";
+        # renovate: datasource=npm depName=@mermaid-lint/cli
+        version = "0.86.0";
+      };
     };
   };
 }
