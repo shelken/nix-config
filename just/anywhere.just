@@ -12,6 +12,10 @@ kexecRelease := "nixos-26.05"
 kexec host target *args:
     @KEXEC_RELEASE={{ kexecRelease }} {{ justfile_directory() }}/utils/script/just/anywhere-kexec.sh "$@"
 
+[doc('按声明的持久化白名单提取随装目录（支持 --ssh-port 与离线 --source-root）')]
+extract-extra *args:
+    @{{ justfile_directory() }}/utils/script/just/anywhere-extract-extra.sh "$@"
+
 [doc('阶段二：自动从 age.yaml 注入主机私钥、按易失根配置重定位 extra-files、写好安装环境 substituters，再 disko、install、reboot')]
 install host target extra="":
     @{{ justfile_directory() }}/utils/script/just/anywhere-install.sh "$@"

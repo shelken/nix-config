@@ -129,7 +129,14 @@
         })
 
         {
-          shelken.impermanence.directories = [ "/var/lib/comin" ];
+          shelken.impermanence.directories = [
+            "/var/lib/comin"
+            "/root/.cache/nix"
+          ];
+          nix.gc = {
+            dates = "daily";
+            options = "--delete-older-than 3d";
+          };
         }
       ];
     };

@@ -35,16 +35,25 @@ Lima 节点的数据盘按文件系统 label `lima-longhorn`（对应 Lima 附�
 
 1. **drain**：`kubectl drain <节点> --ignore-daemonsets --delete-emptydir-data`（控制面重装前确认 Flux 无进行中变更）
 2. **回滚点**：
-   - Lima：先在宿主 `touch ~/.lima/<节点>/no-autostart` 再停机（防止自启动 agent 或卷挂载拉起虚拟机），用 `cp -c`（APFS 克隆）备份实例目录的 `diffdisk`、`datadisk`、`lima.yaml` 以及 `sakamoto-k8s` 的 `~/.lima/_disks/longhorn/datadisk`
+   - Lima：先在宿主 `touch ~/.lima/<节点>/no-autostart` 再停机（防止自启动 agent 或卷挂载拉起虚拟机），用 `cp -c`（APFS 克隆）备份 `vz` 实例目录的 `disk`、`vz-efi`、`vz-identifier`、`cidata.iso`、`cloud-config.yaml`，用 `cp -P` 保留 `lima.yaml` 软链（`sakamoto-k8s` 另含 `~/.lima/_disks/longhorn/datadisk`），备份完成后重新 `limactl start --tty=false <节点>`
    - PVE：必须先 `qm shutdown <vmid>` 再 `qm snapshot <vmid> <名字>` 后启动；运行中快照冻结文件系统会与同盘 Longhorn 副本死锁
-3. **准备随装目录** `$EXTRA`（权限规则见 [VPS 指南](../../docs/user-guide/05-vps.md)；`/var/lib/sops-nix/key.txt` 会由 `anywhere::install` 自动从 `age.yaml` 注入，`$EXTRA` 仅需携带 SSH 主机密钥、节点口令与控制面 etcd）后执行两阶段安装（在 `nix develop` 中运行，不手写 nixos-anywhere 参数）：
+3. **准备随装目录** `$EXTRA`（权限规则见 [VPS 指南](../../docs/user-guide/05-vps.md)；`/var/lib/sops-nix/key.txt` 会由 `anywhere::install` 自动从 `age.yaml` 注入），推荐用 `just anywhere::extract-extra` 按声明的持久化白名单提取并自动过滤旧机未受管残留密钥，再执行两阶段安装（在 `nix develop` 中运行，不手写 nixos-anywhere 参数）：
    ```bash
+   EXTRA=$(mktemp -d)
+   just anywhere::extract-extra <节点> <节点 IP> "$EXTRA"
    just anywhere::kexec <节点> <节点 IP>           # 阶段一：不碰磁盘，卡重连 Ctrl-C，核对 lsblk 与 MAC
    just anywhere::install <节点> <节点 IP> "$EXTRA"
    rm -r "$EXTRA"
    ```
 4. **验证并首推**：Lima 节点换上新 `lima.yaml`（宿主 `socket_vmnet` 须先就绪）；核对 `nixos-version`、`eth0`/`eth1`/`eth1.50` 与 `kubectl get node`；立刻执行一次不改配置的 `just deploy <节点>` 建立 deploy-rs 激活器
 5. **收尾**：`homelab-1` 先从外部临时卷恢复本地数据并核对完整，再执行 `kubectl uncordon <节点>` 并确认 Longhorn 副本重建；Lima 节点 `rm ~/.lima/<节点>/no-autostart`
+
+### comin 节点防回退时序
+
+- 重装完成前，切换 PR 保持 Draft，避免合入 `main` 后提前触发其他节点或旧系统自动部署
+- 进入 `kexec`（旧系统 `comin` 已停）后、新系统首启前，将分支推送至 `origin/testing-<节点>`，防止新系统首启后跟随旧 `main` 回退
+- 切换 PR 合入 `main` 后删除临时分支 `origin/testing-<节点>`
+- 手动触发 `comin fetch` 为异步操作，重启前须等待 `comin status` 完成，或改在重启后执行
 
 ### 控制面额外要点
 
