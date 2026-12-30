@@ -261,26 +261,46 @@ def_count=$2
 shift 2
 tmp_list=$(mktemp)
 tmp_dirs=$(mktemp)
-trap "rm -f \"$tmp_list\" \"$tmp_dirs\"" EXIT
+tmp_found=$(mktemp)
+trap "rm -f \"$tmp_list\" \"$tmp_dirs\" \"$tmp_found\"" EXIT
 mode_of() {
   stat -c "%a" "$1" 2>/dev/null || stat -f "%Lp" "$1"
+}
+record_parents() {
+  cur=$1
+  while [ "${cur#*/}" != "$cur" ]; do
+    cur=${cur%/*}
+    if ! grep -Fxq -- "$cur" "$tmp_dirs"; then
+      printf "%s\n" "$cur" >> "$tmp_dirs"
+      if [ -d "${src_root%/}/${cur}" ] && [ ! -L "${src_root%/}/${cur}" ]; then
+        printf "%s\t%s\n" "$(mode_of "${src_root%/}/${cur}")" "$cur"
+      fi
+    fi
+  done
 }
 i=0
 for p in "$@"; do
   rel=${p#/}
   full="${src_root%/}/${rel}"
-  if [ -e "$full" ] || [ -L "$full" ]; then
-    printf "%s\000" "$rel" >> "$tmp_list"
-    cur="$rel"
-    while [ "${cur#*/}" != "$cur" ]; do
-      cur=${cur%/*}
-      if ! grep -Fxq -- "$cur" "$tmp_dirs"; then
-        printf "%s\n" "$cur" >> "$tmp_dirs"
-        if [ -d "${src_root%/}/${cur}" ] && [ ! -L "${src_root%/}/${cur}" ]; then
-          printf "%s\t%s\n" "$(mode_of "${src_root%/}/${cur}")" "$cur"
-        fi
+  if [ -d "$full" ] && [ ! -L "$full" ]; then
+    find "$full" \( -type f -o -type l \) ! -name .DS_Store -print > "$tmp_found"
+    if [ ! -s "$tmp_found" ]; then
+      if [ "$i" -lt "$def_count" ]; then
+        printf "anywhere-extract-extra: 跳过源端为空的可选目录: %s\n" "$p" >&2
+      else
+        printf "anywhere-extract-extra: 显式指定的额外目录不包含普通文件或软链: %s\n" "$p" >&2
+        exit 1
       fi
-    done
+    else
+      while IFS= read -r entry; do
+        sub_rel=${entry#"${src_root%/}/"}
+        printf "%s\000" "$sub_rel" >> "$tmp_list"
+        record_parents "$sub_rel"
+      done < "$tmp_found"
+    fi
+  elif [ -e "$full" ] || [ -L "$full" ]; then
+    printf "%s\000" "$rel" >> "$tmp_list"
+    record_parents "$rel"
   elif [ "$i" -lt "$def_count" ]; then
     printf "anywhere-extract-extra: 跳过源端不存在的可选路径: %s\n" "$p" >&2
   else
@@ -304,7 +324,8 @@ sh_quote() {
 }
 
 stage_dir=$(mktemp -d)
-trap 'chmod -R u+w "$stage_dir" 2>/dev/null || true; rm -rf "$stage_dir"' EXIT
+modes_file=$(mktemp)
+trap 'find "$stage_dir" -type d -exec chmod u+w {} + 2>/dev/null || true; rm -rf "$stage_dir" "$modes_file"' EXIT
 chmod 755 "$stage_dir"
 
 run_stream() {
@@ -312,7 +333,7 @@ run_stream() {
     sh -c "$extract_script" _ "$source_root" "$def_count" ${all_paths[@]+"${all_paths[@]}"}
   else
     local ssh_target="$target" remote_cmd p
-    local -a ssh_opts=(-o UserKnownHostsFile=/dev/null -o StrictHostKeyChecking=no -o LogLevel=ERROR)
+    local -a ssh_opts=(-o LogLevel=ERROR)
     [[ "$ssh_target" == *@* ]] || ssh_target="root@${ssh_target}"
     [[ -n "$ssh_port" ]] && ssh_opts+=(-p "$ssh_port")
     remote_cmd="sh -c $(sh_quote "$extract_script") _ / $(sh_quote "$def_count")"
@@ -324,32 +345,19 @@ run_stream() {
 }
 
 run_stream | {
-  dir_modes=()
   seen_end=false
   while IFS= read -r line; do
     if [[ -z "$line" ]]; then
       seen_end=true
       break
     fi
-    dir_modes+=("$line")
+    printf '%s\n' "$line" >> "$modes_file"
   done
   [[ "$seen_end" == true ]] || exit 1
   tar -C "$stage_dir" -xpf -
-  for ((i = ${#dir_modes[@]} - 1; i >= 0; i--)); do
-    item="${dir_modes[$i]}"
-    mode="${item%%$'\t'*}"
-    dir_rel="${item#*$'\t'}"
-    if [[ -d "$stage_dir/$dir_rel" && ! -L "$stage_dir/$dir_rel" ]]; then
-      chmod "$mode" "$stage_dir/$dir_rel"
-    fi
-  done
 }
 
-for sys_dir in etc etc/ssh etc/rancher etc/rancher/node var var/lib; do
-  if [[ -d "$stage_dir/$sys_dir" && ! -L "$stage_dir/$sys_dir" ]]; then
-    chmod 755 "$stage_dir/$sys_dir"
-  fi
-done
+find "$stage_dir" -type d -exec chmod u+w {} +
 
 if [[ -d "$out_dir" ]]; then
   chmod go-w "$out_dir"
@@ -357,3 +365,17 @@ else
   install -d -m 755 "$out_dir"
 fi
 cp -a "$stage_dir"/. "$out_dir"/
+
+if [[ -s "$modes_file" ]]; then
+  while IFS=$'\t' read -r mode dir_rel; do
+    if [[ -d "$out_dir/$dir_rel" && ! -L "$out_dir/$dir_rel" ]]; then
+      chmod "$mode" "$out_dir/$dir_rel"
+    fi
+  done < <(awk -F'\t' '{ t = $2; n = gsub(/\//, "/", t); print n "\t" $0 }' "$modes_file" | sort -rn -k1,1 | cut -f2-)
+fi
+
+for sys_dir in etc etc/ssh etc/rancher etc/rancher/node var var/lib; do
+  if [[ -d "$out_dir/$sys_dir" && ! -L "$out_dir/$sys_dir" ]]; then
+    chmod 755 "$out_dir/$sys_dir"
+  fi
+done

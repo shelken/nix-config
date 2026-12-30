@@ -35,10 +35,11 @@ Lima 节点的数据盘按文件系统 label `lima-longhorn`（对应 Lima 附�
 
 1. **drain**：`kubectl drain <节点> --ignore-daemonsets --delete-emptydir-data`（控制面重装前确认 Flux 无进行中变更）
 2. **回滚点**：
-   - Lima：先在宿主 `touch ~/.lima/<节点>/no-autostart` 再停机（防止自启动 agent 或卷挂载拉起虚拟机），用 `cp -c`（APFS 克隆）备份 `vz` 实例目录的 `disk`、`vz-efi`、`vz-identifier`、`cidata.iso`、`cloud-config.yaml`，用 `cp -P` 保留 `lima.yaml` 软链（`sakamoto-k8s` 另含 `~/.lima/_disks/longhorn/datadisk`）
+   - Lima：先在宿主 `touch ~/.lima/<节点>/no-autostart` 再停机（防止自启动 agent 或卷挂载拉起虚拟机），用 `cp -c`（APFS 克隆）备份 `vz` 实例目录的 `disk`、`vz-efi`、`vz-identifier`、`cidata.iso`、`cloud-config.yaml`，用 `cp -P` 保留 `lima.yaml` 软链（`sakamoto-k8s` 另含 `~/.lima/_disks/longhorn/datadisk`），备份完成后重新 `limactl start --tty=false <节点>`
    - PVE：必须先 `qm shutdown <vmid>` 再 `qm snapshot <vmid> <名字>` 后启动；运行中快照冻结文件系统会与同盘 Longhorn 副本死锁
 3. **准备随装目录** `$EXTRA`（权限规则见 [VPS 指南](../../docs/user-guide/05-vps.md)；`/var/lib/sops-nix/key.txt` 会由 `anywhere::install` 自动从 `age.yaml` 注入），推荐用 `just anywhere::extract-extra` 按声明的持久化白名单提取并自动过滤旧机未受管残留密钥，再执行两阶段安装（在 `nix develop` 中运行，不手写 nixos-anywhere 参数）：
    ```bash
+   EXTRA=$(mktemp -d)
    just anywhere::extract-extra <节点> <节点 IP> "$EXTRA"
    just anywhere::kexec <节点> <节点 IP>           # 阶段一：不碰磁盘，卡重连 Ctrl-C，核对 lsblk 与 MAC
    just anywhere::install <节点> <节点 IP> "$EXTRA"
