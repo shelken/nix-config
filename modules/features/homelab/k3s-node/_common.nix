@@ -49,6 +49,7 @@ in
     "/var/lib/rancher/k3s"
     "/var/lib/kubelet"
     "/var/lib/cni"
+    "/opt/cni/bin"
     "/var/lib/fluent-bit"
     "/var/mnt/local-hostpath"
     "/data/envoy-geoip"
