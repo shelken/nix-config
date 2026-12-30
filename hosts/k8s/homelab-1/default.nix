@@ -25,21 +25,19 @@ in
 
   sops.defaultSopsFile = mylib.mkSopsFile "hosts/homelab-1.yaml";
 
-  shelken.disko.device = "/dev/sda";
-  # 两者在同一块盘上：整盘重装（nixos-anywhere 默认模式）会连数据分区一起擦掉，先把数据导出
-  shelken.disko.rootSize = "80G";
-  shelken.disko.extraPartitions.longhorn = {
-    size = "100%";
-    content = {
-      type = "filesystem";
-      format = "ext4";
-      mountpoint = "/mnt/lima-longhorn";
-      # 分区缺席时照常开机，只拦住 k3s；否则进 emergency 模式，SSH 不可用
-      mountOptions = [
-        "nofail"
-        "x-systemd.device-timeout=30s"
-      ];
-    };
+  shelken.disko = {
+    device = "/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi0";
+    layout = "btrfs";
+  };
+  shelken.impermanence.enable = true;
+
+  fileSystems."/mnt/lima-longhorn" = {
+    label = "lima-longhorn";
+    fsType = "ext4";
+    options = [
+      "nofail"
+      "x-systemd.device-timeout=30s"
+    ];
   };
   boot.loader.efi.canTouchEfiVariables = true;
   services.qemuGuest.enable = true;

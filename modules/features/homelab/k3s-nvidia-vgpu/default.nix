@@ -89,5 +89,7 @@
       systemd.services.k3s.path = [
         (lib.getOutput "tools" config.hardware.nvidia-container-toolkit.package)
       ];
+
+      shelken.impermanence.directories = [ "/var/lib/nvidia" ];
     };
 }
