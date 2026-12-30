@@ -14,7 +14,15 @@
         _: server:
         lib.hm.mcp.transformMcpServer {
           inherit server;
-          exclude = [ "enabled" ];
+          extraTransforms = [
+            (
+              s:
+              s
+              // lib.optionalAttrs (s ? timeout && s.timeout != null) {
+                timeout = s.timeout * 1.0 / 1000;
+              }
+            )
+          ];
         }
       ) servers;
 
@@ -23,10 +31,7 @@
         lib.hm.mcp.transformMcpServer {
           inherit server;
           extraTransforms = [ lib.hm.mcp.addType ];
-          exclude = [
-            "description"
-            "enabled"
-          ];
+          exclude = [ "description" ];
         }
       ) servers;
     in
