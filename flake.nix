@@ -160,6 +160,10 @@
       url = "git+https://github.com/dmmulroy/anti-slop?ref=main&rev=63dbb09f73438e550a6991dc6d778f979ffbf183&shallow=1";
       flake = false;
     };
+    ast-grep-skill = {
+      url = "git+https://github.com/ast-grep/agent-skill?ref=main&rev=eeaf83b410a230308f611dccdb8c701c1c667e20&shallow=1";
+      flake = false;
+    };
     caldo-skills = {
       url = "git+https://github.com/caldoai/skills?ref=main&rev=d5b68dace378219890d821adb3685538e2c69b04&shallow=1";
       flake = false;

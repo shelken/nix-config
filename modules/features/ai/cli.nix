@@ -1,6 +1,5 @@
 {
   flake.modules.homeManager.ai.shelken.dev.tools = {
-    ast-grep = { };
     ctx7.mise = {
       name = "npm:ctx7";
       # renovate: datasource=npm depName=ctx7

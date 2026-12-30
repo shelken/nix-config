@@ -36,6 +36,25 @@
         "url": "https://github.com/dmmulroy/anti-slop"
       }
     },
+    "ast-grep-skill": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796921568,
+        "narHash": "sha256-ShhAUE04pn/Rj1L2B0z31fg6cO7V3vAzrYV8ub90QU4=",
+        "ref": "main",
+        "rev": "eeaf83b410a230308f611dccdb8c701c1c667e20",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/ast-grep/agent-skill"
+      },
+      "original": {
+        "ref": "main",
+        "rev": "eeaf83b410a230308f611dccdb8c701c1c667e20",
+        "shallow": true,
+        "type": "git",
+        "url": "https://github.com/ast-grep/agent-skill"
+      }
+    },
     "caldo-skills": {
       "flake": false,
       "locked": {
@@ -454,6 +473,7 @@
       "inputs": {
         "agent-sandbox": "agent-sandbox",
         "anti-slop": "anti-slop",
+        "ast-grep-skill": "ast-grep-skill",
         "caldo-skills": "caldo-skills",
         "catppuccin": "catppuccin",
         "comin": "comin",
