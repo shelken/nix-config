@@ -414,25 +414,6 @@
         "type": "github"
       }
     },
-    "obelisk-skill": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1798483236,
-        "narHash": "sha256-5F3Vt3qkX76YQ5Ovy1GcPqrK3cX0xQl2n0DdgQX7Knk=",
-        "ref": "main",
-        "rev": "d32d1b9494b9529b3f642397d4def36a7c1a5715",
-        "shallow": true,
-        "type": "git",
-        "url": "https://github.com/tommy0103/obelisk-skill"
-      },
-      "original": {
-        "ref": "main",
-        "rev": "d32d1b9494b9529b3f642397d4def36a7c1a5715",
-        "shallow": true,
-        "type": "git",
-        "url": "https://github.com/tommy0103/obelisk-skill"
-      }
-    },
     "openwrt-nix": {
       "flake": false,
       "locked": {
@@ -491,7 +472,6 @@
         "nixpkgs": "nixpkgs",
         "nixpkgs-darwin": "nixpkgs-darwin",
         "nixpkgs-vgpu": "nixpkgs-vgpu",
-        "obelisk-skill": "obelisk-skill",
         "openwrt-nix": "openwrt-nix",
         "rime-main": "rime-main",
         "secrets": "secrets",
