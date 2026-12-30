@@ -6,7 +6,11 @@
     self.modules.nixos.nix-niks3-upload
   ];
 
-  shelken.disko.device = "/dev/vda";
+  shelken.disko = {
+    device = "/dev/vda";
+    layout = "btrfs";
+  };
+  shelken.impermanence.enable = true;
 
   shelken.lima = {
     hostKey = myvars.limaUserKeys.yuuko;
