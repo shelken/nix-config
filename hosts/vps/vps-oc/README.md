@@ -11,7 +11,7 @@
 
 ## 首次装机（ARM：`nixos-anywhere` 两阶段安装）
 
-`vps-oc-arm` 内存充足，直接走 [just/anywhere.just](../../../just/anywhere.just) 原地切换为 NixOS（Ubuntu 初始镜像拦截直连 `root`，阶段一用 `ubuntu@<ip>` 触发免密 `sudo`）。阶段二 `just anywhere::install` 会自动从 `secrets.nix/sops/secrets/age.yaml` 注入主机私钥（`/var/lib/sops-nix/key.txt`），重装需保留 `tailscaled.state` 时再按需传入第 3 参数目录
+`vps-oc-arm` 内存充足，直接走 [just/anywhere.just](../../../just/anywhere.just) 原地切换为 NixOS（Ubuntu 初始镜像拦截直连 `root`，阶段一用 `ubuntu@<ip>` 触发免密 `sudo`）。阶段二 `just anywhere::install` 会自动从 `secrets.nix/sops/secrets/age.yaml` 注入主机私钥（`/persist/var/lib/sops-nix/key.txt`），重装需保留 `tailscaled.state` 等持久化状态时可先用 `just anywhere::extract-extra` 提取随装目录再作为第 3 参数传入
 
 ```bash
 # 阶段一：切入 kexec 安装环境（不碰磁盘；加 --remote-download 由 OCI 直下 kexec 镜像，ARM 过渡较慢，可用 OCI Serial Console 观察）
@@ -72,7 +72,7 @@ just deploy vps-oc-amd --builder <host>
 ## 服务与端口
 
 - 管理面统一由 `modules/profiles/vps.nix` 接管：自动经 `sops/secrets/tailscale.yaml` 加入 Tailscale（放行 `41641/udp`），关闭公网 SSH 放行，仅经 `tailscale0` 信任接口访问 SSH（端口 `60223`）
-- Hysteria2 运行在 `vps-oc-arm`（已从 `vps-oc-amd` 迁出），由 `modules/features/network/hysteria2.nix` 原生运行，监听 `10357/udp`，带宽上限 `200 mbps`，密码与自签证书由共享文件 `sops/secrets/vps.yaml` 解密注入（依赖机上 `/var/lib/sops-nix/key.txt`）
+- Hysteria2 运行在 `vps-oc-arm`（已从 `vps-oc-amd` 迁出），由 `modules/features/network/hysteria2.nix` 原生运行，监听 `10357/udp`，带宽上限 `200 mbps`，密码与自签证书由共享文件 `sops/secrets/vps.yaml` 解密注入（依赖机上 `/persist/var/lib/sops-nix/key.txt`）
 - `vps-oc-arm` 通过 `modules/features/homelab/k3s-remote-agent.nix` 经跨站 WireGuard（`wg0`，`10.99.0.2/30`，MTU 1420）以远程节点（标签 `node-type=remote`，污点 `node-type=remote:NoSchedule`）加入家庭 `home` 集群，直连源站拉取镜像，不启用 zram（仅保留零 swap 断言）；公网防火墙放行 `80/tcp`、`443/tcp`、`443/udp`（供集群内 `caddy-remote` `hostNetwork` 监听）、`27419/udp`（WireGuard）、`41641/udp`（Tailscale）及 Hysteria2 端口；同时在 nftables `wg-tailscale-guard` 表（raw 优先级）阻断经 `wg0` 进出的 Tailscale UDP 流量并断言禁止开启 `--accept-routes`，确保跨站 WireGuard 与 Tailscale 路径隔离
 - `vps-oc-arm` 已启用 `comin` 自动跟随 `main` 切换，依赖 `sops/secrets/comin.yaml` 解密渲染 `/run/secrets/rendered/nix-access-tokens.conf`；鉴权协议切换时的引导注意点见 [VPS 指南](../../../docs/user-guide/05-vps.md)
 - `vps-oc-amd` 不接入 `comin`：1c1g 规格不足以在本机稳定完成 `comin` 的 `nix eval` 与构建（易触发 OOM），统一由 `homelab-1` 构建并经 `just deploy vps-oc-amd` 推送

@@ -22,9 +22,10 @@
 
   shelken.disko = {
     device = "/dev/sda";
-    layout = "ext4";
+    layout = "btrfs";
     boot = "uefi";
   };
+  shelken.impermanence.enable = true;
 
   boot.loader = {
     systemd-boot.configurationLimit = 4;
