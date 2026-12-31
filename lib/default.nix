@@ -12,6 +12,7 @@ rec {
   deployNode = import ./deployNode.nix;
   deployRsLib = import ./deployRsLib.nix;
   macosSystem = import ./macosSystem.nix;
+  mkKexecInstaller = import ./kexecInstaller.nix;
   nixosSystem = import ./nixosSystem.nix;
   mkTasksLib = import ./tasks.nix;
   mkHomeManagerModule = import ./homeManagerModule.nix;

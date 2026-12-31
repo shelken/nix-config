@@ -19,6 +19,22 @@ let
       secretVars
       ;
   };
+  baseModules = [
+    self.modules.nixos.core
+    self.modules.nixos.server-minimal
+    ./base.nix
+  ];
+  kexecInstaller = mylib.mkKexecInstaller {
+    inherit
+      lib
+      mylib
+      myvars
+      specialArgs
+      ;
+    name = "hk1box";
+    system = pkgs.stdenv.hostPlatform.system;
+    modules = baseModules;
+  };
   usbSystem = mylib.nixosSystem {
     inherit
       inputs
@@ -30,10 +46,7 @@ let
     name = "hk1box";
     system = pkgs.stdenv.hostPlatform.system;
     withHomeManager = false;
-    nixos-modules = [
-      self.modules.nixos.core
-      self.modules.nixos.server-minimal
-      ./base.nix
+    nixos-modules = baseModules ++ [
       (
         {
           config,
@@ -72,4 +85,5 @@ in
       config = usbSystem.config;
     };
   });
+  system.build.kexecTarball = kexecInstaller.tarball;
 }
