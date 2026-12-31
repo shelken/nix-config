@@ -32,6 +32,7 @@ in
     device = "/dev/vda";
     layout = "btrfs";
     boot = "bios";
+    swapSize = "4G";
   };
 
   networking = {
