@@ -1,0 +1,159 @@
+exclude = [
+  "pi-context-prune",
+  "rpiv-todo-lean",
+  "pi-observational-memory",
+  "pi-preferred-thinking",
+]
+
+[tool_sets.readOnly]
+omp = "read, find, grep, glob, web_search"
+pi = "read,grep,find,ls,ffgrep,fffind,web_search,web_fetch,intercom"
+
+[tool_sets.commentSicko]
+omp = "read, find, grep, glob"
+pi = "read,grep,find,ls,ffgrep,fffind,intercom"
+
+[tool_sets.reviewer]
+omp = "read, find, grep, glob, bash, lsp, web_search, ast_grep"
+pi = "read,bash,grep,find,ls,ffgrep,fffind,web_search,web_fetch,intercom"
+
+[tool_sets.worker]
+omp = "read, edit, write, bash, eval, todo, grep, find, glob, lsp, ast_grep, web_search"
+pi = "read,bash,edit,write,grep,find,ls,ffgrep,fffind,web_search,web_fetch,intercom"
+
+[tool_sets.judge]
+omp = "read, find, grep, glob, web_search"
+pi = "read,grep,find,ls,ffgrep,fffind,web_search,web_fetch,intercom"
+
+[agents.comment-sicko]
+description = "Read-only comment reviewer: reports corpse comments, redundant narration, and workaround sermons; never edits product code"
+prompt = "comment-sicko"
+tools = "commentSicko"
+model = "@gemini-lite"
+
+[agents.judge]
+description = "Adjudicator for arena candidates and plan options: scores against a rubric and names a base; never reviews a diff or edits code"
+prompt = "judge"
+tools = "judge"
+model = "@judge"
+
+[agents.poteto-agent]
+description = "pstack poteto-mode execution agent: reads the poteto-mode skill first, then finishes the delegated task with full permissions"
+prompt = "poteto-agent"
+tools = "worker"
+model = "@task"
+omp_spawns = "*"
+
+[agents.reviewer]
+description = "Code review agent for quality, security, and correctness (read-only)"
+prompt = "reviewer"
+tools = "reviewer"
+model = "@reviewer"
+omp_spawns = "scout"
+omp_output_schema = "reviewer.output.yml"
+
+[agents.reviewer-agy]
+description = "Adversarial code reviewer (quality, security, correctness); read-only (agy)"
+prompt = "reviewer"
+tools = "reviewer"
+runner = "agy"
+model = "gemini-4-carbon"
+thinking = "high"
+
+[agents.reviewer-cc]
+description = "Adversarial code reviewer (quality, security, correctness); read-only (model role reviewer-cc)"
+prompt = "reviewer"
+tools = "reviewer"
+model = "@reviewer-cc"
+omp_spawns = "scout"
+omp_output_schema = "reviewer.output.yml"
+
+[agents.reviewer-ds]
+description = "Adversarial code reviewer (quality, security, correctness); read-only (model role reviewer-ds)"
+prompt = "reviewer"
+tools = "reviewer"
+model = "@reviewer-ds"
+omp_spawns = "scout"
+omp_output_schema = "reviewer.output.yml"
+
+[agents.reviewer-gemini]
+description = "Adversarial code reviewer (quality, security, correctness); read-only (model role reviewer-gemini)"
+prompt = "reviewer"
+tools = "reviewer"
+model = "@reviewer-gemini"
+omp_spawns = "scout"
+omp_output_schema = "reviewer.output.yml"
+
+[agents.reviewer-glm]
+description = "Adversarial code reviewer (quality, security, correctness); read-only (model role reviewer-glm)"
+prompt = "reviewer"
+tools = "reviewer"
+model = "@reviewer-glm"
+omp_spawns = "scout"
+omp_output_schema = "reviewer.output.yml"
+
+[agents.reviewer-gpt]
+description = "Adversarial code reviewer (quality, security, correctness); read-only (model role reviewer-gpt)"
+prompt = "reviewer"
+tools = "reviewer"
+model = "@reviewer-gpt"
+omp_spawns = "scout"
+omp_output_schema = "reviewer.output.yml"
+
+[agents.scout]
+description = "Read-only codebase exploration and broad pattern search; returns compressed context another agent can act on"
+prompt = "scout"
+tools = "readOnly"
+model = "@scout"
+
+[agents.scout-agy]
+description = "Read-only codebase exploration and broad pattern search; returns compressed context another agent can act on (agy)"
+prompt = "scout"
+tools = "readOnly"
+runner = "agy"
+model = "gemini-helium"
+thinking = "high"
+
+[agents.task]
+description = "General-purpose execution agent with full tool access; never use it for review, that is what the reviewers are for"
+prompt = "task"
+tools = "worker"
+model = "@task"
+
+[agents.task-agy]
+description = "General-purpose execution agent with full tool access (agy)"
+prompt = "task"
+tools = "worker"
+runner = "agy"
+model = "gemini-4-neon"
+thinking = "high"
+
+[agents.task-cc]
+description = "General-purpose execution agent with full tool access (model role task-cc)"
+prompt = "task"
+tools = "worker"
+model = "@reviewer-cc"
+
+[agents.task-ds]
+description = "General-purpose execution agent with full tool access (model role task-ds)"
+prompt = "task"
+tools = "worker"
+model = "@reviewer-ds"
+
+[agents.task-gemini]
+description = "General-purpose execution agent with full tool access (model role task-gemini)"
+prompt = "task"
+tools = "worker"
+model = "@gemini"
+
+[agents.task-glm]
+description = "General-purpose execution agent with full tool access (model role task-glm)"
+prompt = "task"
+tools = "worker"
+model = "@glm-flash"
+
+[agents.task-gpt]
+description = "General-purpose execution agent with full tool access (model role task-gpt)"
+prompt = "task"
+tools = "worker"
+model = "@gpt"

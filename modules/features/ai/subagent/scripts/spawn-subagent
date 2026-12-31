@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { readFileSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { runBuiltinChecks } from "./lib/checks.ts"
 import {
@@ -38,7 +38,7 @@ import { prepareEnv, runAgyHook } from "./lib/runners.ts"
 import { createTerminalBackend, detectBackend } from "./lib/terminals.ts"
 
 const entryScript = fileURLToPath(import.meta.url)
-const subCfg = loadSubagentConfig(dirname(entryScript))
+const subCfg = loadSubagentConfig()
 
 function usage(): void {
   console.log(`spawn-subagent - 在 Paseo、Herdr.app(hc)、旧 Herdr、Tern 或 Kitty 中启动与管理 pi / agy 子代理
@@ -67,8 +67,9 @@ function usage(): void {
   单个 agent 用单发；并发多个 agent 用 batch，禁止循环单发
 
 profile 与 model / thinking 覆盖:
-  - Pi profile 来自 ~/.pi/agent/agents/<profile>.md，默认 model/thinking 取自 ~/.omp/agent/config.yml
-  - agy profile 来自同目录 subagent-config.json 的 agyProfiles（base + model + thinking）
+  - profile 清单来自 ~/.pi/agent-subagent/config.toml（源头 modules/features/ai/subagent/config.toml）的 agents 条目
+  - Pi 默认 model/thinking 经 ~/.omp/agent/config.yml 的 modelRoles 解析，正文取自 ~/.pi/agent/agents/<prompt>.md
+  - agy profile 的 model/thinking 直接取自 config.toml 条目
   - 支持单发参数与 batch 顶层/条目覆盖（按字段独立生效：条目 > 顶层 > profile 默认）
   - Pi 传完整 provider/model 与档位（off|minimal|low|medium|high|xhigh|max）
   - agy 传基础模型 ID 与独立档位（无档位模型传 --thinking none）
@@ -418,7 +419,7 @@ async function cmdCheck(): Promise<void> {
   prepareEnv(subCfg.exclude)
   console.log("内置解析、健康门与收件箱自检通过")
   console.log(`派生 settings.json 就绪: ${join(SUB_HOME, "settings.json")}`)
-  console.log(`全局排除 exclude(subagent-config.json 统一生效): ${JSON.stringify(subCfg.exclude)}`)
+  console.log(`全局排除 exclude(config.toml 统一生效): ${JSON.stringify(subCfg.exclude)}`)
 
   const paseoId = process.env.PASEO_AGENT_ID?.trim()
   const isPaseo = Boolean(paseoId)
@@ -434,7 +435,9 @@ async function cmdCheck(): Promise<void> {
   }
 
   let agyErrors = 0
-  for (const name of Object.keys(subCfg.agyProfiles)) {
+  for (const name of Object.entries(subCfg.agents)
+    .filter(([, a]) => (a.runner ?? "pi") === "agy")
+    .map(([name]) => name)) {
     const r = resolveAgent(name, subCfg)
     if ("error" in r) {
       agyErrors++

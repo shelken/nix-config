@@ -6,20 +6,7 @@
       ...
     }:
     let
-      readOnlyOmpTools = "read, find, grep, glob, web_search";
-      readOnlyPiTools = "read,grep,find,ls,ffgrep,fffind,web_search,web_fetch,intercom";
-
-      commentSickoOmpTools = "read, find, grep, glob";
-      commentSickoPiTools = "read,grep,find,ls,ffgrep,fffind,intercom";
-
-      reviewerOmpTools = "read, find, grep, glob, bash, lsp, web_search, ast_grep";
-      reviewerPiTools = "read,bash,grep,find,ls,ffgrep,fffind,web_search,web_fetch,intercom";
-
-      workerOmpTools = "read, edit, write, bash, eval, todo, grep, find, glob, lsp, ast_grep, web_search";
-      workerPiTools = "read,bash,edit,write,grep,find,ls,ffgrep,fffind,web_search,web_fetch,intercom";
-
-      judgeOmpTools = "read, find, grep, glob, web_search";
-      judgePiTools = "read,grep,find,ls,ffgrep,fffind,web_search,web_fetch,intercom";
+      subCfg = builtins.fromTOML (builtins.readFile ../subagent/config.toml);
 
       ompBundledAgents = [
         "task"
@@ -30,111 +17,54 @@
         "seance"
       ];
 
-      variants = [
-        "gemini"
-        "ds"
-        "glm"
-        "gpt"
-        "cc"
-      ];
+      promptDir = ./prompts;
 
-      variantCategories = [
-        "reviewer"
-        "task"
-      ];
-
-      baseAgents = {
-        task = {
-          description = "General-purpose execution agent with full tool access; never use it for review, that is what the reviewers are for";
-          variantDescription = "General-purpose execution agent with full tool access";
-          ompTools = workerOmpTools;
-          piTools = workerPiTools;
-          body = ./prompts/task.md;
-        };
-
-        scout = {
-          description = "Read-only codebase exploration and broad pattern search; returns compressed context another agent can act on";
-          ompTools = readOnlyOmpTools;
-          piTools = readOnlyPiTools;
-          body = ./prompts/scout.md;
-        };
-
-        reviewer = {
-          description = "Code review agent for quality, security, and correctness (read-only)";
-          variantDescription = "Adversarial code reviewer (quality, security, correctness); read-only";
-          ompTools = reviewerOmpTools;
-          ompSpawns = "scout";
-          piTools = reviewerPiTools;
-          body = ./prompts/reviewer.md;
-          extraFrontmatter = [ reviewerOutputSchema ];
-        };
-
-        judge = {
-          description = "Adjudicator for arena candidates and plan options: scores against a rubric and names a base; never reviews a diff or edits code";
-          ompTools = judgeOmpTools;
-          piTools = judgePiTools;
-          body = ./prompts/judge.md;
-          modelRole = "judge";
-        };
-
-        poteto-agent = {
-          description = "pstack poteto-mode execution agent: reads the poteto-mode skill first, then finishes the delegated task with full permissions";
-          ompTools = workerOmpTools;
-          ompSpawns = "*";
-          piTools = workerPiTools;
-          body = ./prompts/poteto-agent.md;
-        };
-
-        comment-sicko = {
-          description = "Read-only comment reviewer: reports corpse comments, redundant narration, and workaround sermons; never edits product code";
-          ompTools = commentSickoOmpTools;
-          piTools = commentSickoPiTools;
-          body = ./prompts/comment-sicko.md;
-        };
-      };
-
-      generatedVariants = builtins.listToAttrs (
-        lib.concatMap (
-          cat:
-          map (
-            v:
-            let
-              base = baseAgents.${cat};
-              name = "${cat}-${v}";
-            in
-            lib.nameValuePair name (
-              lib.removeAttrs base [ "variantDescription" ]
-              // {
-                description = "${base.variantDescription or base.description} (model role ${name})";
-                modelRole = "reviewer-${v}";
-              }
-            )
-          ) variants
-        ) variantCategories
-      );
-
-      agentsCommon = baseAgents // generatedVariants;
+      agents = lib.mapAttrs (
+        name: a:
+        let
+          runner = a.runner or "pi";
+          promptPath = promptDir + "/${a.prompt}.md";
+        in
+        assert lib.assertMsg (runner == "pi" || runner == "agy") "agent '${name}' 的 runner 必须是 pi 或 agy";
+        assert lib.assertMsg (subCfg.tool_sets ? ${a.tools}) "agent '${name}' 引用了不存在的 tool_sets.${a.tools}";
+        assert lib.assertMsg (builtins.pathExists promptPath)
+          "agent '${name}' 引用的 prompt '${a.prompt}.md' 不存在";
+        a
+        // {
+          inherit runner promptPath;
+          toolSet = subCfg.tool_sets.${a.tools};
+        }
+      ) subCfg.agents;
 
       # description 用 JSON 字符串输出（合法的 YAML 双引号串）：值里的 ": " 否则会让 YAML 解析失败。
       mkPiAgent = name: a: {
         name = "${name}.md";
         path = pkgs.writeText "${name}.md" (
-          lib.concatStringsSep "\n" [
-            "---"
-            "description: ${builtins.toJSON a.description}"
-            "role: ${a.modelRole or name}"
-            "tools: ${a.piTools}"
-            "---"
-            ""
-            (builtins.readFile a.body)
-          ]
+          lib.concatStringsSep "\n" (
+            [
+              "---"
+              "description: ${builtins.toJSON a.description}"
+            ]
+            ++ lib.optionals (a.runner == "pi") [ "role: ${lib.removePrefix "@" a.model}" ]
+            ++ lib.optionals (a.runner == "agy") (
+              [
+                "runner: agy"
+                "model: ${a.model}"
+              ]
+              ++ lib.optional (a ? thinking) "thinking: ${a.thinking}"
+            )
+            ++ [
+              "tools: ${a.toolSet.pi}"
+              "---"
+              ""
+              (builtins.readFile a.promptPath)
+            ]
+          )
           + "\n"
         );
       };
 
-      piAgentsDir = pkgs.linkFarm "pi-agents" (lib.mapAttrsToList mkPiAgent agentsCommon);
-
-      reviewerOutputSchema = lib.removeSuffix "\n" (builtins.readFile ./reviewer.output.yml);
+      piAgentsDir = pkgs.linkFarm "pi-agents" (lib.mapAttrsToList mkPiAgent agents);
 
       mkOmpAgent = name: a: {
         name = "${name}.md";
@@ -144,22 +74,26 @@
               "---"
               "name: ${name}"
               "description: ${a.description}"
-              "tools: ${a.ompTools}"
+              "tools: ${a.toolSet.omp}"
             ]
-            ++ lib.optional ((a.ompSpawns or null) != null) "spawns: ${a.ompSpawns}"
-            ++ [ "model: @${a.modelRole or name}" ]
-            ++ (a.extraFrontmatter or [ ])
+            ++ lib.optional (a ? omp_spawns) "spawns: ${a.omp_spawns}"
+            ++ [ "model: ${a.model}" ]
+            ++ lib.optional (a ? omp_output_schema) (
+              lib.removeSuffix "\n" (builtins.readFile (./. + "/${a.omp_output_schema}"))
+            )
             ++ [
               "---"
               ""
-              (builtins.readFile a.body)
+              (builtins.readFile a.promptPath)
             ]
           )
           + "\n"
         );
       };
 
-      ompAgents = builtins.removeAttrs agentsCommon ompBundledAgents;
+      ompAgents = builtins.removeAttrs (lib.filterAttrs (
+        _: a: a.runner != "agy"
+      ) agents) ompBundledAgents;
       ompAgentsDir = pkgs.linkFarm "omp-agents" (lib.mapAttrsToList mkOmpAgent ompAgents);
     in
     {
