@@ -1,5 +1,9 @@
 { pkgs, ... }:
 {
+  uci.packages = [
+    "luci-i18n-argon-config-zh-cn"
+    "luci-theme-argon"
+  ];
   uci.packageSources.localPackages = [
     "${pkgs.fetchurl {
       url = "https://github.com/52Lxcloud/luci-theme-lxinwrt/releases/download/v1.0.0/luci-theme-lxinwrt-1.0.0-r1.apk";
