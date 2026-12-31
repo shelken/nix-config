@@ -26,36 +26,21 @@ done
 
 [[ $target == *@* ]] || target="root@${target}"
 
-has_custom_kexec=$(nix eval --json ".#nixosConfigurations.${host}.config.system.build" --apply 'b: b ? kexecTarball')
-if [[ "$has_custom_kexec" == "true" ]]; then
+if [[ $(nix eval --json ".#nixosConfigurations.${host}.config.system.build" --apply 'b: b ? kexecBoot') == "true" ]]; then
   if ((remote_download)); then
-    echo "anywhere-kexec: ${host} 使用主机声明的 system.build.kexecTarball（已在目标机构建，忽略 --remote-download）" >&2
+    echo "anywhere-kexec: ${host} 使用 system.build.kexecBoot（已在目标机构建，忽略 --remote-download）" >&2
   fi
-  kexec_drv=$(nix eval --raw ".#nixosConfigurations.${host}.config.system.build.kexecTarball.drvPath")
-  echo "anywhere-kexec: 向 ${target} 推送派生并构建定制 kexec 镜像..." >&2
-  nix copy --derivation --no-check-sigs --to "ssh://${target}" "$kexec_drv"
-  tarball=$(ssh "$target" bash -s -- "$kexec_drv" <<'EOF'
+  kexec_boot=$(nix build --no-link --print-out-paths \
+    --eval-store auto --store "ssh-ng://${target}" \
+    ".#nixosConfigurations.${host}.config.system.build.kexecBoot")
+  echo "anywhere-kexec: 触发 ${target} 执行 ${kexec_boot}..." >&2
+  ssh "$target" bash -s -- "$kexec_boot" <<'EOF'
 set -euo pipefail
-nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths "${1}^*" | head -n1
+if [ "$(id -u)" -ne 0 ]; then
+  exec sudo "$1"
+fi
+exec "$1"
 EOF
-  )
-  [[ -n "$tarball" ]] || {
-    echo "anywhere-kexec: 目标机未返回 kexecTarball 输出路径" >&2
-    exit 1
-  }
-  echo "anywhere-kexec: 触发 ${target} 执行 ${tarball}..." >&2
-  out=$(ssh "$target" bash -s -- "$tarball" <<'EOF' 2>&1 || true
-set -euo pipefail
-tmp=$(mktemp -d)
-tar -xf "$1" -C "$tmp"
-setsid --wait "$tmp/kexec/run" --kexec-extra-flags '-c' 2>&1 | tee "$tmp/nixos-anywhere.log"
-EOF
-  )
-  printf '%s\n' "$out"
-  if ! grep -q 'machine will boot into nixos' <<<"$out"; then
-    echo "anywhere-kexec: kexec 未确认进入启动阶段，请检查上方日志" >&2
-    exit 1
-  fi
   exit 0
 fi
 

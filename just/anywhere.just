@@ -8,7 +8,7 @@ kexec-cache *args:
 # 与 flake 的 systemd 同一发布线：disko 用目标系统的 udevadm settle，安装环境太旧时分区链接来不及出现（见 hosts/vps/vps-cc/README.md）
 kexecRelease := "nixos-26.05"
 
-[doc('阶段一：把目标 kexec 进安装环境，磁盘不动；主机声明 system.build.kexecTarball 时在目标机构建并启动，否则拉通用镜像；target 可带用户前缀（默认 root@）；加 --remote-download 由目标机直下；卡重连时 Ctrl-C')]
+[doc('阶段一：把目标 kexec 进安装环境，磁盘不动；主机声明 system.build.kexecBoot 时在目标机构建并执行，否则拉通用镜像；target 可带用户前缀（默认 root@）；加 --remote-download 由目标机直下；卡重连时 Ctrl-C')]
 kexec host target *args:
     @KEXEC_RELEASE={{ kexecRelease }} {{ justfile_directory() }}/utils/script/just/anywhere-kexec.sh "$@"
 
