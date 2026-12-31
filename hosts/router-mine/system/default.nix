@@ -7,6 +7,7 @@
     ./ntp.nix
     ./system.nix
     ./sysupgrade.nix
+    ./theme.nix
     ./watchcat.nix
   ];
 }
