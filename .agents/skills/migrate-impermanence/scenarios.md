@@ -2,43 +2,48 @@
 
 ## 宿主与数据盘
 
-- **Lima**：确认宿主、实例路径和实际磁盘文件。先用 `df` 与 `realpath` 核对实例目录和 `~/.lima/_disks` 是否位于同一文件系统；`~/.lima/_disks` 软链指向外置盘时，跨卷 `cp -c` 会静默退回物理复制并占满内置盘，需在各自所在卷内调用同卷克隆（如 `clonefile(2)`）并核对可用空间未骤降。先防止自动拉起，停机后克隆系统盘、EFI 状态与实例配置，记录原软链。按节点手册隔离 Longhorn 附加盘；首次启动业务前恢复声明配置和盘位，确认挂载后恢复自动启动。克隆与源盘共用介质，宿主盘故障时需另有副本
-- **PVE**：把 VM 配置中的槽位、卷 ID、来宾稳定路径和挂载点对应起来。保留旧盘时先确认新盘可独立引导。迁移稀疏文件使用支持 `--sparse` 的归档方式。旧盘清理前核对所有 VM、容器和快照引用、打开计数、当前引导顺序及业务健康。`qm disk unlink` 对 `unusedN` 会直接物理删除。LVM thin 按池实际用量变化报告回收空间
-- **厂商 eMMC**：按 [HK1 Box 救援与备份](../../../hosts/hk1box/README.md) 核对实机 MPT、环境区与分区边界，备份引导区和硬件启动分区，验证救援 U 盘。引导区副本只覆盖引导数据。核对销毁脚本的实际写入范围，出现重叠时停在抹盘前
+- **Lima**：回滚点（`no-autostart` 与 APFS 克隆）及 Longhorn 附加盘隔离流程见 [k8s 节点手册](../../../hosts/k8s/README.md)。先用 `df` 与 `realpath` 核对实例目录和 `~/.lima/_disks` 是否位于同一文件系统；`~/.lima/_disks` 软链指向外置盘时，跨卷 `cp -c` 会静默退回物理复制并占满内置盘，需在各自所在卷内调用同卷克隆（如 `clonefile(2)`）并核对可用空间未骤降。APFS 克隆与源盘共用宿主盘，宿主盘故障风险需另有副本
+- **PVE**：停机快照与同盘 `tar --sparse` 中转流程见 [k8s 节点手册](../../../hosts/k8s/README.md)。保留旧盘时先确认新盘可独立引导。清理旧盘前核对所有 VM、容器、快照引用、打开计数、当前引导顺序及业务健康；`qm disk unlink` 对 `unusedN` 会直接物理删除；LVM thin 按池实际用量变化确认回收空间
+- **厂商 eMMC**：MPT 偏移、eMMC 前段与硬件引导分区备份、救援 U 盘流程见 [hk1box 手册](../../../hosts/hk1box/README.md)。抹盘前核对 disko 实际写入范围，与厂商保留区重叠时立即停步
 
 ## 切换与连接
 
-- [kexec 入口](../../../utils/script/just/anywhere-kexec.sh) 优先使用主机的 `system.build.kexecBoot`。依赖定制设备树的设备先验证无损切入与返回，再安排重装。通用镜像可在远端带宽更合适时追加 `--remote-download`
-- 经 Tailscale 切入后，安装环境使用直连地址。保留原系统的 `known_hosts`，临时主机密钥仅用于已核实身份的安装会话。出现 `Too many authentication failures` 时用 `IdentitiesOnly=yes` 指定对应公钥，保留现有 agent 会话
-- 网口亮但 SSH 不通时，先从路由器核对链路、邻居解析和 ICMP，再查控制台与内核日志。区分物理链路恢复、PHY 挂接失败和系统仍在启动。安装环境失联时先恢复可观测性，避免重复发起切换
+- [kexec 入口](../../../utils/script/just/anywhere-kexec.sh) 优先在目标机构建主机的 `system.build.kexecBoot`；依赖定制 `dtb` 的 ARM 设备先在有救援 U 盘兜底时验证无损切入与返回，不盲用通用 `aarch64` 镜像。远端机房带宽优于本机上行时追加 `--remote-download`（或用 `kexec-cache.sh --url` 在目标机直下）
+- 经 Tailscale 触发 `kexec` 时，`nixos-anywhere` 会按原地址轮询重连并超时；安装环境无 Tailscale，直接转连公网或局域网 IP 端口 `22`
+- SSH 提示 `Too many authentication failures` 时，从 `ssh-agent` 导出对应公钥到临时 `.pub` 文件并配合 `-o IdentitiesOnly=yes` 使用，不清空现有 `SSH_AUTH_SOCK`
+- 网口亮但 SSH 不通时，先从路由器核对链路、邻居解析与 ICMP，再查串口或带外控制台日志，确认状态后再决定是否重试切换
 
 ## 小内存构建
 
-内存不超过 2 GiB 且在安装环境远程构建时，分区后检查 `/mnt` 是可写 Btrfs、可用空间足够，以下临时路径均未占用。仅在安装环境执行，逐条检查退出状态
+内存 `≤ 2G` 且在安装环境远程构建时，`disko` 后检查 `/mnt` 为可写 Btrfs 且空间充足，挂临时 swapfile 并将 `nix-daemon` 的 `TMPDIR` 挪至磁盘（`/etc/systemd/system` 为只读，须写 `/run/systemd/system/`）
 
 ```bash
 btrfs filesystem mkswapfile --size 4G /mnt/swapfile
-chmod 0600 /mnt/swapfile
-swapon /mnt/swapfile
+chmod 0600 /mnt/swapfile && swapon /mnt/swapfile
 mkdir -m 1777 /mnt/tmp
 mkdir -p /run/systemd/system/nix-daemon.service.d
 printf '[Service]\nEnvironment=TMPDIR=/mnt/tmp\n' > /run/systemd/system/nix-daemon.service.d/migration.conf
-systemctl daemon-reload
-systemctl restart nix-daemon.socket nix-daemon.service
-swapon --show
-systemctl show nix-daemon.service -p Environment
+systemctl daemon-reload && systemctl restart nix-daemon.socket nix-daemon.service
+swapon --show && systemctl show nix-daemon.service -p Environment
 ```
 
-确认 swap 已启用且 daemon 使用磁盘临时目录。安装完成、构建进程退出后撤销本次 drop-in，重新加载并重启 daemon。`swapoff /mnt/swapfile` 成功后再删除该文件。仅用 `rmdir /mnt/tmp` 清空目录项，遇到非空目录先核实内容
+安装完成、构建退出后撤销 `migration.conf` 并重新加载重启 `nix-daemon`，`swapoff /mnt/swapfile && rm /mnt/swapfile`，最后仅用 `rmdir /mnt/tmp`（遇到非空目录先核实内容）
 
 ## 属主与访问
 
-- Mac 中转目录的 UID/GID 属于 Mac。手工传输仅含 root 文件的归档时，在目标端以 root 使用 `tar --no-same-owner` 解包。多属主数据从源系统保留数值映射，依据目标 `/etc/passwd`、`/etc/group` 和服务声明逐项恢复
-- 服务目录和内部文件分别检查。目录属主正确后，旧缓存仍可能只允许 root 写入。订阅内容不变时更新器可能跳过替换。参考 [sing-box 规则](../../../hosts/hk1box/sing-box.nix)：配置单独修属组，递归范围限于服务独占缓存，订阅 URL 只给 root。以服务身份验证实际读写权限
-- `DynamicUser` 配合 `StateDirectory` 时持久化 `/var/lib/private/<服务>`，由 systemd 管理映射。启动后检查服务是否能访问状态，避免将宿主视角下的 `nobody` 写死为服务用户
+- 在 macOS 上手工通过 `tar` 管道传仅含 root 文件的归档时，发送端加 `--owner=0 --group=0` 或目标端以 root 用 `tar --no-same-owner` 解包，避免 Mac 的 `501:20` 属主破坏 `sshd` 的 `StrictModes`。多属主数据从源系统保留数值属主，对照目标 `/etc/passwd`、`/etc/group` 与服务声明恢复
+- `--extra-files` 默认以 root 解包，目录属主正确后旧缓存文件仍可能只允许 root 写（参考 [sing-box.nix](../../../hosts/hk1box/sing-box.nix)：配置单独修属组、仅对服务独占缓存递归修属主、订阅 URL 只给 root）。以目标服务身份验证读写权限
+- `DynamicUser` 配合 `StateDirectory` 时持久化 `/var/lib/private/<服务>`，由 systemd 管理映射，不要把宿主视角下的 `nobody` 写死为服务用户
 
 ## 引导与救援
 
-- **UEFI**：核对 ESP 确实挂在目标 `/boot`、引导文件和固件启动入口对应本次安装。**extlinux**：按 `extlinux.conf` 所在目录解析相对路径，核对 `LINUX`、`INITRD`、`FDT` 与 `APPEND init=`
-- **BIOS + GRUB**：`/boot` 必须在独立分区或 `@boot`。检查 `grub.cfg` 中的实际路径及 `grub/i386-pc/normal.mod`。若 `/boot` 跟随 `@root`，首次开机成功后仍可能在下一次回滚进入救援模式
-- **GRUB 救援**：用 `ls` 找到实际磁盘、分区和含 `normal.mod` 的旧根。令 `root` 指向该分区，`prefix` 指向该旧根的 `boot/grub`，执行 `insmod normal`、`normal`。在菜单按 `e` 将内核和 initrd 的旧 `/@root/boot/` 前缀换成对应的 `/@old_roots/<目录>/boot/`，按 F10 临时启动。恢复持久 `/boot` 挂载及修正后的配置，重装引导后重新做两次启动验收
+- **extlinux**：按 `extlinux.conf` 所在目录核对 `LINUX`、`INITRD`、`FDT` 与 `APPEND init=` 指向本次安装的 eMMC store（命令见 [hk1box 手册](../../../hosts/hk1box/README.md)）
+- **BIOS + GRUB**：确认 `/mnt/boot/grub/grub.cfg` 指向独立分区或 `/@boot` 且 `/mnt/boot/grub/i386-pc/normal.mod` 存在；若 `/boot` 留在易失 `@root` 内，首次开机后下一次回滚会进救援模式
+- **GRUB 救援**：首次回滚若停在 `grub rescue>` 报 `/@root/boot/grub/i386-pc/normal.mod not found`，用 `ls (hd0,gpt2)/@old_roots/` 找到快照目录名，执行以下命令临时启动
+  ```text
+  set root=(hd0,gpt2)
+  set prefix=(hd0,gpt2)/@old_roots/<快照>/boot/grub
+  insmod normal
+  normal
+  ```
+  在菜单按 `e` 将 `linux`、`initrd` 两行的 `/@root/boot/` 改为 `/@old_roots/<快照>/boot/` 后按 `F10` 启动。进系统后补建并挂载 `@boot`、部署修正配置，再执行 `NIXOS_INSTALL_BOOTLOADER=1 /run/current-system/bin/switch-to-configuration boot` 重装引导并重做两次启动验收
