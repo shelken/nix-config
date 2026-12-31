@@ -73,7 +73,15 @@ export function loadSubagentConfig(configPath = SUBAGENT_CONFIG_PATH): SubagentC
   }
   const agents: Record<string, AgentConfigEntry> = {}
   for (const [name, entry] of Object.entries(rawAgents as Record<string, AgentConfigEntry>)) {
-    agents[name.toLowerCase()] = entry
+    const key = name.toLowerCase()
+    const runner = entry.runner ?? "pi"
+    if (runner === "pi" && entry.model !== `@${key}`) {
+      throw new CliError(
+        "config",
+        `agent '${key}' 的 model 必须是同名 '@${key}'，当前为 '${String(entry.model)}'`,
+      )
+    }
+    agents[key] = entry
   }
   return {
     exclude: raw.exclude as string[],

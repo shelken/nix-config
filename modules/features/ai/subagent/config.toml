@@ -29,13 +29,13 @@ pi = "read,grep,find,ls,ffgrep,fffind,web_search,web_fetch,intercom"
 description = "Read-only advisor for second opinions on a single plan, design tradeoff, or stuck problem; never edits code or reviews diffs for merge"
 prompt = "advisor"
 tools = "readOnly"
-model = "@gemini-max"
+model = "@advisor"
 
 [agents.comment-sicko]
 description = "Read-only comment reviewer: reports corpse comments, redundant narration, and workaround sermons; never edits product code"
 prompt = "comment-sicko"
 tools = "commentSicko"
-model = "@gemini-lite"
+model = "@comment-sicko"
 
 [agents.judge]
 description = "Adjudicator for arena candidates and plan options: scores against a rubric and names a base; never reviews a diff or edits code"
@@ -47,7 +47,7 @@ model = "@judge"
 description = "pstack poteto-mode execution agent: reads the poteto-mode skill first, then finishes the delegated task with full permissions"
 prompt = "poteto-agent"
 tools = "worker"
-model = "@task"
+model = "@poteto-agent"
 omp_spawns = "*"
 
 [agents.reviewer]
@@ -138,28 +138,28 @@ thinking = "high"
 description = "General-purpose execution agent with full tool access (model role task-cc)"
 prompt = "task"
 tools = "worker"
-model = "@reviewer-cc"
+model = "@task-cc"
 
 [agents.task-ds]
 description = "General-purpose execution agent with full tool access (model role task-ds)"
 prompt = "task"
 tools = "worker"
-model = "@reviewer-ds"
+model = "@task-ds"
 
 [agents.task-gemini]
 description = "General-purpose execution agent with full tool access (model role task-gemini)"
 prompt = "task"
 tools = "worker"
-model = "@gemini"
+model = "@task-gemini"
 
 [agents.task-glm]
 description = "General-purpose execution agent with full tool access (model role task-glm)"
 prompt = "task"
 tools = "worker"
-model = "@glm-flash"
+model = "@task-glm"
 
 [agents.task-gpt]
 description = "General-purpose execution agent with full tool access (model role task-gpt)"
 prompt = "task"
 tools = "worker"
-model = "@gpt"
+model = "@task-gpt"

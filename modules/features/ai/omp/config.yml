@@ -31,6 +31,14 @@ modelRoles:
   reviewer-cc: "@claude"
   reviewer: "@reviewer-gemini"
   judge: "@gemini-max"
+  advisor: "@gpt:high"
+  comment-sicko: "@gemini-lite"
+  poteto-agent: "@task"
+  task-cc: "@reviewer-cc"
+  task-ds: "@reviewer-ds"
+  task-gemini: "@gemini"
+  task-glm: "@glm-flash"
+  task-gpt: "@gpt"
   vision: "@gpt-lite"
   commit: mp/workbuddy/hy4.1-flash:high
   tiny: mp/workbuddy/hy4.1-flash:high

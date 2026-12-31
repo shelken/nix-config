@@ -26,6 +26,9 @@
           promptPath = promptDir + "/${a.prompt}.md";
         in
         assert lib.assertMsg (runner == "pi" || runner == "agy") "agent '${name}' 的 runner 必须是 pi 或 agy";
+        assert lib.assertMsg (
+          runner != "pi" || a.model == "@${name}"
+        ) "agent '${name}' 的 model 必须是同名 '@${name}'，当前为 '${a.model}'";
         assert lib.assertMsg (subCfg.tool_sets ? ${a.tools}) "agent '${name}' 引用了不存在的 tool_sets.${a.tools}";
         assert lib.assertMsg (builtins.pathExists promptPath)
           "agent '${name}' 引用的 prompt '${a.prompt}.md' 不存在";
