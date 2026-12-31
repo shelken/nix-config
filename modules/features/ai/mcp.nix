@@ -37,6 +37,11 @@
     in
     {
       config = lib.mkIf (servers != { }) {
+        assertions = lib.mapAttrsToList (name: server: {
+          assertion = (server.timeout or null) == null || server.timeout >= 1000;
+          message = "programs.mcp.servers.${name}.timeout 必须 >= 1000 毫秒：Claude Code 下限 1000，pi 要求 > 0，omp 的 0 表示禁用超时";
+        }) servers;
+
         programs.mcp.enable = true;
 
         shelken.dev.sandbox.hostOnlyFiles = {
