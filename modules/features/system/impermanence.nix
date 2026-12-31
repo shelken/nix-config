@@ -67,6 +67,10 @@
             ++ lib.optional (options ? sops) {
               assertion = lib.hasPrefix "${persistDir}/" (toString config.sops.age.keyFile);
               message = "impermanence: sops.age.keyFile 必须位于 ${persistDir}/ 下，当前为 ${toString config.sops.age.keyFile}";
+            }
+            ++ lib.optional (config.boot.loader.grub.enable or false) {
+              assertion = config.fileSystems ? "/boot";
+              message = "impermanence: GRUB 引导必须将 /boot 置于独立分区或非易失子卷（如 btrfs 的 @boot）";
             };
 
             boot.initrd.systemd.services.btrfs-rollback = {

@@ -33,6 +33,7 @@
         inherit lib;
         size = cfg.rootSize;
         swapSize = cfg.swapSize;
+        withBootSubvol = cfg.boot == "bios";
       };
     in
     {

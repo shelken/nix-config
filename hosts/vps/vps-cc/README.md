@@ -28,15 +28,15 @@ just deploy vps-cc
 
 ```bash
 EXTRA=$(mktemp -d)
-install -d -m 700 "$EXTRA/var/lib/sops-nix" "$EXTRA/var/lib/tailscale"
-install -d -m 755 "$EXTRA/etc/ssh"
-install -m 600 <vps-cc 的 age 私钥文件> "$EXTRA/var/lib/sops-nix/key.txt"
-ssh vps-cc 'cat /var/lib/tailscale/tailscaled.state' > "$EXTRA/var/lib/tailscale/tailscaled.state"
+install -d -m 700 "$EXTRA/persist/var/lib/sops-nix" "$EXTRA/persist/var/lib/tailscale"
+install -d -m 755 "$EXTRA/persist/etc/ssh"
+install -m 600 <vps-cc 的 age 私钥文件> "$EXTRA/persist/var/lib/sops-nix/key.txt"
+ssh vps-cc 'cat /var/lib/tailscale/tailscaled.state' > "$EXTRA/persist/var/lib/tailscale/tailscaled.state"
 for k in ed25519 rsa; do
-  ssh vps-cc "cat /etc/ssh/ssh_host_${k}_key" > "$EXTRA/etc/ssh/ssh_host_${k}_key"
-  ssh vps-cc "cat /etc/ssh/ssh_host_${k}_key.pub" > "$EXTRA/etc/ssh/ssh_host_${k}_key.pub"
+  ssh vps-cc "cat /etc/ssh/ssh_host_${k}_key" > "$EXTRA/persist/etc/ssh/ssh_host_${k}_key"
+  ssh vps-cc "cat /etc/ssh/ssh_host_${k}_key.pub" > "$EXTRA/persist/etc/ssh/ssh_host_${k}_key.pub"
 done
-chmod 600 "$EXTRA"/var/lib/tailscale/* "$EXTRA"/etc/ssh/*_key
+chmod 600 "$EXTRA"/persist/var/lib/tailscale/* "$EXTRA"/persist/etc/ssh/*_key
 ```
 
 备好数据与 `$EXTRA` 后，在 `nix develop` 中执行两阶段安装：

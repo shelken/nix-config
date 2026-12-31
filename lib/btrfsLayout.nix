@@ -61,6 +61,7 @@ in
       size ? "100%",
       swapSize ? null,
       withLabel ? false,
+      withBootSubvol ? false,
     }:
     {
       inherit size;
@@ -77,6 +78,12 @@ in
           builtins.mapAttrs (_: mountpoint: {
             inherit mountpoint mountOptions;
           }) subvolumes
+          // lib.optionalAttrs withBootSubvol {
+            "@boot" = {
+              mountpoint = "/boot";
+              mountOptions = [ "noatime" ];
+            };
+          }
           // lib.optionalAttrs (swapSize != null) {
             "@swap" = {
               mountpoint = "/.swapvol";
