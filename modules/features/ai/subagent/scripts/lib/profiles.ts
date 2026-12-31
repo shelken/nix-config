@@ -138,7 +138,7 @@ function resolveSpec(
 export function readPromptBody(promptName: string, promptsDir = PROMPTS_DIR): string | { error: string } {
   const file = join(promptsDir, `${promptName}.md`)
   if (!existsSync(file)) {
-    return { error: `prompts 目录缺少 '${promptName}.md'（请先运行 just hm 链接 prompts）` }
+    return { error: `agent-prompts 目录缺少 '${promptName}.md'（请先运行 just hm 链接 agent-prompts）` }
   }
   return readFileSync(file, "utf8").trim()
 }
@@ -364,7 +364,7 @@ export function listAgents(
   subCfg: SubagentConfig,
   opts: { verbose?: boolean; json?: boolean; isPaseo?: boolean } = {},
 ): string {
-  if (!existsSync(PROMPTS_DIR)) throw new CliError("config", `prompts 目录不存在: ${PROMPTS_DIR}`)
+  if (!existsSync(PROMPTS_DIR)) throw new CliError("config", `agent-prompts 目录不存在: ${PROMPTS_DIR}`)
   const names = Object.keys(subCfg.agents).sort()
   const cfg = names.some((name) => (subCfg.agents[name]!.runner ?? "pi") === "pi")
     ? loadModelConfig()
