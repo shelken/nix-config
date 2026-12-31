@@ -24,12 +24,13 @@
 - 对比验收结果时，先看 `client_*` 的信道、信号与协商速率是否相近再比较吞吐数字；验收结果含设备运行数据，仅存本机镜像目录下的 `acceptance/`
 - ASU 与本地 ImageBuilder 的镜像文件名与哈希规则不同，不能跨后端用 `build` 复用另一后端的锁文件，切换后端需运行对应 `update` 重写
 - ASU 失败结果按请求 hash 缓存（服务端故障需等缓存过期或切换 `firmware-update-local`），镜像也按 hash 缓存在公共服务器上，因此构建请求不含机密，机密仍由 `push` 下发；版本校验在本地对照 manifest，不用 ASU 的 `packages_versions`（后者会把列出的包都当成待安装包）
+- 不在 ImmortalWrt 官方源的第三方 `.apk` 在 `firmware.nix` 的 `extraPackages` 按 `name`、`url`、`sha256` 声明，由 `homelab-1` 构建前下载校验并放入 ImageBuilder 的 `packages/` 重建索引，纳入 `manifest` 与锁文件；含 `extraPackages` 时 ASU 通道直接拒绝，只能走 `firmware-update-local` / `firmware-build-local`，Renovate 锁同步工作流会跳过并在 PR 留言要求本机重写锁文件，安全扫描将第三方包计入跳过项
 
 ## 目录与包
 
 `hosts/router-mine/` 按功能分组，目录布局与引入原则见 [hosts/router-mine/README.md](../../../../hosts/router-mine/README.md)
 
-包声明规则：只列功能显式需要的包，依赖由 apk 自动带入，发行版默认包不管；LuCI 包先查是否有 `luci-i18n-<名>-zh-cn`，有则只写翻译包（依赖本体，无需重复声明）；从列表移除不会卸载，卸载需写 `-包名`；无 UCI 配置的包（如 `bird2c`）与它的配置文件写在同一个 `.nix`
+包声明规则：只列功能显式需要的包，依赖由 apk 自动带入，发行版默认包不管；LuCI 包先查是否有 `luci-i18n-<名>-zh-cn`，有则只写翻译包（依赖本体，无需重复声明）；从列表移除不会卸载，卸载需写 `-包名`；无 UCI 配置的包（如 `bird2c`）与它的配置文件写在同一个 `.nix`；外部 `.apk` 写在 `firmware.nix` 的 `extraPackages`，不混入 `packages`（避免 Renovate 去官方源查询）
 
 ## 数据放哪
 

@@ -6,6 +6,10 @@ keep=3
 die() { echo "asu: $*" >&2; exit 1; }
 [[ $mode == update || $mode == build ]] || die "未知模式 $mode"
 
+if jq -e '(.extraPackages // []) | length > 0' "$firmware" >/dev/null; then
+  die "声明包含 extraPackages，官方 ASU 不支持外部包，请改用 just router::firmware-update-local 或 firmware-build-local"
+fi
+
 server=$(jq -r .server "$firmware")
 request=$(jq -n --slurpfile f "$firmware" --slurpfile u "$uci" '
   $f[0] | del(.server) + {

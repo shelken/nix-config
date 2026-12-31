@@ -17,7 +17,7 @@ request=$(jq '.request' <<<"$input")
 version=$(jq -r '.request.version' <<<"$input")
 target=$(jq -r '.request.target' <<<"$input")
 profile=$(jq -r '.request.profile' <<<"$input")
-packages=$(jq -r '.request.packages | join(" ")' <<<"$input")
+packages=$(jq -r '(.request.packages + [(.request.extraPackages // [])[] | .name]) | unique | join(" ")' <<<"$input")
 tarball=$(jq -r '.imagebuilder.tarball' <<<"$input")
 tarball_url=$(jq -r '.imagebuilder.url' <<<"$input")
 sums_url=$(jq -r '.imagebuilder.sha256sumsUrl' <<<"$input")
@@ -26,9 +26,10 @@ req_hash=$(jq -cS . <<<"$request" | sha256sum | cut -c1-12)
 cache_root=/var/cache/openwrt-imagebuilder
 tarball_path="$cache_root/tarballs/$tarball"
 dl_dir="$cache_root/dl/$version/${target//\//-}"
+extra_dir="$cache_root/extra"
 out_dir="$cache_root/out/$req_hash"
 
-mkdir -p "$cache_root/tarballs" "$dl_dir"
+mkdir -p "$cache_root/tarballs" "$dl_dir" "$extra_dir"
 
 if [[ ! -f $tarball_path ]]; then
   echo "openwrt-imagebuild: 下载 $tarball" >&2
@@ -52,6 +53,24 @@ echo "openwrt-imagebuild: 解压 ImageBuilder" >&2
 tar --zstd -xf "$tarball_path" --strip-components=1 -C "$work"
 rm -rf "$work/dl"
 ln -s "$dl_dir" "$work/dl"
+
+extra_packages=$(jq -r '(.request.extraPackages // [])[] | [.name, .url, .sha256] | @tsv' <<<"$input")
+if [[ -n $extra_packages ]]; then
+  while IFS=$'\t' read -r name url sha; do
+    [[ -n $name ]] || continue
+    cached="$extra_dir/$sha-$name.apk"
+    if [[ ! -f $cached ]] || [[ $(sha256sum "$cached" | awk '{print $1}') != "$sha" ]]; then
+      echo "openwrt-imagebuild: 下载外部包 $name" >&2
+      part="$cached.part"
+      curl -fsSL -o "$part" "$url" || die "外部包 $name 下载失败"
+      [[ $(sha256sum "$part" | awk '{print $1}') == "$sha" ]] || die "外部包 $name sha256 不符"
+      mv -f "$part" "$cached"
+      part=""
+    fi
+    cp -f "$cached" "$work/packages/$name.apk"
+  done <<<"$extra_packages"
+  rm -f "$work/packages/packages.adb"
+fi
 
 rm -rf "$out_dir"
 mkdir -p "$out_dir"
