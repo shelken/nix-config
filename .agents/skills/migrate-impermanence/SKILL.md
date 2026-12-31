@@ -1,59 +1,75 @@
 ---
 name: migrate-impermanence
-description: 将存量 NixOS 主机迁移为 Btrfs impermanence 的操作清单（含防坑与验收）
+description: 逐台迁移存量 NixOS 主机到 Btrfs 易失根，验证重启回滚、持久化和业务恢复
 disable-model-invocation: true
 ---
 
-# NixOS Btrfs impermanence 迁移
+# 迁移存量 NixOS 主机
 
-策略与规则见 `docs/adr/0014-impermanence-strategy.md`，通用脚本见 `just/anywhere.just` 与 `utils/script/just/anywhere-*.sh`，单机布局见对应 `hosts/<分类>/<节点>/README.md`
+一次处理一台。接手未完成的迁移时，先核对当前启动环境、磁盘挂载和已完成的阶段，从第一个未通过的检查继续。安装失败且挂载仍正确时，只重试安装
 
-## 1. 前置检查
+先明确谁操作。用户亲自操作时，每次只给当前一步的命令，标明在哪台机器执行，主动只读验收后再继续。切换内核、抹盘、重启和清理备份分别按授权执行。出现身份、盘位或备份不一致时，停在当前阶段
 
-- 确认目标机不在未授权的蜂窝大流量路径上，若为同云 VPC 节点且含大体积本地卷，优先内网直传（临时单源 `nftables` 放行，传完即删）
-- 启用 `comin` 的主机先保持切换 PR 为 Draft，并把改动分支推送至 `origin/testing-<host>`，避免重装后 `comin` 自动拉回 `main` 的 `ext4` 配置
-- 确认回滚点与带外控制台可用（VPS 的 VNC、PVE 快照/克隆、Lima `no-autostart` + APFS 克隆、ARM 盒子的救援 U 盘）
-- 在运行中的系统用 `just anywhere::extract-extra <host> <target> <空目录> [额外小目录...]` 提取随装状态
-  - 默认只提取 `/etc/machine-id`、SSH 主机密钥、`environment.persistence.<persistDir>.files`、`k3s` 节点口令与 `tailscaled.state`
-  - `shelken.impermanence.directories` 仅作白名单校验，不会自动全量打包；需要保留的小体积目录（如运行配置或面板缓存）需显式追加为尾部参数
-  - 大体积业务数据单独备份并用 `tar -tzf` 或等效命令校验可读性
-  - 在 macOS 上绕过 `nixos-anywhere --extra-files` 手工通过 `tar` 管道传文件时，必须加 `--owner=0 --group=0`，避免 `501:20` 属主破坏 `sshd` `StrictModes`
+## 1. 确认目标和回退路径
 
-## 2. 切入安装环境
+- 从目标主机配置、主机 README 和 [ADR 0014](../../../docs/adr/0014-impermanence-strategy.md) 核对布局。记录旧系统的 SSH 主机公钥指纹、启动方式、系统盘稳定标识、数据盘、挂载、关键服务和实际业务探测结果。确定安装环境可直连的地址及带外救援入口
+- 在迁移工作区求值目标配置，核对根为 Btrfs、`/persist` 早期挂载、age 私钥直接位于持久层、引导文件独立于易失根。启用自动部署时保持迁移 PR 为 Draft，记录经过验证的提交。旧系统仍在运行时保持原部署分支
+- K3s 节点先读 [节点重装手册](../../../hosts/k8s/README.md)，由用户在场逐阶段确认。对照 `findmnt -T`、`lsblk` 和宿主盘位逐个定位本地卷，按实机区分同盘中转与独立盘隔离。先确认副本健康和排空结果。控制面另读「控制面额外要点」，确认可恢复的 etcd 快照、原 token、server 状态和兼容版本
+- 按需查 [特殊场景](scenarios.md)：Lima、PVE、ARM 盒子在备份前查，BIOS 在确定布局前查。回退介质或副本须独立于待擦除的盘，并且能从带外控制台使用
 
-- 远端机房机器优先使用 `--remote-download`（或直接用 `utils/script/just/kexec-cache.sh --url` 得到的地址在目标机下载解压并执行 `kexec/run -c`），避免本机上行慢导致超时
-- 经 Tailscale 触发 `kexec` 时，`nixos-anywhere` 会按原 `--target-host` 轮询重连并超时；`kexec` 环境无 Tailscale，直接转连公网或局域网 IP 端口 `22` 核验 `hostname=nixos-installer`
-- 使用自定义 `dtb` 的 ARM 设备不得盲用通用 `aarch64` `kexec` 镜像，优先使用救援 U 盘，或在有 U 盘兜底时先做不抹盘的定制 `kexec` 验证
-- 运行中的 SSH 提示 `Too many authentication failures` 时，从 `ssh-agent` 导出对应公钥到临时 `.pub` 文件并配合 `-o IdentitiesOnly=yes` 使用，不清空持久会话的 `SSH_AUTH_SOCK`
+## 2. 备份与试装目录
 
-## 3. 分区、防 OOM 与安装
+先列出每项状态的源路径、目标挂载、属主、模式及恢复方式。区分开机即需状态、业务数据和可重建缓存。先停止相关写入或使用应用一致的快照，再采集最终副本
 
-- 仅执行 `PHASES=disko` 完成分区与子卷挂载（`just anywhere::install` 通过 `PHASES` 环境变量控制阶段），确认 `/mnt`、`/mnt/persist`、`/mnt/nix`、`/mnt/var/log` 挂载正确
-- `BIOS + GRUB` 主机必须将 `/boot` 置于独立分区或非易失子卷（`@boot`，`noatime`），实现见 `lib/btrfsLayout.nix` 与 `modules/features/system/disko.nix`；`impermanence.nix` 已带断言拦截
-- 内存 `≤ 2G` 且在 `nixos-installer` 远程构建时，`disko` 后立刻启用临时 Btrfs swapfile 并将 `nix-daemon` 的 `TMPDIR` 挪至磁盘（`/etc/systemd/system` 为只读，须写 `/run/systemd/system/`）
-  ```bash
-  btrfs filesystem mkswapfile --size 4G /mnt/swapfile
-  chmod 600 /mnt/swapfile && swapon /mnt/swapfile
-  mkdir -p /mnt/tmp /run/systemd/system/nix-daemon.service.d
-  printf '[Service]\nEnvironment=TMPDIR=/mnt/tmp\n' > /run/systemd/system/nix-daemon.service.d/tmp.conf
-  systemctl daemon-reload && systemctl restart nix-daemon.socket nix-daemon.service
-  ```
-- 安装阶段使用 `PHASES=install`（先不自动 `reboot`），并按实际耗时调高命令超时
-- 重启前必核验项
-  - `/mnt/persist/var/lib/sops-nix/key.txt` 存在且为 `root:root`、`400` 或 `600`
-  - `/mnt/persist/etc/ssh/ssh_host_*` 为 `root:root`，私钥 `600`
-  - `/mnt/persist/etc/machine-id` 及主机特定状态文件存在
-  - `BIOS + GRUB` 确认 `/mnt/boot/grub/grub.cfg` 指向 `/@boot` 且 `/mnt/boot/grub/i386-pc/normal.mod` 存在
-  - `swapoff /mnt/swapfile && rm -rf /mnt/swapfile /mnt/tmp` 后再 `sync && reboot`
+从仓库根执行。`HOST` 是 flake 主机名，`SOURCE` 是旧机 SSH 目标，`TARGET` 是安装环境直连地址。`RAW` 和 `STAGED` 是受保护父目录下两个独立空目录
 
-## 4. 故障救援速查
+```bash
+just anywhere::extract-extra "$HOST" "$SOURCE" "$RAW"
+utils/script/just/anywhere-install.sh --stage-only "$STAGED" "$HOST" "$RAW"
+```
 
-- `BIOS + GRUB` 首次回滚后若停在 `grub rescue>` 报 `/@root/boot/grub/i386-pc/normal.mod not found` → `ls (hd0,gpt2)/@old_roots/` 找到快照目录名，执行 `set prefix=(hd0,gpt2)/@old_roots/<快照>/boot/grub`、`set root=(hd0,gpt2)`、`insmod normal`、`normal`，在菜单按 `e` 把 `linux`/`initrd` 两行的 `/@root/boot/` 改为 `/@old_roots/<快照>/boot/` 后按 `F10` 启动；进系统后建 `@boot` 子卷拷入原 `/boot`、挂载并部署含 `subvol=@boot` 的配置，再执行 `NIXOS_INSTALL_BOOTLOADER=1 /run/current-system/bin/switch-to-configuration boot`
+- 第一行按 [提取脚本](../../../utils/script/just/anywhere-extract-extra.sh) 的默认清单复制。持久化目录只参与允许范围校验。需要目录内容时，在第一行末尾显式追加旧机绝对路径，例如订阅配置和服务状态。可选路径缺失时脚本会跳过，逐项对照备份清单
+- 第二行只准备随装目录。核对 `/persist` 重定位、age 私钥注入、SSH 主机密钥、机器标识和启用服务的身份文件。用摘要或公钥比对，输出只报匹配结果。使用真实部署输入完成预检
+- 大卷另行备份，优先同网中转。记录排除项、归档可读性、文件数和摘要。多用户数据保留数值属主，核对新系统的用户映射。列出临时副本、访问规则和挂载的清理责任。确认每项必需状态均有可恢复副本后再切换
 
-## 5. 验收与收尾
+## 3. 切入安装环境
 
-- 首次进入新系统后核对 `/`、`@boot`（若为 BIOS）、`/persist`、`/nix`、`/var/log` 挂载正确，`systemctl --failed` 为空
-- 恢复业务数据并重启相关容器或服务，确认核心业务全健康
-- 双重启验收：写入临时哨兵文件至 `/` 后 `reboot`，确认机器**无需带外控制台介入**自动上线、哨兵消失、业务与网络全部恢复
-- 只读挂载 `subvolid=5` 检查最新 `@old_roots/<时间戳>`，确认无漏配的运行态文件（排查 `/var/*`、`/etc/*`、`/root/*`）
-- 验收通过后将切换 PR 转为 Ready、CI 全绿合并、删除 `origin/testing-<host>`，更新追踪 Issue 勾选并把可复用踩坑补回本技能或 wiki
+```bash
+just anywhere::kexec "$HOST" "$SOURCE"
+```
+
+远端下载、自定义设备树、SSH 重连异常见 [切换与连接](scenarios.md#切换与连接)。命令返回或 SSH 断开后，在有界时间内直连 `TARGET`。核对 `hostname=nixos-installer`、`VARIANT_ID=installer`、内存根文件系统和目标盘未挂载。原系统仍可登录时先查切换日志
+
+启用 `comin` 时，在旧系统退出后、新系统首次启动前，将验收提交推到 `origin/testing-<host>`。先核对远端已有分支的用途，推送后比对远端 SHA 与安装工作区。若配置关闭了 testing 分支，先落实另一种防回退措施
+
+## 4. 分区与安装
+
+用安装环境的 `lsblk`、`findmnt` 和 `/dev/disk/by-*` 重新匹配磁盘。核对 [安装入口](../../../just/anywhere.just) 对应的 disko 销毁范围、保留区和隔离的数据盘。向用户列出将失去的数据、回退点和目标盘，取得抹盘授权后只执行分区阶段
+
+```bash
+PHASES=disko just anywhere::install "$HOST" "$TARGET" "$STAGED"
+```
+
+`findmnt -R /mnt` 必须与目标布局逐项匹配，含 `/boot`、`/persist`、`/nix`、`/home` 和 `/var/log`。核对独立盘及厂商保留区。检查内存、swap 和构建临时目录，低内存主机先做 [小内存构建](scenarios.md#小内存构建)
+
+```bash
+PHASES=install just anywhere::install "$HOST" "$TARGET" "$STAGED"
+```
+
+重启前逐项验收：
+
+- 从目标引导配置解析内核、initrd、设备树和 `init`，核对文件存在且系统代与目标 profile 一致。按目标根解析绝对软链。特殊引导见 [引导与救援](scenarios.md#引导与救援)
+- 比对随装文件与 `/mnt` 实际落盘内容。age 私钥归 root，模式 `0400` 或 `0600`；SSH 主机私钥归 root，模式 `0600`。检查父目录可遍历且无多余写权限
+- `--extra-files` 默认以 root 解包。按 [属主与访问](scenarios.md#属主与访问) 检查服务能读取配置、写入状态，同时读不到专属密钥。清理本次创建的临时 swap 和构建目录后执行 `sync`
+
+## 5. 两次启动验收
+
+1. **首次启动**：普通重启，使用原 SSH 主机公钥严格校验。确认从目标盘启动，核对系统代、各子卷及服务路径的实际来源。恢复业务数据后核对身份、属主、文件数和摘要。逐项复测迁移前的业务请求，检查网络、时钟、`systemctl --failed` 和 Btrfs 错误计数。K3s 节点先核对数据和挂载，再恢复调度并检查工作负载与 Longhorn 副本
+2. **回滚验证**：记录 `/proc/sys/kernel/random/boot_id` 和 `btrfs inspect-internal rootid` 查得的 `/`、`/persist` 子卷 ID。在两处各写入同一随机标记并读回，`sync` 后重启。要求机器自主上线、启动 ID 与根子卷 ID 改变、根标记消失、持久层 ID 和标记内容不变。复测业务并清理本次标记
+3. **旧根审计**：在私有挂载空间只读挂载系统盘 `subvolid=5`，按重启前记录的根子卷 ID 定位 `@old_roots` 中的旧根。无 RTC 时目录时间和排序可能失真。检查 `/etc`、`/var`、`/root` 及业务路径，区分零字节挂载占位、可重建缓存和遗漏状态。发现遗漏先保留旧根，在所属模块补声明、恢复并重新验证
+
+## 6. 收尾
+
+- 记录验收结果和未解决项。按授权将 Draft 转 Ready，核对 CI、评审和实际合并提交。确认 `main` 包含目标布局后，只删除仍指向已验收 SHA 的测试分支
+- `comin fetch` 异步返回。用 `comin status` 分别报告 Builder 跟踪的分支和 Deployer 已生效的提交。遇到延迟构建记录预计时间，等 `main` 的 `switch` 成功后复查服务。公开 Issue 只写脱敏结果，单机完成只勾选对应项
+- 撤销本次临时放行和挂载，恢复原自动启动策略。列出备份、旧盘、中转文件、救援介质和工作区的位置、占用、用途。逐项获得删除授权后，复核引用和目标身份，删除并验证结果
