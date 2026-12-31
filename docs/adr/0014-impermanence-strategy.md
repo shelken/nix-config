@@ -12,6 +12,7 @@
 - 启用易失根时，`sops.age.keyFile` 必须直接指向持久层路径，不得经过 `impermanence` 挂载或软链
 - 持久化路径必须遵循「谁拥有状态谁声明」，在各功能模块就近声明；使用 systemd `DynamicUser` 与 `StateDirectory` 的服务必须声明 `/var/lib/private/<名>`，不得覆盖 `/var/lib/<名>` 软链
 - 声明选项模块必须挂入 `nixos.core` 供业务模块无条件声明，回滚与挂载实现必须仅挂入 `nixos.server` 且默认关闭
+- BIOS + GRUB 引导的主机启用易失根时，必须将 `/boot` 置于独立分区或非易失子卷（`@boot`，仅 `noatime`），不得留在易失 `@root` 内
 - 具体参数默认值、断言规则与实现见 `lib/btrfsLayout.nix`、`modules/features/system/impermanence.nix`、`modules/features/system/disko.nix` 与 `modules/features/secrets/sops.nix`
 
 ## 考虑过的替代方案
@@ -25,3 +26,4 @@
 
 - 存量 `ext4` 主机启用前必须重分区并预置开机即需状态（如 age 私钥、SSH 主机密钥）
 - 首次从已有 `/etc/machine-id` 或 `/etc/ssh/ssh_host_*` 的系统切入时，热切换会触发挂载冲突，必须使用 `--boot` 写入下次启动配置后重启
+- 小内存（`≤ 2G`）主机在 `nixos-installer` 远程构建时，需在 `disko` 后先挂载临时 Btrfs swapfile 并将 `nix-daemon` 的 `TMPDIR` 挪至磁盘，避免 RAM tmpfs 耗尽活锁

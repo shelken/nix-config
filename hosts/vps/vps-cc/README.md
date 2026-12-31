@@ -41,7 +41,7 @@ chmod 600 "$EXTRA"/persist/var/lib/tailscale/* "$EXTRA"/persist/etc/ssh/*_key
 
 备好数据与 `$EXTRA` 后，在 `nix develop` 中执行两阶段安装：
 
-1. 前置核对：运行 `tar -tzf ~/vps-cc-backup/data-docker.tgz` 确认备份可读，并确认 VNC 控制台可进
+1. 前置核对：运行 `tar -tzf ~/vps-cc-backup/data-docker.tgz` 确认备份可读，并确认 VNC 控制台可进（本机 `1.9G` 内存安装期需按 [migrate-impermanence](../../../.agents/skills/migrate-impermanence/SKILL.md) 先 `PHASES=disko` 后挂临时 `4G` Btrfs swapfile 与 `/run/systemd` `TMPDIR=/mnt/tmp`，BIOS 引导已通过 `disko.nix` 默认拆分 `@boot` 子卷）
 2. 阶段一（端口 `60223`，带 `-c`）：
    ```bash
    KEXEC=$(just anywhere::kexec-cache x86_64 nixos-26.05)
