@@ -15,7 +15,7 @@
     {
       customType: "regex",
       description: "GitHub Release 预编译资产（同步更新 tag 与 64 位 sha256）",
-      managerFilePatterns: ["/\\.nix$/", "!/(^|/)hosts/router-mine/firmware\\.nix$/"],
+      managerFilePatterns: ["/\\.nix$/"],
       matchStrings: [
         'url = "https://github\\.com/(?<depName>[^/\\s"]+/[^/\\s"]+)/releases/download/(?<currentValue>[^/\\s"]+)/[^"\\s]+";\\s*\\n\\s*sha256 = "(?<currentDigest>[a-f0-9]{64})";',
       ],

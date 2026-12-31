@@ -54,7 +54,7 @@ def _github_pages(route: str) -> list:
     return json.loads(subprocess.check_output(["gh", "api", "--paginate", "--slurp", route], timeout=60))
 
 
-def _firmware_changes(path: Path, manifest: dict, extra: set[str]) -> None:
+def _firmware_changes(path: Path, manifest: dict) -> None:
     ref = os.environ.get("BASE_SHA") if os.environ.get("GITHUB_ACTIONS") else "HEAD"
     if not ref:
         return
@@ -67,12 +67,7 @@ def _firmware_changes(path: Path, manifest: dict, extra: set[str]) -> None:
     if changed:
         print("| 软件包 | 原版本 | 当前版本 | 扫描分类 |\n|---|---|---|---|")
         for k in changed:
-            if k not in manifest:
-                category = "移除"
-            elif k in extra:
-                category = "第三方包"
-            else:
-                category = _firmware_version(k, manifest[k])[1]
+            category = _firmware_version(k, manifest[k])[1] if k in manifest else "移除"
             print(f"| `{k}` | `{previous.get(k, '-')}` | `{manifest.get(k, '-')}` | {category} |")
 
 
@@ -332,18 +327,17 @@ def _firmware_report(path: Path) -> None:
     manifest = lock["manifest"]
     if not manifest:
         raise ValueError(f"{path} 的固件软件包清单为空")
-    extra = {p["name"] for p in lock["request"].get("extraPackages", [])}
-    counts = Counter("第三方包" if k in extra else _firmware_version(k, v)[1] for k, v in manifest.items())
+    counts = Counter(_firmware_version(k, v)[1] for k, v in manifest.items())
     total = len(manifest)
     print(f"\n## OpenWrt {version} · `{revision}`\n")
     print(f"Grype 扫描输入 **{counts['Grype']}/{total}**（{counts['Grype']/total:.1%}）。")
     print("跳过 " + "、".join(f"{k} {n}" for k, n in counts.items() if k != "Grype"))
-    _firmware_changes(path, manifest, extra)
+    _firmware_changes(path, manifest)
     packages = _read_source("APK 索引", _firmware_indexes, version, target)
     published, sources, candidates = _firmware_sources(manifest, packages or [])
     indexed = published.keys()
     print(f"APK 索引匹配 {len(indexed)}/{total} 个锁定包", file=sys.stderr)
-    missing = manifest.keys() - indexed - extra
+    missing = manifest.keys() - indexed
     if missing:
         print("\n**报告不完整**，未匹配到发布索引的锁定包：" + "、".join(sorted(missing)))
     print(f"\n已读取的 ImmortalWrt 软件源索引收录 **{len(indexed)}/{total}** 个锁定包。\n")

@@ -3,7 +3,6 @@
 {
   uci.rawUci = [
     "uci set luci.main.lang='zh_cn'"
-    "uci set luci.main.mediaurlbase='/luci-static/lxinwrt'"
     "uci commit luci"
   ];
 }

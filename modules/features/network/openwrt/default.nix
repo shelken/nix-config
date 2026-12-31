@@ -87,7 +87,6 @@ in
         "d /var/cache/openwrt-imagebuilder 0755 root root -"
         "d /var/cache/openwrt-imagebuilder/tarballs 0755 root root 90d"
         "d /var/cache/openwrt-imagebuilder/dl 0755 root root 30d"
-        "d /var/cache/openwrt-imagebuilder/extra 0755 root root 90d"
         "d /var/cache/openwrt-imagebuilder/out 0755 root root 7d"
       ];
     };
@@ -122,23 +121,10 @@ in
           name: host:
           let
             fw = host.firmware;
-            extraPackages = fw.extraPackages or [ ];
-            validExtraPackages = builtins.all (
-              p:
-              builtins.isAttrs p
-              && builtins.isString (p.name or null)
-              && builtins.match "[A-Za-z0-9._+-]+" p.name != null
-              && builtins.isString (p.url or null)
-              && builtins.match "https://.*" p.url != null
-              && builtins.isString (p.sha256 or null)
-              && builtins.match "[0-9a-f]{64}" p.sha256 != null
-            ) extraPackages;
             targetSlug = lib.replaceStrings [ "/" ] [ "-" ] fw.target;
             baseUrl = "https://downloads.immortalwrt.org/releases/${fw.version}/targets/${fw.target}";
             tarball = "immortalwrt-imagebuilder-${fw.version}-${targetSlug}.Linux-x86_64.tar.zst";
           in
-          assert lib.assertMsg validExtraPackages
-            "${name}-firmware: extraPackages 每项须含合法 name、https url 与 64 位小写 sha256";
           lib.nameValuePair "${name}-firmware" (
             (pkgs.writeText "${name}-firmware.json" (builtins.toJSON fw)).overrideAttrs {
               passthru.imagebuilder = {
