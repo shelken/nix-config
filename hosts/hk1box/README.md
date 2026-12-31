@@ -51,19 +51,19 @@ for p in boot0 boot1; do [ -b ${E}$p ] && dd if=${E}$p of=/root/emmc-$p.img; don
 
 ```bash
 EXTRA=$(mktemp -d)
-install -d -m 700 "$EXTRA/var/lib/sops-nix"
-install -m 400 hk1box-age.txt "$EXTRA/var/lib/sops-nix/key.txt"
+install -d -m 700 "$EXTRA/persist/var/lib/sops-nix"
+install -m 400 hk1box-age.txt "$EXTRA/persist/var/lib/sops-nix/key.txt"
 nixos-anywhere -f .#hk1box --target-host root@hk1box --build-on local \
   --phases disko,install --extra-files "$EXTRA"
-ssh hk1box 'ls -l /mnt/var/lib/sops-nix/key.txt'   # 装完先核对私钥已写入再断电
+ssh hk1box 'ls -l /mnt/persist/var/lib/sops-nix/key.txt'   # 装完先核对私钥已写入再断电
 ```
 
 `--extra-files` 拿到空路径会静默跳过整棵目录，缺失时趁 `/mnt` 仍挂载建目录补传，复查后再断电：
 
 ```bash
-ssh hk1box 'install -d -m 700 /mnt/var/lib/sops-nix'
-scp hk1box-age.txt hk1box:/mnt/var/lib/sops-nix/key.txt
-ssh hk1box 'chmod 400 /mnt/var/lib/sops-nix/key.txt'
+ssh hk1box 'install -d -m 700 /mnt/persist/var/lib/sops-nix'
+scp hk1box-age.txt hk1box:/mnt/persist/var/lib/sops-nix/key.txt
+ssh hk1box 'chmod 400 /mnt/persist/var/lib/sops-nix/key.txt'
 ```
 
 装完顺序：**断电 → 拔 U 盘 → 通电**。设备无 RTC，开机头几分钟墙钟与 `uptime` 可能异常，待 NTP 同步后恢复；首次开机还没有订阅 URL，在 Mac 上执行 `singbox-config router --push hk1box`

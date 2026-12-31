@@ -62,6 +62,21 @@ in
         noProxy = "127.0.0.1,localhost,::1,100.64.0.0/10,fd7a:115c:a1e0::/48,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,.int.ooooo.space,.lan";
       };
 
+      shelken.impermanence.directories = [
+        {
+          directory = stateDir;
+          user = "root";
+          group = "sing-box";
+          mode = "0750";
+        }
+        {
+          directory = "/var/lib/sing-box";
+          user = "sing-box";
+          group = "sing-box";
+          mode = "0700";
+        }
+      ];
+
       systemd.tmpfiles.rules = [
         "d ${stateDir} 0750 root sing-box -"
         "d /etc/sing-box 0755 root root -"
