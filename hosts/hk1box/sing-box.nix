@@ -64,6 +64,8 @@ in
 
       systemd.tmpfiles.rules = [
         "d ${stateDir} 0750 root sing-box -"
+        "z ${configFile} 0640 root sing-box -"
+        "Z /var/lib/sing-box - sing-box sing-box -"
         "d /etc/sing-box 0755 root root -"
         "L+ /etc/sing-box/config.json - - - - ${configFile}"
       ];
