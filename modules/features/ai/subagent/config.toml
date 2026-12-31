@@ -25,6 +25,12 @@ pi = "read,bash,edit,write,grep,find,ls,ffgrep,fffind,web_search,web_fetch,inter
 omp = "read, find, grep, glob, web_search"
 pi = "read,grep,find,ls,ffgrep,fffind,web_search,web_fetch,intercom"
 
+[agents.advisor]
+description = "Read-only advisor for second opinions on a single plan, design tradeoff, or stuck problem; never edits code or reviews diffs for merge"
+prompt = "advisor"
+tools = "readOnly"
+model = "@gemini-max"
+
 [agents.comment-sicko]
 description = "Read-only comment reviewer: reports corpse comments, redundant narration, and workaround sermons; never edits product code"
 prompt = "comment-sicko"
