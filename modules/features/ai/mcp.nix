@@ -14,7 +14,15 @@
         _: server:
         lib.hm.mcp.transformMcpServer {
           inherit server;
-          exclude = [ "enabled" ];
+          extraTransforms = [
+            (
+              s:
+              s
+              // lib.optionalAttrs (s ? timeout && s.timeout != null) {
+                timeout = s.timeout * 1.0 / 1000;
+              }
+            )
+          ];
         }
       ) servers;
 
@@ -23,15 +31,17 @@
         lib.hm.mcp.transformMcpServer {
           inherit server;
           extraTransforms = [ lib.hm.mcp.addType ];
-          exclude = [
-            "description"
-            "enabled"
-          ];
+          exclude = [ "description" ];
         }
       ) servers;
     in
     {
       config = lib.mkIf (servers != { }) {
+        assertions = lib.mapAttrsToList (name: server: {
+          assertion = (server.timeout or null) == null || server.timeout >= 1000;
+          message = "programs.mcp.servers.${name}.timeout 必须 >= 1000 毫秒：Claude Code 下限 1000，pi 要求 > 0，omp 的 0 表示禁用超时";
+        }) servers;
+
         programs.mcp.enable = true;
 
         shelken.dev.sandbox.hostOnlyFiles = {
