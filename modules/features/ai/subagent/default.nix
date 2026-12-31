@@ -15,6 +15,8 @@
           source = "${mylib.mkConfigLink config ./scripts}/spawn-subagent";
           force = true;
         };
+        ".pi/agent-subagent/config.toml" = mylib.mkConfigFile config ./config.toml;
+        ".pi/agent-subagent/agent-prompts" = mylib.mkConfigFile config ../agents/prompts;
         ".gemini/config/plugins/spawn-subagent" = mylib.mkConfigFile config ./agy-plugin;
       };
 

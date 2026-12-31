@@ -1,13 +1,14 @@
 import { execFileSync } from "node:child_process"
-import { existsSync, readdirSync, readFileSync } from "node:fs"
-import { basename, join } from "node:path"
+import { existsSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import {
-  AGENTS_DIR,
   AGY_CMD,
   AGY_PLUGIN_HOOKS,
   CliError,
   OMP_CONFIG_PATH,
   PI_CMD,
+  PROMPTS_DIR,
+  SUBAGENT_CONFIG_PATH,
   canEdit,
   cliError,
   displayModel,
@@ -22,11 +23,22 @@ import {
   type Runner,
 } from "./core.ts"
 
-export type AgyProfile = { base: string; model?: string; thinking?: string }
-export type SubagentConfig = { exclude: string[]; agyProfiles: Record<string, AgyProfile> }
-export type ModelConfig = { roles: Record<string, string>; overrides: Record<string, string> }
+export type ToolSet = { pi: string; omp?: string }
+export type AgentConfigEntry = {
+  description?: string
+  prompt: string
+  tools: string
+  runner?: Runner
+  model: string
+  thinking?: string
+}
+export type SubagentConfig = {
+  exclude: string[]
+  toolSets: Record<string, ToolSet>
+  agents: Record<string, AgentConfigEntry>
+}
+export type ModelConfig = { roles: Record<string, string> }
 export type ResolvedAgent = { agent: Agent } | { error: string }
-type ProfileMd = { name: string; description: string; role: string; tools: string; body: string }
 
 const PI_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const
 const PI_THINKING_SET = new Set<string>(PI_THINKING_LEVELS)
@@ -34,11 +46,39 @@ const LEVEL_SUFFIX_RE = /:(off|minimal|low|medium|high|xhigh|max)$/
 const AGY_SUFFIX_RE = /^(.+)-(minimal|low|medium|high|xhigh|max)$/
 const EMPTY_THINKING = new Set(["", "-", "none"])
 
-export function loadSubagentConfig(skillDir: string): SubagentConfig {
-  const raw = JSON.parse(readFileSync(join(skillDir, "subagent-config.json"), "utf8"))
+export function loadSubagentConfig(configPath = SUBAGENT_CONFIG_PATH): SubagentConfig {
+  if (!existsSync(configPath)) {
+    throw new CliError("config", `子代理配置不存在: ${configPath}（请先运行 just hm 链接 config.toml）`)
+  }
+  let parsed: unknown
+  try {
+    parsed = Bun.TOML.parse(readFileSync(configPath, "utf8"))
+  } catch (e) {
+    throw new CliError("config", `子代理配置不是合法 TOML: ${configPath}（${cliError(e)}）`)
+  }
+  if (!parsed || typeof parsed !== "object") {
+    throw new CliError("config", `子代理配置内容无效: ${configPath}`)
+  }
+  const raw = parsed as Record<string, unknown>
+  if (!Array.isArray(raw.exclude)) {
+    throw new CliError("config", `子代理配置缺 exclude 数组: ${configPath}`)
+  }
+  const toolSets = raw.tool_sets
+  if (!toolSets || typeof toolSets !== "object" || !Object.keys(toolSets).length) {
+    throw new CliError("config", `子代理配置缺非空 tool_sets: ${configPath}`)
+  }
+  const rawAgents = raw.agents
+  if (!rawAgents || typeof rawAgents !== "object" || !Object.keys(rawAgents).length) {
+    throw new CliError("config", `子代理配置缺非空 agents: ${configPath}`)
+  }
+  const agents: Record<string, AgentConfigEntry> = {}
+  for (const [name, entry] of Object.entries(rawAgents as Record<string, AgentConfigEntry>)) {
+    agents[name.toLowerCase()] = entry
+  }
   return {
-    exclude: Array.isArray(raw.exclude) ? raw.exclude : [],
-    agyProfiles: raw.agyProfiles && typeof raw.agyProfiles === "object" ? raw.agyProfiles : {},
+    exclude: raw.exclude as string[],
+    toolSets: toolSets as Record<string, ToolSet>,
+    agents,
   }
 }
 
@@ -75,10 +115,6 @@ function loadModelConfig(path = OMP_CONFIG_PATH): ModelConfig {
   if (!doc || typeof doc !== "object") throw new CliError("config", `模型配置内容无效: ${path}`)
   return {
     roles: doc.modelRoles && typeof doc.modelRoles === "object" ? doc.modelRoles : {},
-    overrides:
-      doc.task?.agentModelOverrides && typeof doc.task.agentModelOverrides === "object"
-        ? doc.task.agentModelOverrides
-        : {},
   }
 }
 
@@ -99,40 +135,12 @@ function resolveSpec(
   return ref.includes("/") ? { model: ref, thinking: level ?? "" } : null
 }
 
-function readProfileMd(profile: string, mdFiles?: readonly string[]): ProfileMd | { error: string } {
-  const files = mdFiles ?? (existsSync(AGENTS_DIR) ? readdirSync(AGENTS_DIR) : [])
-  const mdName = files.find((f) => basename(f, ".md").toLowerCase() === profile.toLowerCase())
-  if (!mdName) return { error: "agents 目录无对应 md" }
-  const text = readFileSync(join(AGENTS_DIR, mdName), "utf8")
-  const block = text.match(/^---\n([\s\S]*?)\n---/)
-  if (!block) return { error: "md 缺少 frontmatter" }
-  let f: Record<string, unknown>
-  try {
-    f = (Bun.YAML.parse(block[1]!) as Record<string, unknown>) ?? {}
-  } catch (e: any) {
-    return { error: `md frontmatter 不是合法 YAML（${e.message}）` }
+export function readPromptBody(promptName: string, promptsDir = PROMPTS_DIR): string | { error: string } {
+  const file = join(promptsDir, `${promptName}.md`)
+  if (!existsSync(file)) {
+    return { error: `agent-prompts 目录缺少 '${promptName}.md'（请先运行 just hm 链接 agent-prompts）` }
   }
-  const s: Record<string, string> = {}
-  for (const key of ["description", "role", "tools"] as const) {
-    const v = f[key] ?? ""
-    if (typeof v === "string") s[key] = v
-    else if (key === "tools" && Array.isArray(v) && v.every((x) => typeof x === "string")) {
-      s[key] = v.join(",")
-    } else {
-      return {
-        error: `md 的 ${key} 字段必须是${key === "tools" ? "字符串或字符串数组" : "字符串"}`,
-      }
-    }
-  }
-  if (!s.tools) return { error: "md 缺少 tools 字段" }
-  if (!s.role) return { error: "md 缺少 role 字段（请先重新生成 agents：just hm）" }
-  return {
-    name: basename(mdName, ".md"),
-    description: s.description!,
-    role: s.role!,
-    tools: s.tools!,
-    body: text.replace(/^---\n[\s\S]*?\n---\n?/, "").trim(),
-  }
+  return readFileSync(file, "utf8").trim()
 }
 
 export function resolveAgent(
@@ -142,39 +150,46 @@ export function resolveAgent(
     cfg?: ModelConfig | null
     loadCfg?: () => ModelConfig
     overrides?: Overrides
-    mdFiles?: readonly string[]
+    promptsDir?: string
   } = {},
 ): ResolvedAgent {
   const ov = opts.overrides
   const hasModelOv = ov?.model !== undefined
   const hasThinkOv = ov?.thinking !== undefined
-  const agy = subCfg.agyProfiles[profile.toLowerCase()]
+  const key = profile.toLowerCase()
+  const entry = subCfg.agents[key]
+  if (!entry) return { error: "config.toml 无对应 agent 条目" }
 
-  if (agy) {
-    if (typeof agy.base !== "string" || !agy.base) return { error: "agyProfiles 条目缺少字符串 base" }
-    const md = readProfileMd(agy.base, opts.mdFiles)
-    if ("error" in md) return { error: `agyProfiles 的 base '${agy.base}' 无法解析（${md.error}）` }
-    const model = (hasModelOv ? ov!.model! : typeof agy.model === "string" ? agy.model : "").trim()
-    if (!model) return { error: "agyProfiles 条目缺少有效 model" }
+  const runner = entry.runner ?? "pi"
+  if (runner !== "pi" && runner !== "agy") {
+    return { error: `agent '${key}' 的 runner 必须是 pi 或 agy，收到 '${String(runner)}'` }
+  }
+  const toolSet = subCfg.toolSets[entry.tools]
+  if (!toolSet || typeof toolSet.pi !== "string" || !toolSet.pi) {
+    return { error: `agent '${key}' 引用的 tool_sets.${entry.tools} 缺少 pi 工具集` }
+  }
+  const body = readPromptBody(entry.prompt, opts.promptsDir)
+  if (typeof body !== "string") return { error: body.error }
+
+  if (runner === "agy") {
+    const model = (hasModelOv ? ov!.model! : entry.model ?? "").trim()
+    if (!model) return { error: `agent '${key}' 缺少有效 model` }
     const syntaxErr = validateModelSyntax(model, "agy")
     if (syntaxErr) return { error: syntaxErr }
-    const rawThink = hasThinkOv ? ov!.thinking! : typeof agy.thinking === "string" ? agy.thinking : ""
+    const rawThink = hasThinkOv ? ov!.thinking! : entry.thinking ?? ""
     return {
       agent: {
-        name: profile.toLowerCase(),
+        name: key,
         runner: "agy",
         model,
         thinking: normalizeThinking(rawThink, "agy"),
-        tools: md.tools,
+        tools: toolSet.pi,
         exclude: [],
-        description: md.description,
-        body: md.body,
+        description: entry.description ?? "",
+        body,
       },
     }
   }
-
-  const md = readProfileMd(profile, opts.mdFiles)
-  if ("error" in md) return md
 
   let model: string
   let thinking: string
@@ -188,11 +203,12 @@ export function resolveAgent(
     } catch (e: any) {
       return { error: e.message ?? String(e) }
     }
-    const spec = cfg.overrides[md.name] ?? `@${md.role}`
+    const spec = entry.model
     const resolved = resolveSpec(spec, cfg.roles)
     if (!resolved) {
+      const role = spec.startsWith("@") ? spec.slice(1) : spec
       return {
-        error: `config.yml 无法解析 '${spec}'（role '${md.role}' 不在 modelRoles、引用成环或缺 provider/model）`,
+        error: `config.yml 无法解析 '${spec}'（role '${role}' 不在 modelRoles、引用成环或缺 provider/model）`,
       }
     }
     if (!resolved.thinking) return { error: `config.yml 的 '${spec}' 没有 thinking 档位` }
@@ -207,14 +223,14 @@ export function resolveAgent(
   }
   return {
     agent: {
-      name: md.name,
+      name: key,
       runner: "pi",
       model,
       thinking,
-      tools: md.tools,
+      tools: toolSet.pi,
       exclude: subCfg.exclude,
-      description: md.description,
-      body: md.body,
+      description: entry.description ?? "",
+      body,
     },
   }
 }
@@ -348,13 +364,12 @@ export function listAgents(
   subCfg: SubagentConfig,
   opts: { verbose?: boolean; json?: boolean; isPaseo?: boolean } = {},
 ): string {
-  if (!existsSync(AGENTS_DIR)) throw new CliError("config", `agents 目录不存在: ${AGENTS_DIR}`)
-  const cfg = loadModelConfig()
-  const mdFiles = readdirSync(AGENTS_DIR).filter((x) => x.endsWith(".md"))
-  const names = [
-    ...new Set([...mdFiles.map((x) => basename(x, ".md")), ...Object.keys(subCfg.agyProfiles)]),
-  ].sort()
-  const rows = names.map((name) => ({ name, r: resolveAgent(name, subCfg, { cfg, mdFiles }) }))
+  if (!existsSync(PROMPTS_DIR)) throw new CliError("config", `agent-prompts 目录不存在: ${PROMPTS_DIR}`)
+  const names = Object.keys(subCfg.agents).sort()
+  const cfg = names.some((name) => (subCfg.agents[name]!.runner ?? "pi") === "pi")
+    ? loadModelConfig()
+    : null
+  const rows = names.map((name) => ({ name, r: resolveAgent(name, subCfg, { cfg }) }))
 
   if (opts.json) {
     return JSON.stringify(
@@ -440,7 +455,6 @@ export function parseBatchManifest(
 
   let cachedCfg: ModelConfig | undefined
   const lazyCfg = () => (cachedCfg ??= loadCfg())
-  const mdFiles = existsSync(AGENTS_DIR) ? readdirSync(AGENTS_DIR) : []
   const entries: DispatchEntry[] = []
 
   for (let idx = 0; idx < manifest.agents.length; idx++) {
@@ -483,7 +497,6 @@ export function parseBatchManifest(
         model: modelField.value ?? topModel.value,
         thinking: thinkField.value ?? topThinking.value,
       },
-      mdFiles,
     })
     if ("error" in resolved) errors.push(`profile '${profile}' 无效（${resolved.error}）`)
     else entries.push({ agent: resolved.agent, slug, task })

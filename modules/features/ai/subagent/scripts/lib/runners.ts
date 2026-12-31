@@ -104,7 +104,7 @@ export function prepareEnv(exclude: readonly string[]): void {
   const main = join(homedir(), ".pi", "agent")
   mkdirSync(join(SUB_HOME, "sessions"), { recursive: true })
   mkdirSync(join(SUB_HOME, "tmp"), { recursive: true })
-  const own = new Set(["settings.json", "sessions", "tmp"])
+  const own = new Set(["settings.json", "sessions", "tmp", "config.toml", "agent-prompts"])
   const linked = readdirSync(main).filter((ent) => !own.has(ent))
   for (const ent of linked) replaceSymlinkAtomic(join(main, ent), join(SUB_HOME, ent))
   const linkedSet = new Set(linked)

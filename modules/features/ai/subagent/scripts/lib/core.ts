@@ -73,6 +73,8 @@ export class CliError extends Error {
 }
 
 export const SUB_HOME = join(homedir(), ".pi", "agent-subagent")
+export const SUBAGENT_CONFIG_PATH = join(SUB_HOME, "config.toml")
+export const PROMPTS_DIR = join(SUB_HOME, "agent-prompts")
 export const AGENTS_DIR = join(homedir(), ".pi", "agent", "agents")
 export const OMP_CONFIG_PATH = join(homedir(), ".omp", "agent", "config.yml")
 export const INTERCOM_ROOT = join(homedir(), ".pi", "agent", "npm", "node_modules", "pi-intercom")
