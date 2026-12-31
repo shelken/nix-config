@@ -14,7 +14,12 @@
 
   shelken.comin.buildDelay = 3600;
 
-  shelken.disko.device = "/dev/vda";
+  shelken.disko = {
+    device = "/dev/vda";
+    layout = "btrfs";
+  };
+
+  shelken.impermanence.enable = true;
 
   shelken.lima = {
     hostKey = myvars.limaUserKeys.sakamoto;
