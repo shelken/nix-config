@@ -30,7 +30,7 @@ in
 
   shelken.disko = {
     device = "/dev/vda";
-    layout = "ext4";
+    layout = "btrfs";
     boot = "bios";
   };
 
@@ -92,7 +92,10 @@ in
     };
   };
   systemd.tmpfiles.rules = [ "d /data/docker 0755 root root -" ];
-  shelken.impermanence.directories = [ "/data/docker" ];
+  shelken.impermanence = {
+    enable = true;
+    directories = [ "/data/docker" ];
+  };
 
   sops.defaultSopsFile = mylib.mkSopsFile "hosts/vps-cc.yaml";
 
