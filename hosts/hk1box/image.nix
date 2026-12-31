@@ -45,7 +45,7 @@ let
           ...
         }:
         let
-          hasDtb = config.hardware.deviceTree.enable && config.hardware.deviceTree.name != null;
+          interface = myvars.networking.hostAddress.hk1box.interface;
           kexec = lib.getExe' pkgs.kexec-tools "kexec";
           init = builtins.unsafeDiscardStringContext "${config.system.build.toplevel}/init";
           cmdline = lib.escapeShellArg "init=${init} ${toString config.boot.kernelParams}";
@@ -68,19 +68,30 @@ let
 
           system.build.kexecBoot = pkgs.writeShellScript "kexec-boot-hk1box" ''
             set -euo pipefail
+            phy=/sys/class/net/${interface}/phydev
+            id=$(<"$phy/phy_id")
+            node=$(readlink -f "$phy/of_node")
+            dtb=$(mktemp /run/hk1box-kexec.XXXXXX)
+            trap 'rm -f "$dtb"' EXIT
+            cat /sys/firmware/fdt > "$dtb"
+            ${pkgs.dtc}/bin/fdtput -t s "$dtb" "''${node#/sys/firmware/devicetree/base}" compatible \
+              "ethernet-phy-id''${id:2:4}.''${id:6:4}" ethernet-phy-ieee802.3-c22
+
             ${kexec} -c -l \
               ${config.system.build.kernel}/${config.system.boot.loader.kernelFile} \
               --initrd=${config.system.build.netbootRamdisk}/initrd \
-              ${lib.optionalString hasDtb "--dtb=${config.hardware.deviceTree.package}/${config.hardware.deviceTree.name}"} \
+              --dtb="$dtb" \
               --command-line=${cmdline}
-            echo "machine will boot into nixos"
-            sync
-            if [[ -e /dev/kmsg ]]; then
-              exec >/dev/kmsg 2>&1 </dev/null
-            else
-              exec >/dev/null 2>&1 </dev/null
-            fi
-            nohup sh -c 'sleep 2 && ${kexec} -e' >/dev/null 2>&1 </dev/null &
+            trap '${kexec} -c -u' ERR
+            systemd-run --collect --unit=hk1box-kexec --setenv=PATH="$PATH" ${pkgs.runtimeShell} -ec '
+              sleep 2
+              if ip link set dev ${interface} down && systemctl kexec; then
+                exit 0
+              fi
+              ip link set dev ${interface} up
+              ${kexec} -c -u
+              exit 1
+            '
           '';
         }
       )
