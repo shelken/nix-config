@@ -2,6 +2,7 @@
   config,
   inputs,
   lib,
+  mylib,
   pkgs,
   ...
 }:
@@ -41,15 +42,13 @@ in
           name = "root";
           start = "1500MiB";
           end = "100%";
-          content = {
-            type = "filesystem";
-            format = "ext4";
-            mountpoint = "/";
-          };
+          inherit (mylib.btrfsLayout.mkDiskoBtrfsRoot { inherit lib; }) content;
         }
       ];
     };
   };
+
+  fileSystems.${mylib.btrfsLayout.persistDir}.neededForBoot = true;
 
   # EXTERNAL: 厂商 u-boot 开机须从 eMMC 第 1 分区根目录读 emmc_autoscript 与 u-boot.emmc，随每次 bootloader 安装一并补齐
   system.build.installBootLoader = lib.mkForce (

@@ -41,6 +41,8 @@ in
     }
   ];
 
+  shelken.impermanence.enable = true;
+
   shelken.comin.buildDelay = 3600;
 
   systemd.services.tailscaled = {

@@ -138,6 +138,8 @@ let
   };
 in
 {
+  shelken.impermanence.directories = [ stateDir ];
+
   systemd.services.ts-stage2-probe = {
     description = "阶段二 Tailscale 与 WireGuard 路径 RTT/直连采样";
     after = [
