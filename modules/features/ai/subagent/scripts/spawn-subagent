@@ -68,7 +68,7 @@ function usage(): void {
 
 profile 与 model / thinking 覆盖:
   - profile 清单来自 ~/.pi/agent-subagent/config.toml（源头 modules/features/ai/subagent/config.toml）的 agents 条目
-  - Pi 默认 model/thinking 经 ~/.omp/agent/config.yml 的 modelRoles 解析，正文取自 ~/.pi/agent/agents/<prompt>.md
+  - Pi 默认 model/thinking 经 ~/.omp/agent/config.yml 的 modelRoles 解析，正文取自 ~/.pi/agent-subagent/prompts/<prompt>.md
   - agy profile 的 model/thinking 直接取自 config.toml 条目
   - 支持单发参数与 batch 顶层/条目覆盖（按字段独立生效：条目 > 顶层 > profile 默认）
   - Pi 传完整 provider/model 与档位（off|minimal|low|medium|high|xhigh|max）

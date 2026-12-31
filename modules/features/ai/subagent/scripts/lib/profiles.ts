@@ -2,12 +2,12 @@ import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import {
-  AGENTS_DIR,
   AGY_CMD,
   AGY_PLUGIN_HOOKS,
   CliError,
   OMP_CONFIG_PATH,
   PI_CMD,
+  PROMPTS_DIR,
   SUBAGENT_CONFIG_PATH,
   canEdit,
   cliError,
@@ -135,12 +135,12 @@ function resolveSpec(
   return ref.includes("/") ? { model: ref, thinking: level ?? "" } : null
 }
 
-export function readPromptBody(promptName: string, agentsDir = AGENTS_DIR): string | { error: string } {
-  const file = join(agentsDir, `${promptName}.md`)
+export function readPromptBody(promptName: string, promptsDir = PROMPTS_DIR): string | { error: string } {
+  const file = join(promptsDir, `${promptName}.md`)
   if (!existsSync(file)) {
-    return { error: `agents 目录缺少 prompt '${promptName}.md'（新 prompt 需先运行 just hm）` }
+    return { error: `prompts 目录缺少 '${promptName}.md'（请先运行 just hm 链接 prompts）` }
   }
-  return readFileSync(file, "utf8").replace(/^---\n[\s\S]*?\n---\n?/, "").trim()
+  return readFileSync(file, "utf8").trim()
 }
 
 export function resolveAgent(
@@ -150,7 +150,7 @@ export function resolveAgent(
     cfg?: ModelConfig | null
     loadCfg?: () => ModelConfig
     overrides?: Overrides
-    agentsDir?: string
+    promptsDir?: string
   } = {},
 ): ResolvedAgent {
   const ov = opts.overrides
@@ -168,7 +168,7 @@ export function resolveAgent(
   if (!toolSet || typeof toolSet.pi !== "string" || !toolSet.pi) {
     return { error: `agent '${key}' 引用的 tool_sets.${entry.tools} 缺少 pi 工具集` }
   }
-  const body = readPromptBody(entry.prompt, opts.agentsDir)
+  const body = readPromptBody(entry.prompt, opts.promptsDir)
   if (typeof body !== "string") return { error: body.error }
 
   if (runner === "agy") {
@@ -364,7 +364,7 @@ export function listAgents(
   subCfg: SubagentConfig,
   opts: { verbose?: boolean; json?: boolean; isPaseo?: boolean } = {},
 ): string {
-  if (!existsSync(AGENTS_DIR)) throw new CliError("config", `agents 目录不存在: ${AGENTS_DIR}`)
+  if (!existsSync(PROMPTS_DIR)) throw new CliError("config", `prompts 目录不存在: ${PROMPTS_DIR}`)
   const names = Object.keys(subCfg.agents).sort()
   const cfg = names.some((name) => (subCfg.agents[name]!.runner ?? "pi") === "pi")
     ? loadModelConfig()

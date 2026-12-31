@@ -16,6 +16,7 @@
           force = true;
         };
         ".pi/agent-subagent/config.toml" = mylib.mkConfigFile config ./config.toml;
+        ".pi/agent-subagent/prompts" = mylib.mkConfigFile config ../agents/prompts;
         ".gemini/config/plugins/spawn-subagent" = mylib.mkConfigFile config ./agy-plugin;
       };
 

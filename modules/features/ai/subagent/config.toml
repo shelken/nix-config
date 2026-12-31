@@ -59,7 +59,7 @@ omp_spawns = "scout"
 omp_output_schema = "reviewer.output.yml"
 
 [agents.reviewer-agy]
-description = "Adversarial code reviewer (quality, security, correctness); read-only (agy)"
+description = "Code review agent for quality, security, and correctness (read-only)"
 prompt = "reviewer"
 tools = "reviewer"
 runner = "agy"
@@ -113,7 +113,7 @@ tools = "readOnly"
 model = "@scout"
 
 [agents.scout-agy]
-description = "Read-only codebase exploration and broad pattern search; returns compressed context another agent can act on (agy)"
+description = "Read-only codebase exploration and broad pattern search; returns compressed context another agent can act on"
 prompt = "scout"
 tools = "readOnly"
 runner = "agy"
@@ -127,7 +127,7 @@ tools = "worker"
 model = "@task"
 
 [agents.task-agy]
-description = "General-purpose execution agent with full tool access (agy)"
+description = "General-purpose execution agent with full tool access; never use it for review, that is what the reviewers are for"
 prompt = "task"
 tools = "worker"
 runner = "agy"
