@@ -14,4 +14,12 @@
     "luci-i18n-firewall-zh-cn"
     "luci-i18n-package-manager-zh-cn"
   ];
+
+  extraPackages = [
+    {
+      name = "luci-theme-lxinwrt";
+      url = "https://github.com/52Lxcloud/luci-theme-lxinwrt/releases/download/v1.0.0/luci-theme-lxinwrt-1.0.0-r1.apk";
+      sha256 = "d7ae0baac8bf25b44360d9a08a8d9d85c2a8aa8da7b44df73d2b6cae09a57cba";
+    }
+  ];
 }
