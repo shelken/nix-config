@@ -67,7 +67,12 @@ if [[ -n $extra_packages ]]; then
       mv -f "$part" "$cached"
       part=""
     fi
-    cp -f "$cached" "$work/packages/$name.apk"
+    info=$("$work/staging_dir/host/bin/apk" adbdump --format json "$cached")
+    pkg_name=$(jq -r '.info.name // empty' <<<"$info")
+    pkg_version=$(jq -r '.info.version // empty' <<<"$info")
+    [[ $pkg_name == "$name" ]] || die "外部包 $name 的包名不符: ${pkg_name:-空}"
+    [[ $pkg_version =~ ^[A-Za-z0-9._~+-]+$ ]] || die "外部包 $name 的版本非法: ${pkg_version:-空}"
+    cp -f "$cached" "$work/packages/$pkg_name-$pkg_version.apk"
   done <<<"$extra_packages"
   rm -f "$work/packages/packages.adb"
 fi
