@@ -3,6 +3,11 @@ let
   prefixLength = 24;
   vpsSshPort = 60223;
   k8sApiVip = "192.168.6.90";
+  k3sCluster = {
+    servers = [ "sakamoto-k8s" ];
+    bootstrap = "sakamoto-k8s";
+    etcdSnapshotNode = "sakamoto-k8s";
+  };
 
   groups = {
     workstations = {
@@ -86,6 +91,7 @@ in
     prefixLength
     vpsSshPort
     k8sApiVip
+    k3sCluster
     hostAddress
     cidrs
     remoteWireguard

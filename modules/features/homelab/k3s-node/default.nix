@@ -13,8 +13,16 @@
       ...
     }:
     let
+      cluster = myvars.networking.k3sCluster;
+      hostName = config.networking.hostName;
       cfg = config.shelken.k3s;
       isServer = cfg.role == "server";
+      isBootstrap = isServer && hostName == cluster.bootstrap;
+      isEtcdSnapshotNode = isServer && hostName == cluster.etcdSnapshotNode;
+      clusterServerCount = builtins.length cluster.servers;
+      derivedApiVipPeers = map (n: myvars.networking.hostAddress.${n}.address) (
+        builtins.filter (n: n != hostName) cluster.servers
+      );
       yaml = pkgs.formats.yaml { };
       k3sCommon = import ./_common.nix { inherit lib; };
 
@@ -24,7 +32,9 @@
         extraArgs = [
           "allowed-unsafe-sysctls=net.ipv6.*"
         ]
-        ++ lib.optional isServer "system-reserved=memory=4500Mi";
+        ++ lib.optional (
+          isServer && cfg.systemReservedMemory != null
+        ) "system-reserved=memory=${cfg.systemReservedMemory}";
       };
 
       controllerArgs = [
@@ -51,7 +61,6 @@
       '';
 
       serverConfig = {
-        cluster-init = true;
         cluster-cidr = myvars.networking.cidrs.k8sPod;
         disable = [
           "flannel"
@@ -75,11 +84,6 @@
           "warning-unary-request-duration=1000000000"
         ];
         etcd-expose-metrics = true;
-        etcd-s3 = true;
-        etcd-s3-bucket = "k3s-etcd";
-        etcd-s3-bucket-lookup-type = "path";
-        etcd-s3-endpoint = "rustfs.int.ooooo.space";
-        etcd-s3-retention = 14;
         etcd-snapshot-compress = true;
         etcd-snapshot-retention = 14;
         etcd-snapshot-schedule-cron = "0 */6 * * *";
@@ -106,6 +110,16 @@
           "k8s-vip.ooooo.space"
         ];
         write-kubeconfig-mode = "0600";
+      }
+      // lib.optionalAttrs isBootstrap {
+        cluster-init = true;
+      }
+      // lib.optionalAttrs isEtcdSnapshotNode {
+        etcd-s3 = true;
+        etcd-s3-bucket = "k3s-etcd";
+        etcd-s3-bucket-lookup-type = "path";
+        etcd-s3-endpoint = "rustfs.int.ooooo.space";
+        etcd-s3-retention = 14;
       };
     in
     {
@@ -115,6 +129,7 @@
             "server"
             "agent"
           ];
+          default = if builtins.elem hostName cluster.servers then "server" else "agent";
           description = "控制面（server）或 worker（agent）";
         };
         # 节点根分区只放系统与镜像，Longhorn 不在根分区上；阈值太低时 nix store 稍涨就会触发 GC 失败告警
@@ -155,8 +170,13 @@
         };
         apiVipPeers = lib.mkOption {
           type = lib.types.listOf lib.types.str;
-          default = [ ];
+          default = derivedApiVipPeers;
           description = "keepalived VRRP 单播对端节点 IP 列表（不包含本机）";
+        };
+        systemReservedMemory = lib.mkOption {
+          type = lib.types.nullOr lib.types.str;
+          default = null;
+          description = "server 角色传递给 kubelet 的 system-reserved 内存预留值";
         };
       };
 
@@ -176,6 +196,26 @@
             {
               assertion = !(builtins.elem cfg.nodeIP cfg.apiVipPeers);
               message = "k3s-node: apiVipPeers 不得包含本机 nodeIP";
+            }
+            {
+              assertion = clusterServerCount == 1 || clusterServerCount == 3;
+              message = "k3s-node: k3sCluster.servers 只能包含 1 或 3 个节点";
+            }
+            {
+              assertion = builtins.length (lib.unique cluster.servers) == clusterServerCount;
+              message = "k3s-node: k3sCluster.servers 不得包含重复节点";
+            }
+            {
+              assertion = builtins.all (n: myvars.networking.hostAddress ? ${n}) cluster.servers;
+              message = "k3s-node: k3sCluster.servers 中的节点必须全部存在于 hostAddress";
+            }
+            {
+              assertion = builtins.elem cluster.bootstrap cluster.servers;
+              message = "k3s-node: k3sCluster.bootstrap 必须属于 k3sCluster.servers";
+            }
+            {
+              assertion = builtins.elem cluster.etcdSnapshotNode cluster.servers;
+              message = "k3s-node: k3sCluster.etcdSnapshotNode 必须属于 k3sCluster.servers";
             }
           ]
           ++ k3sCommon.mkCommonAssertions {
@@ -239,7 +279,7 @@
           };
         }
 
-        (lib.mkIf isServer (
+        (lib.mkIf isEtcdSnapshotNode (
           lib.optionalAttrs (options ? sops) {
             sops.secrets = lib.genAttrs [
               "etcd-s3/access-key"
@@ -294,7 +334,7 @@
           };
         })
 
-        (lib.mkIf (!isServer) (
+        (lib.mkIf (!isBootstrap) (
           lib.optionalAttrs (options ? sops) {
             services.k3s = {
               serverAddr = k3sCommon.defaultServerAddr myvars;

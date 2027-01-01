@@ -32,7 +32,7 @@
   };
 
   shelken.k3s = {
-    role = "server";
+    systemReservedMemory = "4500Mi";
     imageGC = {
       low = 45;
       high = 55;
