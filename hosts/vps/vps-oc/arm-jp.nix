@@ -13,8 +13,6 @@
     self.modules.nixos.comin
   ];
 
-  shelken.tailscale.acceptRoutes = false;
-
   shelken.hysteria2.bandwidth = {
     up = "200 mbps";
     down = "200 mbps";
@@ -34,11 +32,11 @@
 
   boot.kernelParams = [ "console=ttyAMA0" ];
 
-  shelken.comin.exporterListenAddress = config.shelken.k3sRemoteAgent.nodeIP;
+  shelken.comin.exporterListenAddress = config.shelken.k3sRemoteAgent.tsAddress;
 
   systemd.services.comin = {
-    after = [ config.shelken.k3sRemoteAgent.tunnelUnit ];
-    wants = [ config.shelken.k3sRemoteAgent.tunnelUnit ];
+    after = [ config.shelken.tailscale.readyUnit ];
+    wants = [ config.shelken.tailscale.readyUnit ];
   };
 
   networking = {

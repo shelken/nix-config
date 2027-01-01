@@ -57,7 +57,11 @@
               }
               {
                 Destination = myvars.networking.cidrs.k8sPod;
-                Gateway = myvars.networking.hostAddress.router-mine.address;
+                Gateway =
+                  if myvars.networking.remote.transport == "ts" then
+                    myvars.networking.hostAddress.hk1box.address
+                  else
+                    myvars.networking.hostAddress.router-mine.address;
               }
             ];
           };
