@@ -2,7 +2,10 @@
 {
   flake.modules.darwin.workstation.imports = [ config.flake.modules.darwin.zed ];
 
-  flake.modules.darwin.zed.homebrew.casks = [ "zed" ];
+  flake.modules.darwin.zed.homebrew.casks = [
+    "zed"
+    "winc"
+  ];
 
   flake.modules.homeManager.zed =
     {
