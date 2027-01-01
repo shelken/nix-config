@@ -13,8 +13,6 @@
     self.modules.nixos.comin
   ];
 
-  shelken.tailscale.acceptRoutes = false;
-
   shelken.hysteria2.bandwidth = {
     up = "200 mbps";
     down = "200 mbps";

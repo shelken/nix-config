@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   self,
   myvars,
   ...
@@ -8,6 +9,14 @@
 let
   net = myvars.networking;
   inherit (net.hostAddress.hk1box) interface;
+  isTs = net.remoteTransport == "ts";
+  homePodCidrs = lib.attrValues net.homePodCidrs;
+  tailscaleGuardCidrs = [
+    net.cidrs.lan
+    "192.168.10.0/24"
+    net.cidrs.k8sLb
+  ]
+  ++ homePodCidrs;
   k8sNosnatDests = [
     net.hostAddress.router-mine.address
     net.hostAddress.sakamoto-k8s.address
@@ -15,6 +24,7 @@ let
     net.hostAddress.yuuko-k8s.address
     net.k8sApiVip
     net.cidrs.k8sLb
+    net.cidrs.k8sPod
   ];
 in
 {
@@ -36,13 +46,13 @@ in
   shelken.tailscale = {
     authTags = [ "tag:router" ];
     authSecretFile = "hosts/hk1box.yaml";
-    acceptRoutes = false;
+    acceptRoutes = isTs;
     routingFeatures = "server";
     advertiseRoutes = [
       net.cidrs.lan
       net.cidrs.k8sLb
-      net.cidrs.k8sPod
-    ];
+    ]
+    ++ lib.optionals isTs homePodCidrs;
     snatSubnetRoutes = true;
   };
 
@@ -57,9 +67,27 @@ in
 
   shelken.comin.buildDelay = 3600;
 
-  systemd.services.tailscaled = {
-    after = [ "time-sync.target" ];
-    wants = [ "time-sync.target" ];
+  systemd.services = {
+    tailscaled = {
+      after = [ "time-sync.target" ];
+      wants = [ "time-sync.target" ];
+    };
+
+    tailscale-route-guard = lib.mkIf isTs {
+      description = "TS 模式下优先于 Tailscale table 52 保留本地与家庭路由走 main 表";
+      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ];
+      wantedBy = [ "multi-user.target" ];
+      path = [ pkgs.iproute2 ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = lib.concatMapStringsSep "\n" (cidr: ''
+        ip rule del pref 5260 to ${cidr} lookup main 2>/dev/null || true
+        ip rule add pref 5260 to ${cidr} lookup main
+      '') tailscaleGuardCidrs;
+    };
   };
 
   networking = {

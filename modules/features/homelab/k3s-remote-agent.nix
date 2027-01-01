@@ -17,25 +17,6 @@
       yaml = pkgs.formats.yaml { };
       k3sCommon = import ./k3s-node/_common.nix { inherit lib; };
       vpsSecrets = mylib.mkSopsFile "vps.yaml";
-      homeRoutes = [
-        myvars.networking.cidrs.lan
-        myvars.networking.cidrs.k8sLb
-        myvars.networking.cidrs.k8sPod
-      ];
-      tsRoutesScript = pkgs.writeShellApplication {
-        name = "k3s-remote-ts-routes";
-        runtimeInputs = [ pkgs.iproute2 ];
-        text = ''
-          action="$1"
-          for cidr in ${lib.concatStringsSep " " homeRoutes}; do
-            if [ "$action" = "up" ]; then
-              ip route replace "$cidr" dev tailscale0
-            else
-              ip route del "$cidr" dev tailscale0 2>/dev/null || true
-            fi
-          done
-        '';
-      };
 
       k3sConfig = {
         kubelet-arg = k3sCommon.mkKubeletArgs {
@@ -127,11 +108,12 @@
               }
               {
                 assertion =
-                  !(
+                  isTs
+                  || !(
                     config.services.tailscale.enable
                     && builtins.elem "--accept-routes" config.services.tailscale.extraSetFlags
                   );
-                message = "k3s-remote-agent: 不得与 Tailscale --accept-routes 共存，否则 table 52 会抢占跨站路由";
+                message = "k3s-remote-agent: WG 模式下不得与 Tailscale --accept-routes 共存，否则 table 52 会抢占跨站路由";
               }
               {
                 assertion = !isTs || config.services.tailscale.enable;
@@ -175,9 +157,11 @@
           services.logind.settings.Login.InhibitDelayMaxSec = "70s";
 
           systemd.services.k3s = {
-            after = [ cfg.tunnelUnit ] ++ lib.optional isTs "k3s-remote-ts-routes.service";
-            wants = [ cfg.tunnelUnit ] ++ lib.optional isTs "k3s-remote-ts-routes.service";
+            after = [ cfg.tunnelUnit ];
+            wants = [ cfg.tunnelUnit ];
           };
+
+          shelken.tailscale.acceptRoutes = isTs;
         }
 
         (lib.mkIf isTs {
@@ -185,20 +169,6 @@
             routingFeatures = "server";
             advertiseRoutes = [ cfg.remotePodCidr ];
             snatSubnetRoutes = false;
-          };
-
-          systemd.services.k3s-remote-ts-routes = {
-            description = "TS 模式下将家庭网段与集群 CIDR 显式路由至 tailscale0";
-            after = [ cfg.tunnelUnit ];
-            wants = [ cfg.tunnelUnit ];
-            before = [ "k3s.service" ];
-            wantedBy = [ "multi-user.target" ];
-            serviceConfig = {
-              Type = "oneshot";
-              RemainAfterExit = true;
-              ExecStart = "${lib.getExe tsRoutesScript} up";
-              ExecStop = "${lib.getExe tsRoutesScript} down";
-            };
           };
         })
 
@@ -243,7 +213,11 @@
                 allowedIPs = [
                   "${myvars.networking.remoteWireguard.routerIP}/32"
                 ]
-                ++ lib.optionals (!isTs) homeRoutes;
+                ++ lib.optionals (!isTs) [
+                  myvars.networking.cidrs.lan
+                  myvars.networking.cidrs.k8sLb
+                  myvars.networking.cidrs.k8sPod
+                ];
               }
             ];
           };

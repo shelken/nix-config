@@ -56,10 +56,6 @@
                 Gateway = myvars.networking.hostAddress.router-mine.address;
               }
               {
-                Destination = "${myvars.networking.remoteTailscale.remoteIP}/32";
-                Gateway = myvars.networking.hostAddress.hk1box.address;
-              }
-              {
                 Destination = myvars.networking.cidrs.k8sPod;
                 Gateway =
                   if myvars.networking.remoteTransport == "ts" then

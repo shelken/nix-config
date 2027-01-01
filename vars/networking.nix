@@ -73,6 +73,12 @@ let
     remoteWg = "10.99.0.0/30";
   };
 
+  homePodCidrs = {
+    sakamoto-k8s = "10.42.0.0/24";
+    homelab-1 = "10.42.1.0/24";
+    yuuko-k8s = "10.42.5.0/24";
+  };
+
   remoteTransport = "wg";
 
   remoteWireguard = {
@@ -97,6 +103,7 @@ in
     k8sApiVip
     hostAddress
     cidrs
+    homePodCidrs
     remoteTransport
     remoteWireguard
     remoteTailscale
