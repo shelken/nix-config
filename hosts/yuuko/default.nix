@@ -9,6 +9,7 @@
     lm-studio
     gh-auth
     nix-access-tokens
+    node-exporter
   ];
 
   shelken = {
