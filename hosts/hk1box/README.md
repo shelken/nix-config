@@ -22,7 +22,7 @@ singbox-config router --push hk1box
 
 完整声明见 [default.nix](./default.nix)，关键取舍如下：
 
-- **双入口原生 HA 与防环**：本机以 `tag:router` 身份通告 `192.168.6.0/24` 与 `192.168.69.0/24`，与集群内 `k8s-router` 同前缀组成双入口 HA，关闭 `acceptRoutes` 避免双方互学同前缀内网路由成环；本机离线时由 `k8s-router` 经 Multus IPv6 独立兜底回源
+- **双入口原生 HA 与防环**：本机以 `tag:router` 身份通告 `192.168.6.0/24` 与 `192.168.69.0/24`，与集群内 `k8s-router` 同前缀组成双入口 HA；WG 模式关闭 `acceptRoutes`，TS 模式启用 `acceptRoutes` 并以 priority `5260` 保护规则防止 `table 52` 与 `k8s-router` 成环，同时仅在 TS 模式额外通告 3 个家庭 PodCIDR；本机离线时由 `k8s-router` 经 Multus IPv6 独立兜底回源
 - **nftables fwmark 绕过**：保持 `networking.nftables.flushRuleset = false` 防止重载防火墙清空 `sing-box`（`auto_redirect`）自建表，通过独立表 `tailscale-singbox-bypass` 在 `mangle` 链将 `tailscaled` 出站流量叠加透明代理放行标记，避免探测与隧道包被代理劫持
 - **固定 IPv6 后缀直连**：禁用 `eth0` 的 `tempAddress`，保持稳定 EUI-64 地址以匹配主路由放行的 Tailscale UDP 入站规则
 
