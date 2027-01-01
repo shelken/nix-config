@@ -1,15 +1,26 @@
 {
   config,
+  lib,
   self,
   myvars,
   ...
 }:
 let
-  inherit (myvars.networking.hostAddress.hk1box) interface;
+  net = myvars.networking;
+  inherit (net.hostAddress.hk1box) interface;
+  k8sNosnatDests = [
+    net.hostAddress.router-mine.address
+    net.hostAddress.sakamoto-k8s.address
+    net.hostAddress.homelab-1.address
+    net.hostAddress.yuuko-k8s.address
+    net.k8sApiVip
+    net.cidrs.k8sLb
+  ];
 in
 {
   imports = [
     ./base.nix
+    ./bird.nix
     ./disk.nix
     ./image.nix
     ./sing-box.nix
@@ -28,8 +39,9 @@ in
     acceptRoutes = false;
     routingFeatures = "server";
     advertiseRoutes = [
-      myvars.networking.cidrs.lan
-      myvars.networking.cidrs.k8sLb
+      net.cidrs.lan
+      net.cidrs.k8sLb
+      net.cidrs.k8sPod
     ];
     snatSubnetRoutes = true;
   };
@@ -63,6 +75,15 @@ in
           chain output {
             type route hook output priority mangle; policy accept;
             meta mark & 0x00ff0000 == 0x00080000 counter meta mark set meta mark & 0xffffdfda | 0x00002024
+          }
+        '';
+      };
+      tables.tailscale-k8s-nosnat = {
+        family = "ip";
+        content = ''
+          chain postrouting {
+            type filter hook postrouting priority 90; policy accept;
+            oifname "${interface}" ip saddr { ${net.remoteTailscale.remoteIP}, ${net.cidrs.k8sPod} } ip daddr { ${lib.concatStringsSep ", " k8sNosnatDests} } meta mark & 0x00ff0000 == 0x00040000 counter meta mark set meta mark & 0xff00ffff
           }
         '';
       };

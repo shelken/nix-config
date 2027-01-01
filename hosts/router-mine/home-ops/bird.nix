@@ -15,7 +15,8 @@ in
         log syslog { info, warning, error };
 
         define LOCAL_ASN = 64513;
-        define K8S_ASN = 64514;
+        define K8S_ASN = ${toString net.remoteTailscale.k8sAsn};
+        define HK1BOX_ASN = ${toString net.remoteTailscale.routerAsn};
 
         protocol device {
             scan time 10;
@@ -74,6 +75,24 @@ in
             ipv4 {
                 import filter {
                     if net ~ [ ${net.cidrs.k8sPod}{24,32} ] then accept;
+                    reject;
+                };
+                export none;
+                next hop self;
+            };
+        }
+
+        # TS 模式下经 hk1box 中继对等，仅接受远程 PodCIDR 与远程节点 TS 地址
+        protocol bgp hk1box {
+            local as LOCAL_ASN;
+            neighbor ${ip "hk1box"} as HK1BOX_ASN;
+            hold time 30;
+            keepalive time 10;
+            connect retry time 15;
+
+            ipv4 {
+                import filter {
+                    if net ~ [ ${net.cidrs.k8sPod}{24,32}, ${net.remoteTailscale.remoteIP}/32 ] then accept;
                     reject;
                 };
                 export none;

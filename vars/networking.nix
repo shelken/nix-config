@@ -73,12 +73,21 @@ let
     remoteWg = "10.99.0.0/30";
   };
 
+  remoteTransport = "wg";
+
   remoteWireguard = {
     port = 27419;
     cidr = cidrs.remoteWg;
     routerIP = "10.99.0.1";
     remoteIP = "10.99.0.2";
     prefixLength = 30;
+  };
+
+  remoteTailscale = {
+    routerIP = "100.97.3.185";
+    remoteIP = "100.97.2.2";
+    routerAsn = 64515;
+    k8sAsn = 64514;
   };
 in
 {
@@ -88,7 +97,9 @@ in
     k8sApiVip
     hostAddress
     cidrs
+    remoteTransport
     remoteWireguard
+    remoteTailscale
     ;
 
   remoteWireguardPort = remoteWireguard.port;
