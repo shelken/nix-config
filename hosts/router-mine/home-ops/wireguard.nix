@@ -75,6 +75,20 @@ in
         }
       ];
 
+      nat = [
+        {
+          _type = "nat";
+          dest_ip = remoteNodeIp;
+          family = "ipv4";
+          name = "SNAT-HK1Box-WG-Probe";
+          proto = "icmp";
+          snat_ip = routerWgIp;
+          src = "wg_remote";
+          src_ip = ip "hk1box";
+          target = "SNAT";
+        }
+      ];
+
       rule = lib.mkOrder 400 [
         (mkRule {
           name = "Allow-WG-Remote-BGP";

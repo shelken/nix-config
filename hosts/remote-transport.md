@@ -22,12 +22,14 @@
 ## 一次性上线前置
 
 1. 协同合并 `nix-config` 与 `home-ops` 对应 PR，等待 Flux 同步完成
-2. 在 Tailscale 管理后台批准 4 条 `/24` 子网路由（批准后长期保留，往返切换无需重复操作）
+2. 部署 `hk1box`、`router-mine` 与 `vps-oc-arm`；首次启用 `ProxyGroup/vps-egress` 会新建 `vps-egress-0` 设备，`vps-cc` 指标与 Gatus 探测存在数秒闪断
+3. 首次应用 `CiliumNodeConfig/remote-node-mtu`（`1266`）后，删除重建 `vps-oc-arm` 节点上的 `cilium` agent Pod 与既有工作负载 Pod，使新 MTU 生效
+4. 启动 `ts-stage2-probe` 与 `25s` 保活 timer，先在 WG 模式采集热路径对比基线（`/var/lib/ts-stage2-probe/samples-v2.jsonl`，历史冷启动样本保留在 `samples.jsonl`）
+5. Tailscale 子网路由审批（二选一，只需一次）：
+   - 推荐：预先在 Tailscale ACL 配置 `autoApprovers` 放行以下 4 条 `/24`
+   - 或者：在第一次切换至 TS 模式并部署 `hk1box` 与 `vps-oc-arm` 后，到管理后台批准刚出现的 4 条待审批路由
    - `hk1box`：`10.42.0.0/24`、`10.42.1.0/24`、`10.42.5.0/24`
    - `vps-oc-arm`：`10.42.2.0/24`
-3. 部署 `hk1box`、`router-mine` 与 `vps-oc-arm`；首次启用 `ProxyGroup/vps-egress` 会新建 `vps-egress-0` 设备，`vps-cc` 指标与 Gatus 探测存在数秒闪断
-4. 首次应用 `CiliumNodeConfig/remote-node-mtu`（`1266`）后，删除重建 `vps-oc-arm` 节点上的 `cilium` agent Pod 与既有工作负载 Pod，使新 MTU 生效
-5. 启动 `ts-stage2-probe` 与 `25s` 保活 timer，先在 WG 模式采集热路径对比基线（`/var/lib/ts-stage2-probe/samples-v2.jsonl`，历史冷启动样本保留在 `samples.jsonl`）
 
 ## 日常切换步骤（`wg` ↔ `ts`）
 
@@ -38,7 +40,7 @@
    - `wg` 模式：`peerASN: 64513`、`peerAddress: 10.99.0.1`
    - `ts` 模式：`peerASN: 64515`、`peerAddress: 100.97.3.185`
 
-> 切换期间 `k3s-agent` 与 BGP 会短暂重收敛；`wg0` 在 TS 模式下仍保留 `10.99.0.1/32` 路由，供探针与回退使用
+> 切换期间 `k3s-agent` 与 BGP 会短暂重收敛；TS 模式下 `wg0` 仅保留 `10.99.0.1/32` 路由，主路由对 `hk1box → 10.99.0.2` ICMP 探针做定向 SNAT 至 `10.99.0.1`；切回 WG 时远程节点显式传递 `--advertise-routes=` 与 `--snat-subnet-routes=true` 清除历史通告
 
 ## 验收与回退
 

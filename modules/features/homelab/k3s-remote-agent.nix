@@ -164,6 +164,13 @@
           shelken.tailscale.acceptRoutes = isTs;
         }
 
+        (lib.mkIf (!isTs && config.services.tailscale.enable) {
+          services.tailscale.extraSetFlags = [
+            "--advertise-routes="
+            "--snat-subnet-routes=true"
+          ];
+        })
+
         (lib.mkIf isTs {
           shelken.tailscale = {
             routingFeatures = "server";
