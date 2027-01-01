@@ -122,8 +122,15 @@
             role = "agent";
             package = k3sCommon.mkPackage pkgs;
             inherit (cfg) serverAddr;
+            gracefulNodeShutdown = {
+              enable = true;
+              shutdownGracePeriod = "60s";
+              shutdownGracePeriodCriticalPods = "20s";
+            };
             configPath = yaml.generate "k3s-remote-agent-config.yaml" k3sConfig;
           };
+
+          services.logind.settings.Login.InhibitDelayMaxSec = "70s";
 
           systemd.services.k3s = {
             after = [ cfg.tunnelUnit ];

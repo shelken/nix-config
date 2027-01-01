@@ -167,10 +167,17 @@
             package = k3sCommon.mkPackage pkgs;
             inherit (cfg) role;
             nodeTaint = cfg.nodeTaints;
+            gracefulNodeShutdown = {
+              enable = true;
+              shutdownGracePeriod = "60s";
+              shutdownGracePeriodCriticalPods = "20s";
+            };
             configPath = yaml.generate "k3s-config.yaml" (
               commonConfig // lib.optionalAttrs isServer serverConfig
             );
           };
+
+          services.logind.settings.Login.InhibitDelayMaxSec = "70s";
 
           services.openiscsi = {
             enable = true;
