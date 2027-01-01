@@ -32,11 +32,11 @@
 
   boot.kernelParams = [ "console=ttyAMA0" ];
 
-  shelken.comin.exporterListenAddress = config.shelken.k3sRemoteAgent.nodeIP;
+  shelken.comin.exporterListenAddress = config.shelken.k3sRemoteAgent.tsAddress;
 
   systemd.services.comin = {
-    after = [ config.shelken.k3sRemoteAgent.tunnelUnit ];
-    wants = [ config.shelken.k3sRemoteAgent.tunnelUnit ];
+    after = [ config.shelken.tailscale.readyUnit ];
+    wants = [ config.shelken.tailscale.readyUnit ];
   };
 
   networking = {

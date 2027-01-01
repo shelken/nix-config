@@ -11,8 +11,8 @@ let
   tsTarget = myvars.networking.remoteTailscale.remoteIP;
   wgTarget = myvars.networking.remoteWireguard.remoteIP;
   activeTransport = myvars.networking.remoteTransport;
-  tsExpectedActive = lib.boolToString (activeTransport == "ts");
-  wgExpectedActive = lib.boolToString (activeTransport == "wg");
+  tsExpectedActive = "true";
+  wgExpectedActive = "false";
   peerHost = "vps-oc-arm";
   probeCount = "10";
   tcpPort = "4243";
