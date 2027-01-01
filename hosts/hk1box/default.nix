@@ -9,19 +9,17 @@
 let
   net = myvars.networking;
   inherit (net.hostAddress.hk1box) interface;
-  isTs = net.remoteTransport == "ts";
-  homePodCidrs = lib.attrValues net.homePodCidrs;
+  isTs = net.remote.transport == "ts";
+  homePodCidrs = lib.attrValues net.homeK8s.nodes;
+  homeK8sNodeIPs = map (host: net.hostAddress.${host}.address) (builtins.attrNames net.homeK8s.nodes);
   tailscaleGuardCidrs = [
     net.cidrs.lan
-    "192.168.10.0/24"
+    net.cidrs.iot
     net.cidrs.k8sLb
   ]
   ++ homePodCidrs;
-  k8sNosnatDests = [
-    net.hostAddress.sakamoto-k8s.address
-    net.hostAddress.homelab-1.address
-    net.hostAddress.yuuko-k8s.address
-    net.k8sApiVip
+  k8sNosnatDests = homeK8sNodeIPs ++ [
+    net.homeK8s.apiVip
     net.cidrs.k8sLb
     net.cidrs.k8sPod
   ];
@@ -110,7 +108,7 @@ in
         content = ''
           chain postrouting {
             type filter hook postrouting priority 90; policy accept;
-            oifname "${interface}" ip saddr { ${net.remoteTailscale.remoteIP}, ${net.cidrs.k8sPod} } ip daddr { ${lib.concatStringsSep ", " k8sNosnatDests} } meta mark & 0x00ff0000 == 0x00040000 counter meta mark set meta mark & 0xff00ffff
+            oifname "${interface}" ip saddr { ${net.remote.tailscale.nodeIP}, ${net.cidrs.k8sPod} } ip daddr { ${lib.concatStringsSep ", " k8sNosnatDests} } meta mark & 0x00ff0000 == 0x00040000 counter meta mark set meta mark & 0xff00ffff
           }
         '';
       };

@@ -8,9 +8,9 @@
 let
   stateDir = "/var/lib/ts-stage2-probe";
   samplesFile = "${stateDir}/samples-v2.jsonl";
-  tsTarget = myvars.networking.remoteTailscale.remoteIP;
-  wgTarget = myvars.networking.remoteWireguard.remoteIP;
-  activeTransport = myvars.networking.remoteTransport;
+  tsTarget = myvars.networking.remote.tailscale.nodeIP;
+  wgTarget = myvars.networking.remote.wireguard.nodeIP;
+  activeTransport = myvars.networking.remote.transport;
   tsExpectedActive = "true";
   wgExpectedActive = "false";
   peerHost = "vps-oc-arm";

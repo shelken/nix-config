@@ -14,9 +14,9 @@ in
         router id ${ip "router-mine"};
         log syslog { info, warning, error };
 
-        define LOCAL_ASN = 64513;
-        define K8S_ASN = ${toString net.remoteTailscale.k8sAsn};
-        define HK1BOX_ASN = ${toString net.remoteTailscale.routerAsn};
+        define LOCAL_ASN = ${toString net.bgp.routerAsn};
+        define K8S_ASN = ${toString net.bgp.k8sAsn};
+        define HK1BOX_ASN = ${toString net.bgp.hk1boxAsn};
 
         protocol device {
             scan time 10;
@@ -66,7 +66,7 @@ in
         # 远程节点经 WireGuard 对等，仅接受其 PodCIDR，拒绝任何家庭 LB VIP 通告
         protocol bgp vps_oc_arm {
             local as LOCAL_ASN;
-            neighbor ${net.remoteWireguard.remoteIP} as K8S_ASN;
+            neighbor ${net.remote.wireguard.nodeIP} as K8S_ASN;
             multihop 10;
             hold time 30;
             keepalive time 10;
@@ -92,7 +92,7 @@ in
 
             ipv4 {
                 import filter {
-                    if net ~ [ ${net.cidrs.k8sPod}{24,32}, ${net.remoteTailscale.remoteIP}/32 ] then accept;
+                    if net ~ [ ${net.cidrs.k8sPod}{24,32}, ${net.remote.tailscale.nodeIP}/32 ] then accept;
                     reject;
                 };
                 export none;

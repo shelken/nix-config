@@ -34,27 +34,27 @@
             "wg"
             "ts"
           ];
-          default = myvars.networking.remoteTransport;
+          default = myvars.networking.remote.transport;
           description = "远程节点承载 k3s 数据面的活跃链路（wg 或 ts），另一条保持常驻待命";
         };
         wgAddress = lib.mkOption {
           type = lib.types.str;
-          default = "${myvars.networking.remoteWireguard.remoteIP}/${toString myvars.networking.remoteWireguard.prefixLength}";
+          default = "${myvars.networking.remote.wireguard.nodeIP}/${toString myvars.networking.remote.wireguard.prefixLength}";
           description = "跨站 WireGuard 隧道接口地址（CIDR）";
         };
         tsAddress = lib.mkOption {
           type = lib.types.str;
-          default = myvars.networking.remoteTailscale.remoteIP;
+          default = myvars.networking.remote.tailscale.nodeIP;
           description = "跨站 Tailscale 接口地址（IPv4）";
         };
         remotePodCidr = lib.mkOption {
           type = lib.types.str;
-          default = "10.42.2.0/24";
+          default = myvars.networking.remote.podCidr;
           description = "远程节点的 PodCIDR，供 TS 模式经 Tailscale 子网路由放行";
         };
         wgListenPort = lib.mkOption {
           type = lib.types.port;
-          default = myvars.networking.remoteWireguardPort;
+          default = myvars.networking.remote.wireguard.port;
           description = "跨站 WireGuard 监听 UDP 端口";
         };
         wgMtu = lib.mkOption {
@@ -211,7 +211,7 @@
               {
                 publicKey = secretVars.routerWireguardPublicKey;
                 allowedIPs = [
-                  "${myvars.networking.remoteWireguard.routerIP}/32"
+                  "${myvars.networking.remote.wireguard.routerIP}/32"
                 ]
                 ++ lib.optionals (!isTs) [
                   myvars.networking.cidrs.lan

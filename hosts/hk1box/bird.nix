@@ -6,14 +6,14 @@
 }:
 let
   net = myvars.networking;
-  ts = net.remoteTailscale;
-  isTs = net.remoteTransport == "ts";
+  ts = net.remote.tailscale;
+  isTs = net.remote.transport == "ts";
   hk1boxLan = net.hostAddress.hk1box.address;
   routerLan = net.hostAddress.router-mine.address;
   homePodRoutes = lib.concatMapStringsSep "\n" (line: "    ${line}") (
     lib.mapAttrsToList (
       host: cidr: "route ${cidr} via ${net.hostAddress.${host}.address};"
-    ) net.homePodCidrs
+    ) net.homeK8s.nodes
   );
 in
 {
@@ -25,9 +25,9 @@ in
       router id ${hk1boxLan};
       log syslog { info, warning, error };
 
-      define HK1BOX_ASN = ${toString ts.routerAsn};
-      define ROUTER_ASN = 64513;
-      define K8S_ASN = ${toString ts.k8sAsn};
+      define HK1BOX_ASN = ${toString net.bgp.hk1boxAsn};
+      define ROUTER_ASN = ${toString net.bgp.routerAsn};
+      define K8S_ASN = ${toString net.bgp.k8sAsn};
 
       protocol device {
           scan time 10;
@@ -40,7 +40,7 @@ in
 
       protocol static {
           ipv4;
-          route ${ts.remoteIP}/32 via "tailscale0";
+          route ${ts.nodeIP}/32 via "tailscale0";
       ${homePodRoutes}
       }
 
@@ -58,7 +58,7 @@ in
 
         protocol bgp vps_oc_arm_ts {
             local as HK1BOX_ASN;
-            neighbor ${ts.remoteIP} as K8S_ASN;
+            neighbor ${ts.nodeIP} as K8S_ASN;
             multihop 10;
             hold time 30;
             keepalive time 10;
@@ -83,7 +83,7 @@ in
           ipv4 {
               import none;
               export filter {
-                  if proto = "vps_oc_arm_ts" || net = ${ts.remoteIP}/32 then accept;
+                  if proto = "vps_oc_arm_ts" || net = ${ts.nodeIP}/32 then accept;
                   reject;
               };
               next hop self;

@@ -65,35 +65,44 @@ let
     ))
     (lib.foldl' (acc: hosts: acc // hosts) { })
   ];
+  bgp = {
+    routerAsn = 64513;
+    k8sAsn = 64514;
+    hk1boxAsn = 64515;
+  };
+
   cidrs = {
     lan = "192.168.6.0/24";
+    iot = "192.168.10.0/24";
     k8sLb = "192.168.69.0/24";
     k8sPod = "10.42.0.0/16";
     k8sService = "10.43.0.0/16";
     remoteWg = "10.99.0.0/30";
   };
 
-  homePodCidrs = {
-    sakamoto-k8s = "10.42.0.0/24";
-    homelab-1 = "10.42.1.0/24";
-    yuuko-k8s = "10.42.5.0/24";
+  homeK8s = {
+    apiVip = k8sApiVip;
+    nodes = {
+      sakamoto-k8s = "10.42.0.0/24";
+      homelab-1 = "10.42.1.0/24";
+      yuuko-k8s = "10.42.5.0/24";
+    };
   };
 
-  remoteTransport = "wg";
-
-  remoteWireguard = {
-    port = 27419;
-    cidr = cidrs.remoteWg;
-    routerIP = "10.99.0.1";
-    remoteIP = "10.99.0.2";
-    prefixLength = 30;
-  };
-
-  remoteTailscale = {
-    routerIP = "100.97.3.185";
-    remoteIP = "100.97.2.2";
-    routerAsn = 64515;
-    k8sAsn = 64514;
+  remote = {
+    transport = "wg";
+    podCidr = "10.42.2.0/24";
+    wireguard = {
+      port = 27419;
+      cidr = cidrs.remoteWg;
+      prefixLength = 30;
+      routerIP = "10.99.0.1";
+      nodeIP = "10.99.0.2";
+    };
+    tailscale = {
+      routerIP = "100.97.3.185";
+      nodeIP = "100.97.2.2";
+    };
   };
 in
 {
@@ -102,14 +111,11 @@ in
     vpsSshPort
     k8sApiVip
     hostAddress
+    bgp
     cidrs
-    homePodCidrs
-    remoteTransport
-    remoteWireguard
-    remoteTailscale
+    homeK8s
+    remote
     ;
-
-  remoteWireguardPort = remoteWireguard.port;
 
   ssh = {
     extraConfig = lib.concatStringsSep "\n\n" (

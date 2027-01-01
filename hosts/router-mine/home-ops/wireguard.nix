@@ -6,20 +6,16 @@
 }:
 let
   net = myvars.networking;
-  wg = net.remoteWireguard;
+  wg = net.remote.wireguard;
   ip = name: net.hostAddress.${name}.address;
   routerWgIp = wg.routerIP;
-  remoteNodeIp = wg.remoteIP;
+  remoteNodeIp = wg.nodeIP;
   podCidr = net.cidrs.k8sPod;
   remoteSources = [
     remoteNodeIp
     podCidr
   ];
-  homeK8sNodes = map ip [
-    "sakamoto-k8s"
-    "homelab-1"
-    "yuuko-k8s"
-  ];
+  homeK8sNodes = map ip (builtins.attrNames net.homeK8s.nodes);
 
   mkRule =
     attrs:
@@ -52,7 +48,7 @@ in
         ];
         description = "vps-oc-arm";
         endpoint_host = secretVars.vpsOcArmIpv6;
-        endpoint_port = toString myvars.networking.remoteWireguardPort;
+        endpoint_port = toString wg.port;
         persistent_keepalive = "25";
         public_key = "{{ sops.wireguard.remote-public-key }}";
         route_allowed_ips = "0";
