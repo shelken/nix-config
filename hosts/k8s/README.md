@@ -83,7 +83,7 @@ ssh <宿主> 'limactl start --tty=false <节点>'
 控制面重建且 CA 变化时重导 kubeconfig：
 
 ```bash
-ssh root@sakamoto-k8s cat /etc/rancher/k3s/k3s.yaml | sed 's#https://127.0.0.1:6443#https://192.168.6.80:6443#' > ~/.kube/home-ops.yaml && chmod 600 ~/.kube/home-ops.yaml
+ssh root@sakamoto-k8s cat /etc/rancher/k3s/k3s.yaml | sed 's#https://127.0.0.1:6443#https://192.168.6.90:6443#' > ~/.kube/home-ops.yaml && chmod 600 ~/.kube/home-ops.yaml
 ```
 
 - 滚动部署：`just k8s::deploy [节点...]`（默认全部，agent 先、控制面最后，每台健康检查通过再继续；底层走 `just deploy <节点>`，使用 `rootDeploy` 直连 root 免密，节点本地构建，30 秒内确认失败自动回滚）
@@ -112,7 +112,7 @@ Server 集合由 `vars/networking.nix` 的 `k3sServers` 唯一声明，首项负
   2. 在 `vars/networking.nix` 的 `k3sServers` 追加 1 台目标节点（分支可先不合入 `main`）
   3. 在 `nix develop` 下**先部署既有 `server`**（`1 → 2` 时为 `sakamoto-k8s`，`2 → 3` 时为 `sakamoto-k8s` 与 `homelab-1`），确认原控制面独占 VIP 且 API 可用
   4. 再在 `nix develop` 下部署新节点（`just deploy <新节点>`），让其以 `BACKUP` 身份加入并接收既有 server 的单播通告
-  5. 验收全部通过后再合入 `main`、执行 `comin resume` 并继续下一台
+  5. 验收全部通过后再合入 `main`，在每台节点执行 `comin fetch` 并等待 `comin status` 的 `Builder` 显示目标 commit 且 `Evaluation succeeded` 后再执行 `comin resume`（否则会立即回放暂停前缓存的旧 commit，导致节点被误切回旧角色），再继续下一台
      - 在既有健康 server 上通过上述三项 `etcdctl` 门槛（确认新成员已从 learner 提升为投票成员）与节点 `Ready`
      - 新节点 `keepalived` 与既有 server 建立 unicast 对等连接且无双 MASTER，日志无 `etcd-s3` 上传报错
      - 远程 agent `vps-oc-arm` 可连通新节点 `:6443`
@@ -130,5 +130,5 @@ Server 集合由 `vars/networking.nix` 的 `k3sServers` 唯一声明，首项负
      ```
      若确实需要删除 `Node`，须先完成工作负载迁移、CNPG 主库切换与隔离、卷卸载和本地数据保护
   8. 在 `nix develop` 下同步部署其余 `k3sServers` 节点更新 `unicastPeers`，确认 VIP 稳定且仅由保留 server 持有
-  9. 验收目标节点以纯 `agent` 身份 `Ready`、保留节点三项 `etcdctl` 检查通过，并重启一次目标节点确认不会恢复旧 etcd 身份；全部通过后合入 `main` 并对参与节点执行 `comin resume`
+  9. 验收目标节点以纯 `agent` 身份 `Ready`、保留节点三项 `etcdctl` 检查通过，并重启一次目标节点确认不会恢复旧 etcd 身份；全部通过后合入 `main`，确认每台节点 `comin status` 的 `Builder` 已求值目标 commit 后再执行 `comin resume`
 - 扩缩完成后同步 `home-ops` 的 `kube-prometheus-stack` `app/scrapeconfig.yaml` 中 `kube-etcd-nodes` 静态抓取目标（`:2381`）及对应 `kubernetes_node` 标签
