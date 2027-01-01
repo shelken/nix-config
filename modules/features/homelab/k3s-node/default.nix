@@ -217,6 +217,10 @@
               assertion = builtins.elem cluster.etcdSnapshotNode cluster.servers;
               message = "k3s-node: k3sCluster.etcdSnapshotNode 必须属于 k3sCluster.servers";
             }
+            {
+              assertion = cluster.etcdSnapshotNode == "sakamoto-k8s";
+              message = "k3s-node: etcd-s3 凭证目前仅存在于 hosts/sakamoto-k8s.yaml，迁移至共享 sops/secrets/k8s.yaml 前 etcdSnapshotNode 必须为 sakamoto-k8s";
+            }
           ]
           ++ k3sCommon.mkCommonAssertions {
             prefix = "k3s-node";
