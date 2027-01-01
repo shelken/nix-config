@@ -7,11 +7,11 @@ description: 子代理的派发、审查与规划规范，含 `spawn-subagent` �
 
 基本规范适用于所有环境。非 Workflow 场景使用下述流程，Workflow 遵循独立编排逻辑
 
-## 当前使用习惯(2026-12-27)
+## 当前使用习惯(2027-01-01)
 
 **按优先级来,出错才切换次优先级模型,要换模型应该先询问用户是否可以切换**
 
-- 用scout操作时 优先派发 `mp/raccoon` 对应的`deepseek-v4-1-flash-1214:high`模型; 其次是派发`gemini-helium:high`
+- 调查任务可以派发子代理 `scout`;  用scout操作时 优先派发 `mp/raccoon` 对应的`deepseek-v4-1-flash-1214:high`模型; 其次是派发`gemini-helium:high`; 严谨的任务调查可以考虑 `task-gpt`
 - reviewer时默认用`reviewer-gpt`; 其次是`reviewer-gemini`
 - 普通简单任务 `gemini-helium:high` 直接完成
 - 需要复杂代码工作的 用 `gemini-4-neon:high`
@@ -19,6 +19,7 @@ description: 子代理的派发、审查与规划规范，含 `spawn-subagent` �
 - 文档工作(润色和面向用户等)使用`gemini-helium:medium`(ds或gemini家族)完成
 - 禁止使用GPT家族的模型来参与代码设计,文档编辑工作
 - 当前不可用有: claude相关模型
+- 方案设计后 如果要审核方案 使用`advisor`审核方案; 尽量使用和当前非同型号模型; 当前advisor仅用`astra/carbon/opus/fable`级别的模型; 没有特别情况用默认无须指定; 遇到疑难问题, 在请教advisor给思路或者排查时可以让其留下, 方便复用
 
 ## 基本规范
 

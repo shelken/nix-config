@@ -22,7 +22,7 @@ modelRoles:
   claude-max: anthropic/claude-opus-5-5:medium
   fable: anthropic/claude-opus-5-5:medium
   gemini-lite: antigravity/gemini-helium:high
-  gemini: antigravity/gemini-4-neon:high
+  gemini: antigravity/gemini-helium:high
   gemini-max: antigravity/gemini-4-carbon:high
   reviewer-gemini: "@gemini-max"
   reviewer-ds: "@dsf:high"
@@ -31,7 +31,7 @@ modelRoles:
   reviewer-cc: "@claude"
   reviewer: "@reviewer-gemini"
   judge: "@gemini-max"
-  advisor: "@gpt:high"
+  advisor: "@gemini-max"
   comment-sicko: "@gemini-lite"
   poteto-agent: "@task"
   task-cc: "@reviewer-cc"
@@ -98,20 +98,7 @@ statusLine:
     - session_name
     - usage
 task:
-  agentModelOverrides:
-    reviewer: "@reviewer"
-    reviewer-gemini: "@reviewer-gemini"
-    reviewer-ds: "@reviewer-ds"
-    reviewer-glm: "@reviewer-glm"
-    reviewer-gpt: "@reviewer-gpt"
-    reviewer-cc: "@reviewer-cc"
-    task-gpt: "@gpt"
-    task-gemini: "@gemini"
-    task-glm: "@glm-flash"
-    judge: "@judge"
-    poteto-agent: "@task"
-    comment-sicko: "@gemini-lite"
-    scout: "@scout"
+  agentModelOverrides: []
   disabledAgents: []
   completionProbe: false
 browser:
@@ -145,9 +132,6 @@ retry:
     glm-max:
       - cpa/workbuddy/glm-5.2:medium
       - cpa/workbuddy/glm-5.3:high
-    dsf:
-      - mp/opencode-zen/deepseek-v4.1-flash-free:high
-      - cpa/workbuddy/deepseek-v4.1-flash:max
     web:
       - web/deepseek
       - web/exa
@@ -166,3 +150,5 @@ recap:
   enabled: false
 update:
   auto: false
+startup:
+  checkUpdate: false

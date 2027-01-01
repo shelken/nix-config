@@ -22,3 +22,4 @@
 - 创建、修改或测试机器特定定时任务时使用 `.agents/skills/create-task/`
 - 修改或新增本地技能（`modules/features/ai/skills/` 或功能目录下经 `shelken.dev.ai.skills` 登记的）前，先读 `modules/features/ai/skills/README.md`
 - 公开项目，不得在 Issue、PR、提交或代码中包含任何个人敏感信息或设备运行环境数据
+- 本机部分nixos设备引入`impermanence`, 在使用`impermanence`的设备上持久化数据时应检查是否配置了服务需要持久化的目录

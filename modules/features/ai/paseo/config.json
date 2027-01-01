@@ -106,7 +106,12 @@
     },
     "skills": {
       "selection": {
-        "mode": "all"
+        "mode": "custom",
+        "skills": [
+          "paseo",
+          "paseo-committee",
+          "paseo-plugin"
+        ]
       }
     }
   },

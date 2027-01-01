@@ -126,11 +126,5 @@
   "tuiMode": "fullscreen",
   "defaultProvider": "mp",
   "defaultModel": "raccoon/sn-deepseek-v4-1-flash-1214",
-  "extensionChangelogVersions": {
-    "{\"source\":\"npm:pi-better@0.2.0\",\"scope\":\"user\"}": "0.2.0",
-    "{\"source\":\"npm:pi-inspect\",\"scope\":\"project\"}": "0.6.0",
-    "{\"source\":\"npm:pi-inspect\",\"scope\":\"user\"}": "0.6.0",
-    "{\"source\":\"npm:pi-inspect@0.6.0\",\"scope\":\"user\"}": "0.6.0"
-  },
   "radiusIntroShown": true
 }

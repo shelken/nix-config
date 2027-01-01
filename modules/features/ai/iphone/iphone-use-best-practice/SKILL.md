@@ -58,7 +58,8 @@ swipt device list    # Swipt 的设备、地址、版本、连接状态
 | Swipt | 执行中 `running` | 可用 |
 | Swipt | 离线 `offline` | 局域网里找不到这台手机。请用户解锁手机、打开 Swipt，并确认与 Mac 在同一网络 |
 | Swipt | `failed` 或带原因（`developer mode off`、`VPN peer address missing` 等） | 把原因告诉用户，由用户在手机上处理 |
-| Swipt | 需要 token `requires a token` | 请用户执行提示里的 `swipt device add` |
+| Swipt | 需要更新 `update required` | CLI 与手机端 Swipt API level 不一致（`repl run` 会给出双方 level）。更新手机端 Swipt，或改用匹配 API level 的 CLI |
+| Swipt | 需要 token `requires a token` | 请用户执行提示里的 `swipt device add`。同设备同时出现 `stopped` 与 `requires a token` 时，把 `~/.config/swipt/devices.json` 里的主机名改成小写以匹配 mDNS |
 
 ## 4. 用 Pinky
 
@@ -128,23 +129,25 @@ iphone down --summary "已查看电池健康"   # 释放手机，写入用户的
 swipt repl run -d <名称> '(await device.info()).name'   # 表达式：打印它的值
 swipt repl run -d <名称> <文件>.js                     # 程序：只打印 console 输出，结果用 console.log
 swipt repl run -d <名称> --output <目录> 'show(await device.screenshot())'   # 截图存到目录
-swipt repl api                                            # 全部全局变量与模块的声明
+swipt repl api -d <名称>                                  # 该设备实际支持的全局变量与模块声明
 ```
 
-- 写法与 API 读 `swipt` skill
+- 以 `swipt repl api -d <名称>` 为接口准绳（不同 API level 差异大，不凭记忆调方法）；写法与 CLI 细节见 `swipt` skill
 - 坐标是 `[x, y]` 数组，单位是**点**，与 Pinky 的截图像素不同，两边的坐标不能混用
-- 找元素并等它出现：原生 App 用 `accessibility.find(selector, { timeoutMs })`；Safari 网页里它找不到，改用 `(await accessibility.snapshot({ full: true })).find(selector)` 并自己轮询
-- 系统弹出的面板（如加入 Wi-Fi）不在前台 App 的树里，用 `snapshot({ scope: "fullScreen", full: true })`
-- 点击用 `input.tap(point)` 点坐标，point 取自当次 snapshot 的元素，原生与 webView 通用。需要遮挡检查时用 `accessibility.tap(element)`，报「would reach the element …」时：被键盘挡住就先收起键盘；会点到包住它的单元格就改用 `input.tap(element.point)`
+- **读界面**：原生 App 用 `accessibility.find(selector, { timeoutMs })`；Safari 网页改用 `(await accessibility.snapshot({ full: true })).find(selector)` 并轮询；系统弹窗不在前台 App 树里，用 `snapshot({ scope: "fullScreen", full: true })`（SpringBoard 超时时直接看截图按坐标点）
+- **读自绘视图（终端、Canvas 等）**：AX 树无内容时直接 `(await (await device.screenshot()).recognizeText()).map(l => l.text).join("\n")` 做端上 OCR；返回项的 `center`/`frame` 与 `input.tap` 同坐标系（点），需要版面或小符号核对时再导出截图看图
+- **点击**：用 `input.tap(point)` 点坐标，point 取自当次 snapshot 或 OCR 结果，原生与 webView 通用。需要遮挡检查时用 `accessibility.tap(element)`，报「would reach the element …」时：被键盘挡住就先收起键盘；会点到包住它的单元格就改用 `input.tap(element.point)`
+- **输入文本**：Swipt iOS 没有 `input.type(text)`，只有 `accessibility.setText(element, text)` 与 `input.pressKey(combo)`。
+  - `input.pressKey` 走系统键盘/输入法：输入命令或英文前确认键盘为英文（中文双拼等状态会拦截字母并把空格当作选词上屏），等目标聚焦且键盘弹出完成，键间留约 `60ms` 间隔；空格用 `"space"`、回车用 `"return"`
+  - 剪贴板粘贴（API level 8+ 为 `device.pasteboard.text.set` / `items.set`，后者支持图片与文件 UTI；旧版为 `device.setPasteboard`）配 `cmd+v` 会触发 iOS 跨进程粘贴确认框（`"<App>" would like to paste from "dtpasteboardd"`），需点击 `Allow Paste`；操作前备份剪贴板，完成后恢复
 - `device.launchApplication` 只收 bundle id；显示名先用 `device.installedApplications()` 换成 bundle id
 - 问用户：`appIntents.requestConfirmation("<问题>")` 在手机上弹确认框，用户拒绝时抛 `AbortError`
 - 手机锁屏时，`device.unlock()` 用 Swipt 里保存的锁屏密码解锁；没保存时请用户解锁
-- `screen.find` 识别中文时不传 `languages`，传了找不到
 - 空闲后的第一次调用可能报 `ECONNRESET`，重试一次
 
 ## 限制
 
-- Swipt 要求 iOS 27。Pinky 在 iOS 27 以下要先在手机上装一次 WebDriverAgent helper，否则只能读屏和开 App，见 [references/setup.md](references/setup.md)
+- Swipt 最低支持 iOS 17（越狱 16.4），iOS 27 为一等支持。Pinky 在 iOS 27 以下要先在手机上装一次 WebDriverAgent helper，否则只能读屏和开 App，见 [references/setup.md](references/setup.md)
 - 经 Wi-Fi 比 USB 慢，截图要几秒；插着线时 Pinky 走 USB
 - Pinky 没有 `autolock`、结束 App、查询 App 运行状态；锁屏用 `handoff`
 - 应用范围不限制读屏：范围外的 App 在前台时仍能读到内容，不要主动去读。`launch` 被拒后不要改走主屏点图标

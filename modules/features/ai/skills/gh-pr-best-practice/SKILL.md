@@ -12,7 +12,8 @@ description: PR 提交规范：目标仓库与模板、分支与 commit 历史�
 
 ## 分支与提交历史
 
-- 从 upstream 的干净基点建立分支，不在 fork main 上累积多个 commit 后再提 PR；多个修复 commit 压缩为一个后提交
+- 从 upstream 的干净基点建立分支，不在 fork main 上累积多个 commit 后再提 PR
+- 多个不同内容应该 分点提交或分组提交; 保持单个提交干净
 - 单个 PR 的 base 是默认分支；紧耦合改动合成一个分支、一个 PR
 - 有依赖关系的多个改动用 GitHub 原生 stacked PRs：`gh stack` 建栈，栈底 PR 的 base 是默认分支，整条栈落到默认分支；建栈、提交、rebase、合并的完整流程与踩过的坑见 [references/gh-stack.md](references/gh-stack.md)
 - 栈内保持线性历史靠 `gh stack rebase` 加 `gh stack push`（`--force-with-lease`），这是「不改写历史」的例外
