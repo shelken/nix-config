@@ -18,7 +18,6 @@ let
   ]
   ++ homePodCidrs;
   k8sNosnatDests = [
-    net.hostAddress.router-mine.address
     net.hostAddress.sakamoto-k8s.address
     net.hostAddress.homelab-1.address
     net.hostAddress.yuuko-k8s.address
