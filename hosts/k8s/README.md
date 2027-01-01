@@ -13,7 +13,7 @@ k3s 集群三台节点：Lima 控制面 `sakamoto-k8s`、Lima worker `yuuko-k8s`
 
 | 状态                        | 节点                         | 目标路径                                            | 怎么带                                        |
 | --------------------------- | ---------------------------- | --------------------------------------------------- | --------------------------------------------- |
-| age 私钥                    | 全部                         | `/var/lib/sops-nix/key.txt`                         | `anywhere::install` 自动从 `age.yaml` 注入    |
+| age 私钥                    | 全部                         | `/persist/var/lib/sops-nix/key.txt`                 | `anywhere::install` 自动从 `age.yaml` 注入    |
 | SSH 主机密钥与节点口令      | 全部                         | `/etc/ssh/ssh_host_*`、`/etc/rancher/node/password` | `--extra-files`（缺口令会被集群拒绝加入）     |
 | etcd、CA、加密密钥          | `sakamoto-k8s`               | `/var/lib/rancher/k3s/server`                       | `--extra-files`                               |
 | Longhorn / OpenEBS 本地数据 | `sakamoto-k8s` / `homelab-1` | `/mnt/lima-longhorn`、`/var/mnt/local-hostpath`     | Lima 附加盘不触碰；PVE 同盘须经外部临时卷中转 |
