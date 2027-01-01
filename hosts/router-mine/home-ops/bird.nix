@@ -31,14 +31,16 @@ in
                 import all;
                 export all;
             };
+            merge paths on;
             persist;
             learn;
         }
 
         template bgp k8s {
             local as LOCAL_ASN;
-            hold time 90;
-            keepalive time 30;
+            hold time 9;
+            keepalive time 3;
+            connect retry time 10;
 
             ipv4 {
                 import filter {
@@ -65,8 +67,9 @@ in
             local as LOCAL_ASN;
             neighbor ${net.remoteWireguard.remoteIP} as K8S_ASN;
             multihop 10;
-            hold time 90;
-            keepalive time 30;
+            hold time 30;
+            keepalive time 10;
+            connect retry time 15;
 
             ipv4 {
                 import filter {
