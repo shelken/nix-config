@@ -73,7 +73,7 @@ in
       "homepage.icon" = "caddy.svg";
       "homepage.description" = "vps反向代理";
       "homepage.widget.type" = "caddy";
-      "homepage.widget.url" = "http://ts-node-vps.network.svc:2019";
+      "homepage.widget.url" = "http://ts-vps-cc.network.svc:2019";
     };
   };
 }
