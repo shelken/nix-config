@@ -33,6 +33,8 @@ push $host=target:
     {{ render_uci }}
     jq -ej '.files[] | select(.path == "/etc/bird.conf") | .content' "$tmp/uci.json" |
       ssh -- "$host" 'bird -p -c /dev/stdin >/dev/null'
+    jq -r '.packageSources.localPackages[]? | select(endswith(".apk")) | split("/")[-1] | rtrimstr(".apk")' "$tmp/uci.json" |
+      ssh -- "$host" 'set -eu; while IFS=_ read -r p v _; do if [ -n "$v" ] && apk info -e "$p" "!$p=$v" >/dev/null 2>&1; then apk del "$p"; fi; done'
     mise exec -- nuci deploy "$tmp/uci.json" --target "$host" 2>&1 | mask
     ssh -- "$host" sh -s < hosts/router-mine/health.sh
 
