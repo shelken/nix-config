@@ -2,6 +2,7 @@
 let
   prefixLength = 24;
   vpsSshPort = 60223;
+  k8sApiVip = "192.168.6.90";
 
   groups = {
     workstations = {
@@ -84,6 +85,7 @@ in
   inherit
     prefixLength
     vpsSshPort
+    k8sApiVip
     hostAddress
     cidrs
     remoteWireguard

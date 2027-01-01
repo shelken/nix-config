@@ -107,7 +107,7 @@ in
           name = "Allow-WG-Remote-K3s-API";
           dest = "lan";
           src_ip = remoteSources;
-          dest_ip = ip "sakamoto-k8s";
+          dest_ip = [ net.k8sApiVip ] ++ homeK8sNodes;
           proto = "tcp";
           dest_port = "6443";
         })

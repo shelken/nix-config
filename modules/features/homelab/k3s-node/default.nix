@@ -42,6 +42,14 @@
         private-registry = "${./registries.yaml}";
       };
 
+      checkK3sReadyz = pkgs.writeShellScript "check-k3s-readyz" ''
+        exec ${pkgs.curl}/bin/curl --silent --fail --max-time 2 \
+          --cacert /var/lib/rancher/k3s/server/tls/server-ca.crt \
+          --cert /var/lib/rancher/k3s/server/tls/client-admin.crt \
+          --key /var/lib/rancher/k3s/server/tls/client-admin.key \
+          https://127.0.0.1:6444/readyz >/dev/null
+      '';
+
       serverConfig = {
         cluster-init = true;
         cluster-cidr = myvars.networking.cidrs.k8sPod;
@@ -92,6 +100,7 @@
         service-cidr = myvars.networking.cidrs.k8sService;
         tls-san = [
           cfg.nodeIP
+          myvars.networking.k8sApiVip
           "k8s-vip.lan"
           "k8s-vip"
           "k8s-vip.ooooo.space"
@@ -139,6 +148,16 @@
           default = [ ];
           description = "k3s 启动前必须已挂载的路径，用于数据盘缺席时不启动 k3s";
         };
+        apiVipInterface = lib.mkOption {
+          type = lib.types.str;
+          default = "eth1";
+          description = "keepalived 绑定 API VIP 的网络接口";
+        };
+        apiVipPeers = lib.mkOption {
+          type = lib.types.listOf lib.types.str;
+          default = [ ];
+          description = "keepalived VRRP 单播对端节点 IP 列表（不包含本机）";
+        };
       };
 
       config = lib.mkMerge [
@@ -153,6 +172,10 @@
                 !(builtins.elem "node.longhorn.io/create-default-disk=true" cfg.nodeLabels)
                 || cfg.dataMounts != [ ];
               message = "k3s-node: 声明 Longhorn 默认盘标签时必须配置 dataMounts，避免数据盘缺席仍启动 k3s";
+            }
+            {
+              assertion = !(builtins.elem cfg.nodeIP cfg.apiVipPeers);
+              message = "k3s-node: apiVipPeers 不得包含本机 nodeIP";
             }
           ]
           ++ k3sCommon.mkCommonAssertions {
@@ -234,6 +257,43 @@
             services.k3s.environmentFile = config.sops.templates."k3s-etcd-s3.env".path;
           }
         ))
+
+        (lib.mkIf isServer {
+          services.keepalived = {
+            enable = true;
+            enableScriptSecurity = true;
+            vrrpScripts.k3s-readyz = {
+              script = "${checkK3sReadyz}";
+              interval = 2;
+              timeout = 3;
+              fall = 3;
+              rise = 2;
+              weight = -20;
+              user = "root";
+              group = "root";
+            };
+            vrrpInstances.k3s-api = {
+              interface = cfg.apiVipInterface;
+              state = "BACKUP";
+              virtualRouterId = 69;
+              priority = 100;
+              noPreempt = true;
+              unicastSrcIp = cfg.nodeIP;
+              unicastPeers = cfg.apiVipPeers;
+              virtualIps = [
+                {
+                  addr = "${myvars.networking.k8sApiVip}/${toString myvars.networking.prefixLength}";
+                }
+              ];
+              trackScripts = [ "k3s-readyz" ];
+            };
+          };
+
+          systemd.services.keepalived = {
+            after = [ "network-online.target" ];
+            wants = [ "network-online.target" ];
+          };
+        })
 
         (lib.mkIf (!isServer) (
           lib.optionalAttrs (options ? sops) {

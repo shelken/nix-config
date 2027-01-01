@@ -45,7 +45,7 @@ in
       {
         _type = "domain";
         name = "k8s-vip.lan";
-        ip = ip "sakamoto-k8s";
+        ip = net.k8sApiVip;
       }
       {
         _type = "domain";
