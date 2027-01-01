@@ -277,8 +277,7 @@
               state = "BACKUP";
               virtualRouterId = 69;
               priority = 100;
-              noPreempt = true;
-              unicastSrcIp = cfg.nodeIP;
+              unicastSrcIp = if cfg.apiVipPeers != [ ] then cfg.nodeIP else null;
               unicastPeers = cfg.apiVipPeers;
               virtualIps = [
                 {
