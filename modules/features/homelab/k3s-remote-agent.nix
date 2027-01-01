@@ -69,27 +69,14 @@
           default = "wireguard-wg0.service";
           description = "跨站 WireGuard 隧道对应的 systemd unit 名";
         };
-        gracefulShutdown = k3sCommon.mkShutdownOptions;
       };
 
       config = lib.mkMerge [
-        (k3sCommon.mkShutdownConfig {
-          inherit pkgs;
-          inherit (cfg.gracefulShutdown)
-            gracePeriodSec
-            criticalPodsGracePeriodSec
-            inhibitDelayMaxSec
-            stopPodsGraceSec
-            ;
-          extraAfter = [ cfg.tunnelUnit ];
-        })
-
         {
           assertions =
             k3sCommon.mkCommonAssertions {
               prefix = "k3s-remote-agent";
               inherit config options;
-              shutdown = cfg.gracefulShutdown;
               sopsMessage = "必须导入 self.modules.nixos.sops 以解密 WireGuard 密钥与 k3s-token";
             }
             ++ [
@@ -135,8 +122,15 @@
             role = "agent";
             package = k3sCommon.mkPackage pkgs;
             inherit (cfg) serverAddr;
+            gracefulNodeShutdown = {
+              enable = true;
+              shutdownGracePeriod = "60s";
+              shutdownGracePeriodCriticalPods = "20s";
+            };
             configPath = yaml.generate "k3s-remote-agent-config.yaml" k3sConfig;
           };
+
+          services.logind.settings.Login.InhibitDelayMaxSec = "70s";
 
           systemd.services.k3s = {
             after = [ cfg.tunnelUnit ];

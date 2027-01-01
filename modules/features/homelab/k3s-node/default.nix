@@ -139,21 +139,9 @@
           default = [ ];
           description = "k3s 启动前必须已挂载的路径，用于数据盘缺席时不启动 k3s";
         };
-        gracefulShutdown = k3sCommon.mkShutdownOptions;
       };
 
       config = lib.mkMerge [
-        (k3sCommon.mkShutdownConfig {
-          inherit pkgs;
-          inherit (cfg.gracefulShutdown)
-            gracePeriodSec
-            criticalPodsGracePeriodSec
-            inhibitDelayMaxSec
-            stopPodsGraceSec
-            ;
-          extraAfter = [ "iscsid.service" ];
-        })
-
         {
           assertions = [
             {
@@ -170,7 +158,6 @@
           ++ k3sCommon.mkCommonAssertions {
             prefix = "k3s-node";
             inherit config options;
-            shutdown = cfg.gracefulShutdown;
             sopsMessage = "必须导入 self.modules.nixos.sops（控制面解密 etcd-s3 凭证，agent 解密 k3s-token）";
           };
 
@@ -180,10 +167,17 @@
             package = k3sCommon.mkPackage pkgs;
             inherit (cfg) role;
             nodeTaint = cfg.nodeTaints;
+            gracefulNodeShutdown = {
+              enable = true;
+              shutdownGracePeriod = "60s";
+              shutdownGracePeriodCriticalPods = "20s";
+            };
             configPath = yaml.generate "k3s-config.yaml" (
               commonConfig // lib.optionalAttrs isServer serverConfig
             );
           };
+
+          services.logind.settings.Login.InhibitDelayMaxSec = "70s";
 
           services.openiscsi = {
             enable = true;
