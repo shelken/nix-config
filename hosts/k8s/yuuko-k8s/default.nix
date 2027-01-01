@@ -21,7 +21,7 @@
   };
 
   shelken.k3s = {
-    role = "agent";
+    systemReservedMemory = "2048Mi";
     nodeLabels = [ "node-type=lightweight" ];
   };
 
