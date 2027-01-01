@@ -3,7 +3,11 @@ let
   prefixLength = 24;
   vpsSshPort = 60223;
   k8sApiVip = "192.168.6.90";
-  k3sServers = [ "sakamoto-k8s" ];
+  k3sServers = [
+    "sakamoto-k8s"
+    "homelab-1"
+    "yuuko-k8s"
+  ];
 
   groups = {
     workstations = {
