@@ -13,15 +13,16 @@
       ...
     }:
     let
-      cluster = myvars.networking.k3sCluster;
+      k3sServers = myvars.networking.k3sServers;
+      primaryServer = if k3sServers != [ ] then builtins.head k3sServers else null;
       hostName = config.networking.hostName;
       cfg = config.shelken.k3s;
       isServer = cfg.role == "server";
-      isBootstrap = isServer && hostName == cluster.bootstrap;
-      isEtcdSnapshotNode = isServer && hostName == cluster.etcdSnapshotNode;
-      clusterServerCount = builtins.length cluster.servers;
+      isBootstrap = isServer && hostName == primaryServer;
+      isEtcdSnapshotNode = isBootstrap;
+      serverCount = builtins.length k3sServers;
       derivedApiVipPeers = map (n: myvars.networking.hostAddress.${n}.address) (
-        builtins.filter (n: n != hostName) cluster.servers
+        builtins.filter (n: n != hostName) k3sServers
       );
       yaml = pkgs.formats.yaml { };
       k3sCommon = import ./_common.nix { inherit lib; };
@@ -129,7 +130,7 @@
             "server"
             "agent"
           ];
-          default = if builtins.elem hostName cluster.servers then "server" else "agent";
+          default = if builtins.elem hostName k3sServers then "server" else "agent";
           description = "控制面（server）或 worker（agent）";
         };
         # 节点根分区只放系统与镜像，Longhorn 不在根分区上；阈值太低时 nix store 稍涨就会触发 GC 失败告警
@@ -168,11 +169,6 @@
           default = "eth1";
           description = "keepalived 绑定 API VIP 的网络接口";
         };
-        apiVipPeers = lib.mkOption {
-          type = lib.types.listOf lib.types.str;
-          default = derivedApiVipPeers;
-          description = "keepalived VRRP 单播对端节点 IP 列表（不包含本机）";
-        };
         systemReservedMemory = lib.mkOption {
           type = lib.types.nullOr lib.types.str;
           default = null;
@@ -194,32 +190,20 @@
               message = "k3s-node: 声明 Longhorn 默认盘标签时必须配置 dataMounts，避免数据盘缺席仍启动 k3s";
             }
             {
-              assertion = !(builtins.elem cfg.nodeIP cfg.apiVipPeers);
-              message = "k3s-node: apiVipPeers 不得包含本机 nodeIP";
+              assertion = serverCount >= 1 && serverCount <= 3;
+              message = "k3s-node: k3sServers 数量必须在 1 到 3 之间";
             }
             {
-              assertion = clusterServerCount == 1 || clusterServerCount == 3;
-              message = "k3s-node: k3sCluster.servers 只能包含 1 或 3 个节点";
+              assertion = builtins.length (lib.unique k3sServers) == serverCount;
+              message = "k3s-node: k3sServers 不得包含重复节点";
             }
             {
-              assertion = builtins.length (lib.unique cluster.servers) == clusterServerCount;
-              message = "k3s-node: k3sCluster.servers 不得包含重复节点";
+              assertion = builtins.all (n: myvars.networking.hostAddress ? ${n}) k3sServers;
+              message = "k3s-node: k3sServers 中的节点必须全部存在于 hostAddress";
             }
             {
-              assertion = builtins.all (n: myvars.networking.hostAddress ? ${n}) cluster.servers;
-              message = "k3s-node: k3sCluster.servers 中的节点必须全部存在于 hostAddress";
-            }
-            {
-              assertion = builtins.elem cluster.bootstrap cluster.servers;
-              message = "k3s-node: k3sCluster.bootstrap 必须属于 k3sCluster.servers";
-            }
-            {
-              assertion = builtins.elem cluster.etcdSnapshotNode cluster.servers;
-              message = "k3s-node: k3sCluster.etcdSnapshotNode 必须属于 k3sCluster.servers";
-            }
-            {
-              assertion = cluster.etcdSnapshotNode == "sakamoto-k8s";
-              message = "k3s-node: etcd-s3 凭证目前仅存在于 hosts/sakamoto-k8s.yaml，迁移至共享 sops/secrets/k8s.yaml 前 etcdSnapshotNode 必须为 sakamoto-k8s";
+              assertion = primaryServer == null || primaryServer == "sakamoto-k8s";
+              message = "k3s-node: etcd-s3 凭证目前仅存在于 hosts/sakamoto-k8s.yaml，迁移至共享 sops/secrets/k8s.yaml 前 k3sServers 首项必须为 sakamoto-k8s";
             }
           ]
           ++ k3sCommon.mkCommonAssertions {
@@ -321,8 +305,8 @@
               state = "BACKUP";
               virtualRouterId = 69;
               priority = 100;
-              unicastSrcIp = if cfg.apiVipPeers != [ ] then cfg.nodeIP else null;
-              unicastPeers = cfg.apiVipPeers;
+              unicastSrcIp = if derivedApiVipPeers != [ ] then cfg.nodeIP else null;
+              unicastPeers = derivedApiVipPeers;
               virtualIps = [
                 {
                   addr = "${myvars.networking.k8sApiVip}/${toString myvars.networking.prefixLength}";
