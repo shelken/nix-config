@@ -6,6 +6,7 @@ let
   k3sServers = [
     "sakamoto-k8s"
     "homelab-1"
+    "yuuko-k8s"
   ];
 
   groups = {
