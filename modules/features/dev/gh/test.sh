@@ -12,7 +12,12 @@ cat >"$work/bin/gh" <<'EOF'
 if [[ "${1-} ${2-}" == "repo view" ]]; then
   echo view >>"$FAKE_LOG"
   [[ -n ${FAKE_VIEW_FAIL-} ]] && exit 1
-  echo "${FAKE_VIEW_OWNER-}"
+  if [[ $3 == --json ]]; then
+    echo "${FAKE_VIEW_OWNER-} ${FAKE_PRIVATE-false}"
+  else
+    repo=${3#github.com/}
+    echo "${repo%/*} $([[ ${repo#*/} == private ]] && echo true || echo false)"
+  fi
   exit 0
 fi
 if [[ "${1-} ${2-}" == "issue view" ]]; then
@@ -97,6 +102,15 @@ T=AGENT_GITHUB_TOKEN=agent-secret
 E=AGENT_HARNESS=pi
 V=FAKE_VIEW_OWNER=none
 U=FAKE_AGENT_LOGIN=hakase98
+
+check "私仓创建保留本人身份和原文" "$(plain issue create -R shelken/private -b hi)" $T $E -- issue create -R shelken/private -b hi
+check "私仓正文链接不改变目标" "$(plain issue create -R shelken/private -b https://github.com/shelken/x/issues/1)" $T $E -- issue create -R shelken/private -b https://github.com/shelken/x/issues/1
+check "私仓 PR 链接优先" "$(plain pr review https://github.com/shelken/private/pull/2 -c)" $T $E GH_REPO=shelken/x -- pr review https://github.com/shelken/private/pull/2 -c
+check "当前私仓" "$(plain issue comment 1 -b hi)" $T $E FAKE_VIEW_OWNER=shelken FAKE_PRIVATE=true -- issue comment 1 -b hi
+check "私仓关闭 agent 的 issue" "$(plain issue close 1)" $T $E $U GH_REPO=shelken/private FAKE_ISSUE_AUTHOR=hakase98 -- issue close 1
+check "私仓 API 创建" "$(plain api repos/shelken/private/issues -f body=hi)" $T $E -- api repos/shelken/private/issues -f body=hi
+check "私仓 API 占位符" "$(plain api -X DELETE 'repos/{owner}/{repo}/comments/42')" $T $E $U GH_REPO=shelken/private FAKE_COMMENT_AUTHOR=hakase98 -- api -X DELETE 'repos/{owner}/{repo}/comments/42'
+check "显式本人仓库查询失败保持 agent" "$(agent issue create -R shelken/x)" $T $E FAKE_VIEW_FAIL=1 -- issue create -R shelken/x
 
 check "issue create -R" "$(agent issue create -R shelken/x -t a)" $T $E $V -- issue create -R shelken/x -t a
 check "issue new 别名" "$(agent issue new -R shelken/x)" $T $E $V -- issue new -R shelken/x

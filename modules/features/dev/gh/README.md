@@ -1,6 +1,6 @@
 # gh
 
-让 agent 在用户自己的仓库里发 issue、评论和关闭自建 issue 时使用专属 GitHub 身份而非本人身份。本功能提供的 `gh` 即 `agent-gh` 包装，宿主与沙箱共用
+在本人公开仓库中，agent 使用专属 GitHub 身份发 issue、评论和关闭自建 issue。本人私有仓库使用本人身份，不追加 agent 署名。宿主与沙箱共用 `agent-gh` 包装的 `gh`
 
 ## 路由边界
 
@@ -9,7 +9,9 @@ Agent 账号在仓库中是无写权限的 contributor。只有在检测到 agen
 - **环境判定**：宿主通过 `shelken.secrets.wrapperEnv` 为 `pi`/`omp`/`agy`/`claude` 注入 `AGENT_HARNESS`；沙箱在 `guest-env.sh` 导出 `AGENT_SANDBOX=<宿主 hostName>`，并由 `pi-sb`/`omp-sb` 传入 `AGENT_HARNESS`。同时兼容 `SB_DATA_DIR`、`PASEO_AGENT_ID`、`ANTIGRAVITY_CONVERSATION_ID`。普通终端/编辑器（即便经 `sec-run` 携带 `AGENT_GITHUB_TOKEN` 或仅有终端变量）未命中标记时直接回落原生 `gh`
 - **来源小字 Footer**：在已切为 agent 身份的目标仓库内，若命中 `shelken.dev.gh.footerOwners`（默认 `[ myvars.username ]`；空列表关闭，`*` 表示匹配全部已路由目标仓库，不会扩大 agent 身份切换范围），自动给非空的 Issue/PR/评论正文末尾追加 `<sub>...</sub>`（如 `<sub>pi</sub>`、`<sub>omp · sandbox: yuuko</sub>`、`<sub>pi · paseo</sub>`）；空正文、交互编辑器、`reactions`、`DELETE` 与已含 footer 的正文不重复追加，文件/stdin/JSON 正文经临时文件改写（拒绝目录），不改动原文件
 
-| 场景 / 命令                                                       | 本人仓库（`AGENT_GH_OWNER`）                     | 外部仓库          |
+显式指定本人仓库时，若 GitHub 返回可见性查询错误，仍按公开仓库规则处理，避免意外以本人身份发布
+
+| 场景 / 命令                                                       | 本人公开仓库（`AGENT_GH_OWNER`）                 | 私有或外部仓库    |
 | ----------------------------------------------------------------- | ------------------------------------------------ | ----------------- |
 | 非 agent 环境，或缺失 `AGENT_GITHUB_TOKEN`                        | 原生 `gh`（本人）                                | 原生 `gh`（本人） |
 | `issue create` / `issue new` / `issue comment` / `pr comment`     | agent 身份（加 footer）                          | 本人身份          |

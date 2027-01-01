@@ -19,12 +19,19 @@ is_target_owner() {
   [[ -n $owner && ${owner,,} == "${AGENT_GH_OWNER,,}" ]]
 }
 
-resolve_current_repo_owner() {
-  if [[ -n ${GH_REPO-} ]]; then
-    owner_of_repo "$GH_REPO"
-  else
-    gh repo view --json owner --jq .owner.login 2>/dev/null || true
+agent_repo_owner() {
+  local repo=${1:-${GH_REPO-}} owner="" info
+  local -a args=()
+  if [[ -n $repo ]]; then
+    owner=$(owner_of_repo "$repo")
+    is_target_owner "$owner" || return 0
+    args+=("$repo")
   fi
+  if info=$(gh repo view "${args[@]}" --json owner,isPrivate --jq '[.owner.login, .isPrivate] | @tsv' 2>/dev/null); then
+    [[ ${info##*[[:space:]]} == true ]] && return 0
+    owner=${info%%[[:space:]]*}
+  fi
+  printf '%s' "$owner"
 }
 
 agent_login() {
@@ -549,33 +556,33 @@ exec_as_agent_api_with_footer() {
 }
 
 resolve_owner() {
-  local arg flag_repo="" next=0 end_of_flags=0
+  local arg flag_repo="" next="" end_of_flags=0
   for arg in "${@:3}"; do
-    if ((next)); then
-      flag_repo=$arg
-      next=0
+    if [[ -n $next ]]; then
+      [[ $next == repo ]] && flag_repo=$arg
+      next=""
       continue
     fi
-    if [[ $arg =~ ^https?://[^/]+/([^/]+)/[^/]+/(issues|pull)/[0-9]+ ]]; then
-      echo "${BASH_REMATCH[1]}"
+    if [[ $arg =~ ^https?://[^/]+/([^/]+/[^/]+)/(issues|pull)/[0-9]+ ]]; then
+      agent_repo_owner "${BASH_REMATCH[1]}"
       return 0
     fi
     if ((!end_of_flags)); then
       case $arg in
         --) end_of_flags=1 ;;
         --help | --help=true) return 0 ;;
-        -R | --repo) next=1 ;;
+        -R | --repo) next=repo ;;
+        -b | --body | -F | --body-file) next=skip ;;
+        -t | --title | -l | --label | -a | --assignee | -m | --milestone | -p | --project | -T | --template)
+          [[ $1 == issue ]] && next=skip
+          ;;
         --repo=*) flag_repo=${arg#--repo=} ;;
         -R?*) flag_repo=${arg#-R} ;;
         *) ;;
       esac
     fi
   done
-  if [[ -n $flag_repo ]]; then
-    owner_of_repo "$flag_repo"
-  else
-    resolve_current_repo_owner
-  fi
+  agent_repo_owner "$flag_repo"
 }
 
 pr_review_skip() {
@@ -666,14 +673,11 @@ route_issue_lifecycle() {
 
   [[ -n $target ]] || return 0
 
-  local owner=""
-  if [[ $target =~ ^https?://[^/]+/([^/]+)/[^/]+/issues/[0-9]+ ]]; then
-    owner=${BASH_REMATCH[1]}
-  elif [[ -n $flag_repo ]]; then
-    owner=$(owner_of_repo "$flag_repo")
-  else
-    owner=$(resolve_current_repo_owner)
+  local owner
+  if [[ $target =~ ^https?://[^/]+/([^/]+/[^/]+)/issues/[0-9]+ ]]; then
+    flag_repo=${BASH_REMATCH[1]}
   fi
+  owner=$(agent_repo_owner "$flag_repo")
   is_target_owner "$owner" || return 0
 
   local view_args=("$target")
@@ -823,18 +827,29 @@ route_api() {
   path=${path#/}
   path=${path%/}
   [[ $path =~ ^repos/([^/]+)/([^/]+)/(.+)$ ]] || return 0
-  local raw_owner=${BASH_REMATCH[1]}
+  local raw_owner=${BASH_REMATCH[1]} raw_repo=${BASH_REMATCH[2]}
   local rest=${BASH_REMATCH[3]}
 
   local mode
   mode=$(api_endpoint_mode "$method" "$rest")
   [[ -n $mode ]] || return 0
 
-  local owner
+  local owner current=${GH_REPO-}
   if [[ $raw_owner == "{owner}" || $raw_owner == ":owner" ]]; then
-    owner=$(resolve_current_repo_owner)
+    raw_owner=""
+  fi
+  if [[ $raw_repo == "{repo}" || $raw_repo == ":repo" ]]; then
+    raw_repo=""
+  fi
+  if [[ -z $raw_owner && -z $raw_repo ]]; then
+    owner=$(agent_repo_owner)
   else
-    owner=$raw_owner
+    if [[ -z $raw_owner || -z $raw_repo ]]; then
+      current=${current:-$(gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null)} || return 0
+      raw_owner=${raw_owner:-$(owner_of_repo "$current")}
+      raw_repo=${raw_repo:-${current##*/}}
+    fi
+    owner=$(agent_repo_owner "$raw_owner/$raw_repo")
   fi
   is_target_owner "$owner" || return 0
 
