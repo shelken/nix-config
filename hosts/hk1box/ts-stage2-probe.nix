@@ -11,6 +11,8 @@ let
   tsTarget = myvars.networking.remoteTailscale.remoteIP;
   wgTarget = myvars.networking.remoteWireguard.remoteIP;
   activeTransport = myvars.networking.remoteTransport;
+  tsExpectedActive = lib.boolToString (activeTransport == "ts");
+  wgExpectedActive = lib.boolToString (activeTransport == "wg");
   peerHost = "vps-oc-arm";
   probeCount = "10";
   tcpPort = "4243";
@@ -182,6 +184,7 @@ let
       probe_tcp() {
         local target="$1"
         local port="$2"
+        local expected_active="$3"
         local start end
         start=$(date +%s%3N)
         if printf 'exec 3<>"/dev/tcp/%s/%s"\n' "$target" "$port" | timeout 2 "${pkgs.bash}/bin/bash" 2>/dev/null; then
@@ -189,11 +192,13 @@ let
           jq -cn \
             --argjson port "$port" \
             --argjson ms "$((end - start))" \
-            '{ok: true, port: $port, connect_ms: $ms}'
+            --argjson expected_active "$expected_active" \
+            '{ok: true, port: $port, connect_ms: $ms, expected_active: $expected_active}'
         else
           jq -cn \
             --argjson port "$port" \
-            '{ok: false, port: $port, connect_ms: null}'
+            --argjson expected_active "$expected_active" \
+            '{ok: false, port: $port, connect_ms: null, expected_active: $expected_active}'
         fi
       }
 
@@ -220,9 +225,9 @@ let
       pid_ts_mtu=$!
       probe_mtu "${wgTarget}" "${wgMtuPayload}" "$tmp/wg-mtu.out" >"$tmp/wg-mtu.json" &
       pid_wg_mtu=$!
-      probe_tcp "${tsTarget}" "${tcpPort}" >"$tmp/ts-tcp.json" &
+      probe_tcp "${tsTarget}" "${tcpPort}" "${tsExpectedActive}" >"$tmp/ts-tcp.json" &
       pid_ts_tcp=$!
-      probe_tcp "${wgTarget}" "${tcpPort}" >"$tmp/wg-tcp.json" &
+      probe_tcp "${wgTarget}" "${tcpPort}" "${wgExpectedActive}" >"$tmp/wg-tcp.json" &
       pid_wg_tcp=$!
       wait "$pid_ts_mtu" "$pid_wg_mtu" "$pid_ts_tcp" "$pid_wg_tcp"
 
