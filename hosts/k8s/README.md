@@ -90,3 +90,27 @@ ssh root@sakamoto-k8s cat /etc/rancher/k3s/k3s.yaml | sed 's#https://127.0.0.1:6
 - k3s minor 升级：在 `k3s-node` 有意修改固定版本，先 `sakamoto-k8s` 后 worker
 - 加节点：在 `secrets` 补 `hosts/<节点>/network.nix`；生成该节点 age 私钥并把公钥加入 `.sops.yaml` 的 `sops/secrets/nixos.yaml`（若为 worker 还须加入 `k8s.yaml`）规则并执行 `sops updatekeys`，推送后回到本仓 `just upp secrets` 并在 `hosts/default.nix` 注册（`nixos.sops` 已由 `nixos.server` 统一导入）
 - Lima 节点的 Longhorn 数据盘：按上文「Lima 节点的 Longhorn 数据盘 label」建盘、写 label，再在 `shelken.lima` 声明 `additionalDisks`，并把挂载点写进 `shelken.k3s.dataMounts`
+
+## 控制面扩缩与回退（1↔3）
+
+Server 集合由 `vars/networking.nix` 的 `k3sServers` 唯一声明，首项负责 `cluster-init` 与 `etcd-s3` 上传（当前断言要求首项为 `sakamoto-k8s`）。不要并发增删多台，每次仅变更 1 台
+
+- 扩容前置
+  - `secrets` 的 `sops/secrets/k8s.yaml` 须包含全部 `k3sServers` 节点（含 `sakamoto-k8s`）的 age 公钥，并已 `just upp secrets`
+  - `systemReservedMemory` 按节点声明（`sakamoto-k8s` 为 `4500Mi`，其余两台为 `2048Mi`），`yuuko-k8s` 内存余量较紧须最后加入并观察水位
+  - `sakamoto-k8s` 的 `comin` 配置了 `buildDelay = 3600`，每次变更 `k3sServers` 后须在 `nix develop` 下手动 `just deploy sakamoto-k8s`，避免 `keepalived` 的 `unicastPeers` 短暂不一致
+- `1 → 2 → 3` 扩容（先 `homelab-1`，后 `yuuko-k8s`）
+  1. 在 `vars/networking.nix` 的 `k3sServers` 追加 1 台目标节点并合入 `main`
+  2. 在 `nix develop` 下执行 `just deploy <新节点>` 并同步 `just deploy` 其余 `k3sServers` 节点（含 `sakamoto-k8s`）
+  3. 验收全部通过后再加下一台
+     - 使用 `/var/lib/rancher/k3s/server/tls/etcd/` 证书执行 `etcdctl member list` 确认成员健康，节点 `Ready`
+     - 新节点 `keepalived` 与既有 server 建立 unicast 对等连接，日志无 `etcd-s3` 上传报错
+     - 远程 agent `vps-oc-arm` 可连通新节点 `:6443`
+- `3 → 2 → 1` 回退（每次仅移除 1 台非首项 server，先移 `yuuko-k8s`）
+  1. 在健康控制面确认 etcd quorum 正常并执行 `k3s etcd-snapshot save --name pre-shrink`
+  2. 保持目标节点 `k3s` 在线，执行 `kubectl annotate node <节点> etcd.k3s.cattle.io/remove=true`，等待其从 `etcdctl member list` 移除（不可先停 `k3s`，否则内置移除控制器可能无法处理）
+  3. 停止目标节点 `k3s`，备份并移走持久目录 `/var/lib/rancher/k3s/server`（经 `impermanence` 挂载自 `/persist/var/lib/rancher/k3s/server`，否则降级或重启会保留旧 etcd 身份）
+  4. 按需执行 `kubectl delete node <节点>` 清理 `control-plane`/`etcd` 角色标签（涉及 Longhorn 本地数据时先核对副本与挂载状态）
+  5. 从 `vars/networking.nix` 的 `k3sServers` 删除该节点并合入 `main`，在 `nix develop` 下部署该节点（切回 `agent`）并同步部署其余 `k3sServers` 节点以更新 `unicastPeers`
+  6. 验收节点以纯 `agent` 身份 `Ready`、etcd 成员数正确，并重启一次目标节点确认不会恢复旧 etcd 身份
+- 扩缩完成后同步 `home-ops` 的 `kube-prometheus-stack` `app/scrapeconfig.yaml` 中 `kube-etcd-nodes` 静态抓取目标（`:2381`）
