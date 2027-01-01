@@ -38,7 +38,7 @@ in
       }
     ];
 
-  defaultServerAddr = myvars: "https://${myvars.networking.hostAddress."sakamoto-k8s".address}:6443";
+  defaultServerAddr = myvars: "https://${myvars.networking.k8sApiVip}:6443";
 
   mkAgentTokenSecret = mylib: {
     sopsFile = mylib.mkSopsFile "k8s.yaml";
