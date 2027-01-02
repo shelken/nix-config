@@ -32,7 +32,7 @@
   };
 
   shelken.k3s = {
-    systemReserved = "cpu=500m,memory=4500Mi";
+    systemReserved = "cpu=500m,memory=3072Mi";
     imageGC = {
       low = 45;
       high = 55;
