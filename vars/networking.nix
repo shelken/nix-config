@@ -95,7 +95,7 @@ let
   };
 
   remote = {
-    transport = "wg";
+    transport = "ts";
     podCidr = "10.42.2.0/24";
     wireguard = {
       port = 27419;
