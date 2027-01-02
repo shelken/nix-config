@@ -11,4 +11,5 @@
 
 ## 后果
 
-- 排查入口为 `just check-ifd`，没有 CI 守卫，因为 CI 无法访问私有 secrets 输入导致多数主机求值被跳过
+- 排查入口为 `just check-ifd`；CI 的 `lint.yml` 用 `--override-input secrets path:./tests/stub-secrets --fail-on-skip` 运行同一检查，跳过主机同样失败
+- 本地 `just check-ifd` 默认仍允许跳过读不到私有 secrets 的主机
