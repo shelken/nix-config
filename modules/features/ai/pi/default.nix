@@ -144,7 +144,6 @@
             ".pi/agent/extensions/pi-dynamic-models/config.json" = linkPiConfig "pi-dynamic-models.json";
             ".pi/agent/extensions/subdir-context.ts" =
               mylib.mkConfigFile config ../omp/extensions/subdir-context.ts;
-            ".pi/agent/extensions/guard" = mylib.mkConfigFile config ../omp/extensions/guard;
           }
           extensionLinks
         ];

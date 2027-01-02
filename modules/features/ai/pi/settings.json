@@ -85,6 +85,7 @@
     "npm:@shelken/pi-dynamic-models@0.2.9",
     "npm:@shelken/pi-inline-skills@0.1.1",
     "npm:@shelken/pi-command-history@0.1.7",
+    "npm:@shelken/pi-guard@0.8.0",
     "npm:@shelken/simple-plannotator@0.1.13",
     "npm:@shelken/copy-cut@0.2.3",
     "npm:@shelken/pi-sounds@0.1.2",
