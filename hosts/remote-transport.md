@@ -18,6 +18,7 @@
 - **`tailscale-route-guard`（`ip rule pref 5260`）**：Linux 上 Tailscale 的 `--accept-routes` 为全局布尔值。TS 模式必须开启 `acceptRoutes = true` 才能向 `vps-oc-arm` 转发 `10.42.2.0/24`，但 `k8s-router` 同时通告家庭网段以保留双入口 HA；`pref 5260` 排在 Tailscale `table 52`（`5270`）之前，强制家庭网段与 PodCIDR 查 `main` 表，防止 `hk1box` 自环
 - **`tailscale-k8s-nosnat` 排除 `router-mine`**：`hk1box` 为兼容普通回家设备维持全局 `snatSubnetRoutes = true`，通过 `priority 90` 仅对发往 K8s 节点、API VIP、LB 与 PodCIDR 的跨站流量清除 `0x00040000` 标记以保留真实源 IP；`router-mine` 的 `dnsmasq` 启用了 `localservice = "1"`，排除 `192.168.6.1` 后 DNS 查询仍 SNAT 为 `192.168.6.3`，防止 `coredns-remote` 查询被静默丢弃
 - **`hk1box` 静态直连家庭 PodCIDR**：`hosts/hk1box/bird.nix` 从 `homeK8s.nodes` 生成三条直连节点 LAN IP 的静态路由，且对 `router-mine` 只导出 `proto = "vps_oc_arm_ts"` 与 `100.97.2.2/32`，避免经 `router-mine` 非对称转发触发 `drop_invalid = "1"`
+- **`tailscaled-set` 随 switch 生效**：nixpkgs 默认将该单元设为 `Type=oneshot`（无 `RemainAfterExit`）且仅 `WantedBy=tailscaled.service`，`extraSetFlags` 变更时 `switch-to-configuration` 不会重跑；`shelken.tailscale` 补充 `wantedBy`/`after = [ "multi-user.target" ]`、`stopIfChanged = false` 与 `RemainAfterExit = true`，使首次部署即拉起且后续参数变更自动重启生效，同时不阻塞离线开机
 
 ## 一次性上线前置
 
@@ -54,6 +55,7 @@
   ```bash
   ssh hk1box 'ip rule show | grep 5260'
   ssh hk1box 'nft list table ip tailscale-k8s-nosnat'
+  ssh hk1box 'systemctl status tailscaled-set.service'
   ```
 - **跨站 DNS 与探针**
   - 在 `vps-oc-arm` 上运行的 Pod 核验 `*.ooooo.space` 与 `*.lan` 经 `coredns-remote` 解析正常
