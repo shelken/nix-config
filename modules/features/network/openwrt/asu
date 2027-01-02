@@ -1,23 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/_firmware-common.sh"
+FW_NAME=asu
 mode=$1 firmware=$2 uci=$3 lock=$4 dir=$5
-keep=3
 
-die() { echo "asu: $*" >&2; exit 1; }
-[[ $mode == update || $mode == build ]] || die "未知模式 $mode"
+die() { fw_die "$@"; }
 
+fw_prepare_request "$mode" "$firmware" "$uci" "$lock"
+request=$FW_REQUEST
 server=$(jq -r .server "$firmware")
-request=$(jq -n --slurpfile f "$firmware" --slurpfile u "$uci" '
-  $f[0] | del(.server) + {
-    packages: ($f[0].packages + $u[0].packages | unique),
-    client: "nix-config"
-  }')
-
-if [[ $mode == build ]]; then
-  [[ -f $lock ]] || die "没有锁文件，先 update"
-  [[ $(jq -S .request "$lock") == "$(jq -S . <<<"$request")" ]] ||
-    die "声明与锁文件的请求不一致，先 update 并审查锁文件的 diff"
-fi
 
 echo "asu: 请求 $server"
 jq -c . <<<"$request"
@@ -51,42 +42,22 @@ result=$(jq --argjson req "$request" '{
 bin_dir=$(jq -r .bin_dir "$resp")
 
 if [[ $mode == build ]]; then
-  drift=$(jq -rn --slurpfile l "$lock" --argjson r "$result" '
-    ($l[0].manifest) as $a | ($r.manifest) as $b
-    | ($a + $b | keys[]) as $k | select($a[$k] != $b[$k])
-    | "\($k): \($a[$k] // "-") -> \($b[$k] // "-")"')
-  [[ -z $drift ]] || die "构建出的包版本与锁文件不一致，软件源已更新；要接受就 update：
-$drift"
+  fw_verify_build_result "$lock" "$result" "构建镜像与锁文件不符，先 update 并审查锁文件 diff"
 fi
 
 name=$(jq -r .image.name <<<"$result")
 sha=$(jq -r .image.sha256 <<<"$result")
-if [[ $mode == build ]]; then
-  [[ $(jq -r '.image.name' "$lock") == "$name" && $(jq -r '.image.sha256' "$lock") == "$sha" ]] ||
-    die "构建镜像与锁文件不符，先 update 并审查锁文件 diff"
-fi
-
 mkdir -p "$dir"
-if [[ ! -f $dir/$name ]] || [[ $(shasum -a 256 "$dir/$name" | cut -d' ' -f1) != "$sha" ]]; then
+if [[ ! -f $dir/$name ]] || [[ $(fw_sha256 "$dir/$name") != "$sha" ]]; then
   part=$(mktemp "$dir/$name.part.XXXXXX")
   curl -sS --fail -o "$part" "$server/store/$bin_dir/$name"
-  [[ $(shasum -a 256 "$part" | cut -d' ' -f1) == "$sha" ]] || die "sha256 不符: $name"
+  [[ $(fw_sha256 "$part") == "$sha" ]] || die "sha256 不符: $name"
   mv -f "$part" "$dir/$name"
   part=""
 fi
 
-if [[ $mode == update ]]; then jq . <<<"$result" >"$lock"; fi
+if [[ $mode == update ]]; then fw_write_lock "$lock" "$result"; fi
 
-current=$(jq -r .image.name "$lock")
-shopt -s nullglob
-images=("$dir"/*-sysupgrade.bin)
-if ((${#images[@]} > keep)); then
-  ls -t "${images[@]}" | tail -n +$((keep + 1)) | while read -r old; do
-    if [[ $(basename "$old") != "$current" ]]; then
-      rm -f "$old"
-      echo "asu: 清理 $(basename "$old")"
-    fi
-  done
-fi
+fw_prune_images asu "$dir" "$lock"
 
 echo "asu: $(jq -r .version_code <<<"$result") $dir/$name"
