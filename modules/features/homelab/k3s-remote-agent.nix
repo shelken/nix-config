@@ -13,7 +13,6 @@
     }:
     let
       cfg = config.shelken.k3sRemoteAgent;
-      isTs = cfg.transport == "ts";
       yaml = pkgs.formats.yaml { };
       k3sCommon = import ./k3s-node/_common.nix { inherit lib; };
       vpsSecrets = mylib.mkSopsFile "vps.yaml";
@@ -29,28 +28,10 @@
     in
     {
       options.shelken.k3sRemoteAgent = {
-        transport = lib.mkOption {
-          type = lib.types.enum [
-            "wg"
-            "ts"
-          ];
-          default = myvars.networking.remote.transport;
-          description = "远程节点承载 k3s 数据面的活跃链路（wg 或 ts），另一条保持常驻待命";
-        };
         wgAddress = lib.mkOption {
           type = lib.types.str;
           default = "${myvars.networking.remote.wireguard.nodeIP}/${toString myvars.networking.remote.wireguard.prefixLength}";
           description = "跨站 WireGuard 隧道接口地址（CIDR）";
-        };
-        tsAddress = lib.mkOption {
-          type = lib.types.str;
-          default = myvars.networking.remote.tailscale.nodeIP;
-          description = "跨站 Tailscale 接口地址（IPv4）";
-        };
-        remotePodCidr = lib.mkOption {
-          type = lib.types.str;
-          default = myvars.networking.remote.podCidr;
-          description = "远程节点的 PodCIDR，供 TS 模式经 Tailscale 子网路由放行";
         };
         wgListenPort = lib.mkOption {
           type = lib.types.port;
@@ -64,13 +45,13 @@
         };
         nodeIP = lib.mkOption {
           type = lib.types.str;
-          default = if isTs then cfg.tsAddress else builtins.head (lib.splitString "/" cfg.wgAddress);
-          description = "节点向控制面通告的 InternalIP（按 transport 自动推导）";
+          default = builtins.head (lib.splitString "/" cfg.wgAddress);
+          description = "节点向控制面通告的 InternalIP（默认取自 wgAddress）";
         };
         serverAddr = lib.mkOption {
           type = lib.types.str;
           default = k3sCommon.defaultServerAddr myvars;
-          description = "主集群 k3s 控制面地址（经活跃跨站隧道访问）";
+          description = "主集群 k3s 控制面地址（经跨站 WireGuard 隧道访问）";
         };
         nodeLabels = lib.mkOption {
           type = lib.types.listOf lib.types.str;
@@ -85,8 +66,8 @@
         tunnelUnit = lib.mkOption {
           type = lib.types.str;
           readOnly = true;
-          default = if isTs then config.shelken.tailscale.readyUnit else "wireguard-wg0.service";
-          description = "当前活跃跨站隧道对应的 systemd unit 名";
+          default = "wireguard-wg0.service";
+          description = "跨站 WireGuard 隧道对应的 systemd unit 名";
         };
       };
 
@@ -108,16 +89,11 @@
               }
               {
                 assertion =
-                  isTs
-                  || !(
+                  !(
                     config.services.tailscale.enable
                     && builtins.elem "--accept-routes" config.services.tailscale.extraSetFlags
                   );
-                message = "k3s-remote-agent: WG 模式下不得与 Tailscale --accept-routes 共存，否则 table 52 会抢占跨站路由";
-              }
-              {
-                assertion = !isTs || config.services.tailscale.enable;
-                message = "k3s-remote-agent: transport = \"ts\" 时必须启用 Tailscale";
+                message = "k3s-remote-agent: 不得与 Tailscale --accept-routes 共存，否则 table 52 会抢占 WireGuard 的家庭网段路由";
               }
             ];
 
@@ -161,23 +137,8 @@
             wants = [ cfg.tunnelUnit ];
           };
 
-          shelken.tailscale.acceptRoutes = isTs;
+          shelken.tailscale.acceptRoutes = false;
         }
-
-        (lib.mkIf (!isTs && config.services.tailscale.enable) {
-          services.tailscale.extraSetFlags = [
-            "--advertise-routes="
-            "--snat-subnet-routes=true"
-          ];
-        })
-
-        (lib.mkIf isTs {
-          shelken.tailscale = {
-            routingFeatures = "server";
-            advertiseRoutes = [ cfg.remotePodCidr ];
-            snatSubnetRoutes = false;
-          };
-        })
 
         (lib.mkIf config.services.tailscale.enable (
           let
@@ -205,7 +166,7 @@
             k3s-token = k3sCommon.mkAgentTokenSecret mylib;
             "wireguard/remote-private-key" = {
               sopsFile = vpsSecrets;
-              restartUnits = [ "wireguard-wg0.service" ];
+              restartUnits = [ cfg.tunnelUnit ];
             };
           };
 
@@ -219,8 +180,6 @@
                 publicKey = secretVars.routerWireguardPublicKey;
                 allowedIPs = [
                   "${myvars.networking.remote.wireguard.routerIP}/32"
-                ]
-                ++ lib.optionals (!isTs) [
                   myvars.networking.cidrs.lan
                   myvars.networking.cidrs.k8sLb
                   myvars.networking.cidrs.k8sPod

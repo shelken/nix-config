@@ -73,12 +73,10 @@ let
   bgp = {
     routerAsn = 64513;
     k8sAsn = 64514;
-    hk1boxAsn = 64515;
   };
 
   cidrs = {
     lan = "192.168.6.0/24";
-    iot = "192.168.10.0/24";
     k8sLb = "192.168.69.0/24";
     k8sPod = "10.42.0.0/16";
     k8sService = "10.43.0.0/16";
@@ -95,8 +93,6 @@ let
   };
 
   remote = {
-    transport = "wg";
-    podCidr = "10.42.2.0/24";
     wireguard = {
       port = 27419;
       cidr = cidrs.remoteWg;
@@ -105,7 +101,6 @@ let
       nodeIP = "10.99.0.2";
     };
     tailscale = {
-      routerIP = "100.97.3.185";
       nodeIP = "100.97.2.2";
     };
   };

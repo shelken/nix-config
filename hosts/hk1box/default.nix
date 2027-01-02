@@ -1,7 +1,5 @@
 {
   config,
-  lib,
-  pkgs,
   self,
   myvars,
   ...
@@ -9,29 +7,13 @@
 let
   net = myvars.networking;
   inherit (net.hostAddress.hk1box) interface;
-  isTs = net.remote.transport == "ts";
-  homePodCidrs = lib.attrValues net.homeK8s.nodes;
-  homeK8sNodeIPs = map (host: net.hostAddress.${host}.address) (builtins.attrNames net.homeK8s.nodes);
-  tailscaleGuardCidrs = [
-    net.cidrs.lan
-    net.cidrs.iot
-    net.cidrs.k8sLb
-  ]
-  ++ homePodCidrs;
-  k8sNosnatDests = homeK8sNodeIPs ++ [
-    net.homeK8s.apiVip
-    net.cidrs.k8sLb
-    net.cidrs.k8sPod
-  ];
 in
 {
   imports = [
     ./base.nix
-    ./bird.nix
     ./disk.nix
     ./image.nix
     ./sing-box.nix
-    ./ts-stage2-probe.nix
     self.modules.nixos.server
     self.modules.nixos.zram
     self.modules.nixos.cfsm-agent
@@ -43,13 +25,12 @@ in
   shelken.tailscale = {
     authTags = [ "tag:router" ];
     authSecretFile = "hosts/hk1box.yaml";
-    acceptRoutes = isTs;
+    acceptRoutes = false;
     routingFeatures = "server";
     advertiseRoutes = [
       net.cidrs.lan
       net.cidrs.k8sLb
-    ]
-    ++ lib.optionals isTs homePodCidrs;
+    ];
     snatSubnetRoutes = true;
   };
 
@@ -64,27 +45,9 @@ in
 
   shelken.comin.buildDelay = 3600;
 
-  systemd.services = {
-    tailscaled = {
-      after = [ "time-sync.target" ];
-      wants = [ "time-sync.target" ];
-    };
-
-    tailscale-route-guard = lib.mkIf isTs {
-      description = "TS 模式下优先于 Tailscale table 52 保留本地与家庭路由走 main 表";
-      after = [ "network-online.target" ];
-      wants = [ "network-online.target" ];
-      wantedBy = [ "multi-user.target" ];
-      path = [ pkgs.iproute2 ];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
-      };
-      script = lib.concatMapStringsSep "\n" (cidr: ''
-        ip rule del pref 5260 to ${cidr} lookup main 2>/dev/null || true
-        ip rule add pref 5260 to ${cidr} lookup main
-      '') tailscaleGuardCidrs;
-    };
+  systemd.services.tailscaled = {
+    after = [ "time-sync.target" ];
+    wants = [ "time-sync.target" ];
   };
 
   networking = {
@@ -100,15 +63,6 @@ in
           chain output {
             type route hook output priority mangle; policy accept;
             meta mark & 0x00ff0000 == 0x00080000 counter meta mark set meta mark & 0xffffdfda | 0x00002024
-          }
-        '';
-      };
-      tables.tailscale-k8s-nosnat = {
-        family = "ip";
-        content = ''
-          chain postrouting {
-            type filter hook postrouting priority 90; policy accept;
-            oifname "${interface}" ip saddr { ${net.remote.tailscale.nodeIP}, ${net.cidrs.k8sPod} } ip daddr { ${lib.concatStringsSep ", " k8sNosnatDests} } meta mark & 0x00ff0000 == 0x00040000 counter meta mark set meta mark & 0xff00ffff
           }
         '';
       };
