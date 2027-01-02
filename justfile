@@ -176,7 +176,7 @@ cache-push target="/run/current-system":
     while IFS= read -r p; do [ -n "$p" ] && paths+=("$p"); done < <(
         LC_ALL=C comm -12 <(printf '%s\n' "$ult_paths") <(
             printf '%s\n' "${drvs[@]}" | xargs -n 100 nix derivation show \
-            | jq -r -f {{ justfile_directory() }}/modules/features/nix/nix-niks3/uploadable.jq | LC_ALL=C sort -u
+            | jq -r -f '{{ justfile_directory() }}/modules/features/nix/nix-niks3/uploadable.jq' | LC_ALL=C sort -u
         )
     )
     (( ${#paths[@]} )) || { echo "cache-push: 无需要上传的本机编译产物"; exit 0; }

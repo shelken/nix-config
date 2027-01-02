@@ -49,17 +49,35 @@ fw_write_lock() {
 
 fw_prune_images() {
   local prefix=$1 dir=$2 lock=$3 keep=${4:-3}
-  local current old
+  local current old f had_nullglob=0 index=0 sorted_file
   local images
   current=$(jq -r .image.name "$lock")
+  if shopt -q nullglob; then had_nullglob=1; fi
   shopt -s nullglob
-  images=("$dir"/*-sysupgrade.bin)
-  if ((${#images[@]} > keep)); then
-    while IFS= read -r old; do
-      if [[ $(basename "$old") != "$current" ]]; then
-        rm -f "$old"
-        echo "$prefix: 清理 $(basename "$old")"
-      fi
-    done < <(ls -t "${images[@]}" | tail -n +$((keep + 1)))
+  images=()
+  for f in "$dir"/*-sysupgrade.bin; do
+    if [[ -f $f && ! -L $f ]]; then images+=("$f"); fi
+  done
+  if (( had_nullglob == 0 )); then shopt -u nullglob; fi
+  if ((${#images[@]} <= keep)); then
+    return 0
   fi
+  sorted_file=$(mktemp) || return 1
+  if ! python3 -c '
+import os, sys
+paths = sys.argv[1:]
+paths.sort(key=os.path.getmtime, reverse=True)
+sys.stdout.buffer.write(b"".join(os.fsencode(p) + b"\0" for p in paths))
+' "${images[@]}" >"$sorted_file"; then
+    rm -f -- "$sorted_file"
+    return 1
+  fi
+  while IFS= read -r -d '' old; do
+    if (( index >= keep )) && [[ $(basename "$old") != "$current" ]]; then
+      rm -f -- "$old"
+      echo "$prefix: 清理 $(basename "$old")"
+    fi
+    index=$((index + 1))
+  done < "$sorted_file"
+  rm -f -- "$sorted_file"
 }

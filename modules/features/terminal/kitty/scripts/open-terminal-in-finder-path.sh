@@ -42,8 +42,7 @@ for candidate in /tmp/kitty-*; do
   fi
 done
 
-if [[ -n $sock ]]; then
-  kitten @ --to "unix:$sock" launch --type=tab --cwd="$target_dir" >/dev/null
+if [[ -n $sock ]] && kitten @ --to "unix:$sock" launch --type=tab --cwd="$target_dir" >/dev/null 2>&1; then
   /usr/bin/open -a kitty
 else
   /usr/bin/open -na kitty --args --directory "$target_dir"

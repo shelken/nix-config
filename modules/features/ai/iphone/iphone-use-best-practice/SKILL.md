@@ -26,11 +26,9 @@ description: Start here for any task on the user's real iPhone (open apps or lin
 
 日常 iPhone 任务默认走 Swipt（`swipt`）。按顺序取第一条命中的：
 
-1. 需要显式审批、限定 App 范围或只读护栏 → Pinky
-2. Swipt 不可用（未安装、不在 PATH、设备连不上）→ Pinky
-3. 其余任务（打开 App 或链接、点击、输入、滚动、读屏，以及手机侧 HTTP、文件、SQLite、剪贴板、App 前后台事件、录屏、多指手势、电源与音量键、强制重启 App、Swiplet）→ Swipt
-
-第 1 条选定的 Pinky 连不上时，请用户按第 3 步修好它，不换另一边。
+1. 需要显式审批、限定 App 范围或只读护栏 → Pinky（连不上按第 3 步修好，不换另一边）
+2. Swipt 独有的手机侧能力（HTTP 请求、文件、SQLite、剪贴板、App 前后台事件、录屏、多指手势、电源与音量键、强制重启 App、Swiplet）→ Swipt（不在 PATH 时走 `mise exec -- swipt`；连不上按第 3 步修好，不换 Pinky）
+3. 其余日常任务（打开 App 或链接、点击、输入、滚动、读屏）→ 默认用 Swipt（不在 PATH 时走 `mise exec -- swipt`）；Swipt 不可用或设备连不上时回退 Pinky
 
 ## 2. 选手机
 
