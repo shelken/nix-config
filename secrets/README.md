@@ -10,7 +10,7 @@
   - SOPS 解出的 service account token 仅在子 shell 中传给 `op`，不残留给目标命令
   - 目标命令直接接管终端，避免 `op run` 代理破坏 TUI 的 tty 探测与 `SIGWINCH`
 - **`$HOME/.specific.zsh` 凭据覆盖层**：
-  - 仅放相对凭据基座（`opSecretMap`）的临时覆盖，用 `sec-env add KEY "op://Agent/<条目>/credential"` 写入，注释或 `sec-env del KEY` 回落
+  - 仅放相对凭据基座（`opSecretMap`）的临时覆盖，手动编辑 `~/.specific.zsh` 写入 `export KEY="op://Agent/<条目>/credential"`，注释或删除该行回落
   - `op://` 引用仅限 `Agent` vault（`sec-run` 使用只读 service account，无法访问其他 vault），迁移期允许明文但不推荐
   - 长期换值直接修改 1Password 条目，不动本地文件
 

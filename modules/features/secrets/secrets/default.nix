@@ -110,95 +110,6 @@
         ) wrapperNames}
       '';
 
-      secEnv = pkgs.writeScriptBin "sec-env" ''
-        #!${pkgs.zsh}/bin/zsh
-        set -e
-
-        SPECIFIC_FILE="''${SPECIFIC_ZSH:-$HOME/.specific.zsh}"
-
-        usage() {
-          echo "用法: sec-env <add|del|list> [参数...]"
-          echo "  sec-env add <KEY> [VALUE]  # 增加/更新覆盖层变量；推荐 VALUE 用 op:// 引用"
-          echo "                            # （临时覆盖基座值或切换备用账号时）"
-          echo "  sec-env del <KEY>          # 删除变量"
-          echo "  sec-env list               # 列出覆盖层变量名（只输出 Key，不泄露值）"
-          echo ""
-          echo "覆盖层文件: \$SPECIFIC_FILE（仅 sec-run 运行时经 op run 注入）"
-          exit 1
-        }
-
-        case "''${1:-}" in
-          add)
-            KEY="''${2:-}"
-            if [[ -z "$KEY" ]]; then
-              echo "错误: 未提供变量名 (KEY)" >&2
-              usage
-            fi
-            if [[ ! "$KEY" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-              echo "错误: 非法变量名 '$KEY'" >&2
-              exit 1
-            fi
-
-            if (( $# >= 3 )); then
-              VALUE="$3"
-            else
-              read -s -r "VALUE?输入 $KEY 的值: "
-              echo ""
-            fi
-
-            if [[ -z "$VALUE" ]]; then
-              echo "错误: 变量值不可为空" >&2
-              exit 1
-            fi
-
-            touch "$SPECIFIC_FILE"
-            TMP_OUT="$(mktemp)"
-            awk -v k="$KEY" 'BEGIN { re = "^[[:space:]]*(export[[:space:]]+)?" k "=" } $0 !~ re { print }' "$SPECIFIC_FILE" > "$TMP_OUT"
-            # dotenv 双引号格式：zsh source 与 op run 解析结果一致（(q) 转义只有
-            # shell 认，op 会把反斜杠留在值里）。内部 " 与 \ 需转义。
-            VALUE_ESC="''${VALUE//\\/\\\\}"
-            VALUE_ESC="''${VALUE_ESC//\"/\\\"}"
-            printf 'export %s="%s"\n' "$KEY" "$VALUE_ESC" >> "$TMP_OUT"
-            mv "$TMP_OUT" "$SPECIFIC_FILE"
-            chmod 600 "$SPECIFIC_FILE"
-            echo "✅ 已保存: $KEY"
-            ;;
-          del|rm)
-            KEY="''${2:-}"
-            if [[ -z "$KEY" ]]; then
-              echo "错误: 未提供要删除的变量名" >&2
-              usage
-            fi
-            if [[ ! -f "$SPECIFIC_FILE" ]]; then
-              echo "⚠️ 目标文件不存在: $SPECIFIC_FILE" >&2
-              exit 1
-            fi
-
-            if ! grep -E "^[[:space:]]*(export[[:space:]]+)?$KEY=" "$SPECIFIC_FILE" >/dev/null 2>&1; then
-              echo "⚠️ 未找到变量: $KEY" >&2
-              exit 1
-            fi
-
-            TMP_OUT="$(mktemp)"
-            awk -v k="$KEY" 'BEGIN { re = "^[[:space:]]*(export[[:space:]]+)?" k "=" } $0 !~ re { print }' "$SPECIFIC_FILE" > "$TMP_OUT"
-            mv "$TMP_OUT" "$SPECIFIC_FILE"
-            chmod 600 "$SPECIFIC_FILE"
-            echo "🗑️ 已删除: $KEY"
-            ;;
-          list|ls)
-            if [[ ! -s "$SPECIFIC_FILE" ]]; then
-              echo "（$SPECIFIC_FILE 不存在或为空）"
-              exit 0
-            fi
-            echo "=== $SPECIFIC_FILE 中的变量 ==="
-            grep -E "^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=" "$SPECIFIC_FILE" | \
-              sed -E 's/^[[:space:]]*(export[[:space:]]+)?//; s/=.*//' | sort -u
-            ;;
-          *)
-            usage
-            ;;
-        esac
-      '';
     in
     {
       imports = [
@@ -249,7 +160,6 @@
         home.packages = [
           pkgs.gopass
           secRun
-          secEnv
         ];
 
         home.file = mkIf (wrapperNames != [ ]) {
