@@ -81,11 +81,6 @@ gc-all:
 ls-gen:
     @sudo darwin-rebuild --list-generations
 
-# hash 计算统一入口（见 utils/script/just/prefetch.sh --help）
-[group('flake')]
-prefetch *args:
-    @{{ justfile_directory() }}/utils/script/just/prefetch.sh {{ args }}
-
 # 拉取并变基，有本地改动时自动暂存再恢复
 [group('git')]
 pull:
@@ -255,11 +250,6 @@ mod anywhere 'just/anywhere.just'
 [group('modules')]
 [macos]
 mod mac 'just/mac.just'
-
-# Linux 专用：qip、wipe（just linux::<配方>）
-[group('modules')]
-[linux]
-mod linux 'just/linux.just'
 
 # AI 工具链同步（just ai::mp-sync / just ai::pi-compaction）
 [group('modules')]
