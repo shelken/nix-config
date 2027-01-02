@@ -25,6 +25,8 @@ in
 
   sops.defaultSopsFile = mylib.mkSopsFile "hosts/homelab-1.yaml";
 
+  shelken.comin.buildDelay = 1800;
+
   shelken.disko = {
     device = "/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi0";
     layout = "btrfs";
