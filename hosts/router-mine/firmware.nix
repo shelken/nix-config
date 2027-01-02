@@ -8,8 +8,6 @@
   profile = "xiaomi_mi-router-cr6608";
 
   packages = [
-    "luci-theme-argon"
-    "luci-i18n-argon-config-zh-cn"
     "luci-i18n-base-zh-cn"
     "luci-i18n-firewall-zh-cn"
     "luci-i18n-package-manager-zh-cn"
