@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  myvars,
   self,
   ...
 }:
@@ -32,7 +33,7 @@
 
   boot.kernelParams = [ "console=ttyAMA0" ];
 
-  shelken.comin.exporterListenAddress = config.shelken.k3sRemoteAgent.tsAddress;
+  shelken.comin.exporterListenAddress = myvars.networking.remote.tailscale.nodeIP;
 
   systemd.services.comin = {
     after = [ config.shelken.tailscale.readyUnit ];
