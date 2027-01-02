@@ -27,7 +27,6 @@
   "lib/tasks.nix": 1,
   "modules/features/ai/agents/default.nix": 1,
   "modules/features/ai/omp/e2e/postinstall.sh": 1,
-  "modules/features/ai/omp/extensions/copy-cut.ts": 1,
   "modules/features/ai/omp/extensions/guard/guard.ts": 2,
   "modules/features/ai/omp/extensions/guard/index.ts": 4,
   "modules/features/ai/omp/extensions/guard/policy.ts": 4,
