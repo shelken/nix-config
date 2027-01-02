@@ -4,21 +4,18 @@
   customManagers: [
     {
       customType: "regex",
-      description: "服务声明和固件安全检查中的容器镜像",
-      managerFilePatterns: [
-        "/(^|/)hosts/.+/apps/.+\\.nix$/",
-        "/^utils/script/security_scan\\.py$/",
-      ],
+      description: "服务声明中的容器镜像",
+      managerFilePatterns: ["/(^|/)hosts/.+/apps/.+\\.nix$/"],
       matchStrings: [
-        '(?:image|APK_IMAGE) = "(?<depName>[^"@]+):(?<currentValue>[^"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?"',
+        'image = "(?<depName>[^"@]+):(?<currentValue>[^"@]+)(?:@(?<currentDigest>sha256:[a-f0-9]+))?"',
       ],
       datasourceTemplate: "docker",
     },
   ],
   packageRules: [
     {
-      description: "主机和固件扫描容器镜像统一锁 digest 并合为一个 PR",
-      matchFileNames: ["hosts/**/apps/**", "utils/script/security_scan.py"],
+      description: "主机容器镜像统一锁 digest 并合为一个 PR",
+      matchFileNames: ["hosts/**/apps/**"],
       matchDatasources: ["docker"],
       pinDigests: true,
       groupName: "container images",

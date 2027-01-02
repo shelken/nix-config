@@ -25,15 +25,15 @@ KINDS = {
 }
 
 
-def nix_eval(args: list[str]) -> subprocess.CompletedProcess:
-    cmd = ["nix", "eval", "--option", "allow-import-from-derivation", "false", *args]
+def nix_eval(args: list[str], override_args: list[str]) -> subprocess.CompletedProcess:
+    cmd = ["nix", "eval", "--option", "allow-import-from-derivation", "false", *override_args, *args]
     return subprocess.run(cmd, capture_output=True, text=True)
 
 
-def list_hosts(flake: str) -> list[tuple[str, str]]:
+def list_hosts(flake: str, override_args: list[str]) -> list[tuple[str, str]]:
     hosts = []
     for kind in KINDS:
-        result = nix_eval(["--json", f"{flake}#{kind}", "--apply", "builtins.attrNames"])
+        result = nix_eval(["--json", f"{flake}#{kind}", "--apply", "builtins.attrNames"], override_args)
         if result.returncode != 0:
             raise RuntimeError(f"列不出 {kind}：{result.stderr.strip()}")
         hosts += [(kind, name) for name in json.loads(result.stdout)]
@@ -47,8 +47,8 @@ def error_summary(stderr: str) -> str:
     return " ".join(lines[starts[-1] :]) if starts else (lines[-1] if lines else "nix eval 失败")
 
 
-def check_host(flake: str, kind: str, host: str) -> tuple[str, str, str]:
-    result = nix_eval(["--raw", f'{flake}#{kind}."{host}".{KINDS[kind]}'])
+def check_host(flake: str, kind: str, host: str, override_args: list[str]) -> tuple[str, str, str]:
+    result = nix_eval(["--raw", f'{flake}#{kind}."{host}".{KINDS[kind]}'], override_args)
     if result.returncode == 0:
         return host, "ok", ""
     if IFD_DISABLED in result.stderr:
@@ -61,17 +61,27 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--flake", default=".", help="flake ref，默认 .")
     parser.add_argument("--jobs", type=int, default=6, help="并发求值的主机数，默认 6")
+    parser.add_argument(
+        "--override-input",
+        action="append",
+        nargs=2,
+        default=[],
+        metavar=("NAME", "URI"),
+        help="传给 nix eval 的 --override-input，可重复",
+    )
+    parser.add_argument("--fail-on-skip", action="store_true", help="有主机被跳过时也以非零退出")
     args = parser.parse_args()
+    override_args = [item for name, uri in args.override_input for item in ("--override-input", name, uri)]
 
     try:
-        hosts = list_hosts(args.flake)
+        hosts = list_hosts(args.flake, override_args)
     except RuntimeError as error:
         print(error, file=sys.stderr)
         sys.exit(1)
 
     start = time.monotonic()
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        results = list(pool.map(lambda item: check_host(args.flake, *item), hosts))
+        results = list(pool.map(lambda item: check_host(args.flake, *item, override_args), hosts))
 
     for host, status, detail in sorted(results):
         if status == "ifd":
@@ -84,7 +94,7 @@ def main() -> None:
     counts = {status: sum(1 for _, s, _ in results if s == status) for status in ("ok", "ifd", "skip")}
     print(f"共 {len(results)} 台：{counts['ok']} 台无 IFD，{counts['ifd']} 台有 IFD，{counts['skip']} 台跳过，"
           f"耗时 {time.monotonic() - start:.0f} 秒")
-    if counts["ifd"]:
+    if counts["ifd"] or (args.fail_on_skip and counts["skip"]):
         sys.exit(1)
 
 

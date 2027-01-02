@@ -1,10 +1,8 @@
-#!/usr/bin/env bash
-
 usage() {
   cat <<'EOF'
 用法: open-terminal-in-finder-path
 
-在 Kitty 新标签页里 cd 到 Finder 当前窗口的目录；路径同时留在剪贴板。
+在 Kitty 新标签页里打开 Finder 当前窗口的目录；Kitty 未运行时新开窗口。
 EOF
 }
 
@@ -18,24 +16,34 @@ if [[ $# -ne 0 ]]; then
   exit 64
 fi
 
-exec /usr/bin/osascript -e '
+if ! target_dir=$(/usr/bin/osascript -e '
   if application "Finder" is not running then
-    return "Not running"
+    error "Finder is not running" number 1
   end if
-
   tell application "Finder"
-    set pathList to (POSIX path of ((insertion location) as alias))
+    POSIX path of ((insertion location) as alias)
   end tell
-  do shell script "/usr/bin/open -a kitty"
+' 2>/dev/null); then
+  echo "open-terminal-in-finder-path: Finder 未运行或无法读取当前窗口路径" >&2
+  exit 1
+fi
 
-  set the clipboard to pathList
+sock=""
+newest=-1
+for candidate in /tmp/kitty-*; do
+  [[ -S $candidate ]] || continue
+  pid=${candidate##*-}
+  [[ $pid =~ ^[0-9]+$ ]] || continue
+  kill -0 "$pid" 2>/dev/null || continue
+  mtime=$(/usr/bin/stat -f %m "$candidate" 2>/dev/null) || continue
+  if (( mtime > newest )); then
+    newest=$mtime
+    sock=$candidate
+  fi
+done
 
-  tell application "System Events"
-    keystroke "t" using {command down}
-    keystroke "cd \""
-    keystroke "v" using {command down}
-    keystroke "\""
-    keystroke return
-    keystroke "l" using {control down}
-  end tell
-'
+if [[ -n $sock ]] && kitten @ --to "unix:$sock" launch --type=tab --cwd="$target_dir" >/dev/null 2>&1; then
+  /usr/bin/open -a kitty
+else
+  /usr/bin/open -na kitty --args --directory "$target_dir"
+fi

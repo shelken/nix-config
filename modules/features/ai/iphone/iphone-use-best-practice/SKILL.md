@@ -1,6 +1,6 @@
 ---
 name: iphone-use-best-practice
-description: Start here for any task on the user's real iPhone (open apps or links, tap, type, read the screen, phone-side HTTP or files). Picks Pinky (`iphone` CLI, approval and app scope) or Swipt (`swipt` CLI, no guard rails) per task. Not for iOS simulators or macOS UI.
+description: Start here for any task on the user's real iPhone (open apps or links, tap, type, read the screen, phone-side HTTP or files). Defaults to Swipt (`swipt` CLI, no guard rails); uses Pinky (`iphone` CLI) for approval, app scope, read-only guardrails, or when Swipt is unavailable. Not for iOS simulators or macOS UI.
 ---
 
 # iphone
@@ -24,13 +24,11 @@ description: Start here for any task on the user's real iPhone (open apps or lin
 
 ## 1. 选通道
 
-按顺序取第一条命中的：
+日常 iPhone 任务默认走 Swipt（`swipt`）。按顺序取第一条命中的：
 
-1. 会发送、支付、删除，或用户要求限定 App、只读 → Pinky
-2. 手机侧 HTTP 请求、文件、SQLite、剪贴板、App 前后台事件、录屏、多指手势、电源与音量键、强制重启 App、Swiplet → Swipt
-3. 其余（打开 App 或链接、点击、输入、滚动、读屏）→ 按第 3 步查两边状态，用已连上的；都连上时，只读用 Swipt，会改动手机的用 Pinky
-
-第 1、2 条指定的通道连不上时，请用户按第 3 步修好它，不换另一边。
+1. 需要显式审批、限定 App 范围或只读护栏 → Pinky（连不上按第 3 步修好，不换另一边）
+2. Swipt 独有的手机侧能力（HTTP 请求、文件、SQLite、剪贴板、App 前后台事件、录屏、多指手势、电源与音量键、强制重启 App、Swiplet）→ Swipt（不在 PATH 时走 `mise exec -- swipt`；连不上按第 3 步修好，不换 Pinky）
+3. 其余日常任务（打开 App 或链接、点击、输入、滚动、读屏）→ 默认用 Swipt（不在 PATH 时走 `mise exec -- swipt`）；Swipt 不可用或设备连不上时回退 Pinky
 
 ## 2. 选手机
 

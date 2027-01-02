@@ -48,6 +48,9 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
+      - name: Check IFD with stub-secrets
+        run: python3 utils/script/just/check_ifd.py --override-input secrets path:./tests/stub-secrets --fail-on-skip
+
       - name: Eval host assertions with stub-secrets
         run: |
           set -uo pipefail
