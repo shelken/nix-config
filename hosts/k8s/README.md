@@ -97,7 +97,7 @@ Server 集合由 `vars/networking.nix` 的 `k3sServers` 唯一声明，首项负
 
 - 通用前置与门槛命令
   - `secrets` 的 `sops/secrets/k8s.yaml` 须包含全部 `k3sServers` 节点（含 `sakamoto-k8s`）的 age 公钥，并已 `just upp secrets`
-  - `systemReservedMemory` 按节点声明（`sakamoto-k8s` 为 `4500Mi`，其余两台为 `2048Mi`），`yuuko-k8s` 内存余量较紧须最后加入并观察水位
+  - 在各节点的 `default.nix` 中用 `shelken.k3s.systemReserved` 为系统和控制面预留 CPU 与内存。`yuuko-k8s` 最后加入，观察内存余量
   - K3s 不自带 `etcdctl`（本仓亦未预装），在保留的健康 server 上以 root 使用 `etcd_3_7` 包提供的 `etcdctl` 检查以下三项，要求成员数量与身份符合预期、全部健康、存在 leader 且全部为投票成员（非 learner）
     ```bash
     D=/var/lib/rancher/k3s/server/tls/etcd

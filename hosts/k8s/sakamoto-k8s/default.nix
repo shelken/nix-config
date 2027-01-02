@@ -32,7 +32,7 @@
   };
 
   shelken.k3s = {
-    systemReservedMemory = "4500Mi";
+    systemReserved = "cpu=500m,memory=4500Mi";
     imageGC = {
       low = 45;
       high = 55;
@@ -40,7 +40,6 @@
     dataMounts = [ "/mnt/lima-longhorn" ];
     # Longhorn 只在带此标签的节点建默认盘（createDefaultDiskLabeledNodes）
     nodeLabels = [ "node.longhorn.io/create-default-disk=true" ];
-    nodeTaints = [ "node-role.kubernetes.io/control-plane=true:PreferNoSchedule" ];
   };
 
   # Lima 附加盘 longhorn：Longhorn 的 defaultDataPath。按 label 挂，换盘或重建实例后 label 不变

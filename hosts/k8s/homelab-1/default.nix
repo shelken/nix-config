@@ -46,7 +46,7 @@ in
   hardware.firmware = [ kblDmcFirmware ];
 
   shelken.k3s = {
-    systemReservedMemory = "2048Mi";
+    systemReserved = "cpu=1000m,memory=3072Mi";
     dataMounts = [ "/mnt/lima-longhorn" ];
     nodeLabels = [
       "intel.feature.node.kubernetes.io/gpu=true"
