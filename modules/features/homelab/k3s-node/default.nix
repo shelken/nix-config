@@ -33,9 +33,7 @@
         extraArgs = [
           "allowed-unsafe-sysctls=net.ipv6.*"
         ]
-        ++ lib.optional (
-          isServer && cfg.systemReservedMemory != null
-        ) "system-reserved=memory=${cfg.systemReservedMemory}";
+        ++ lib.optional isServer "system-reserved=${cfg.systemReserved}";
       };
 
       controllerArgs = [
@@ -149,11 +147,6 @@
           default = [ ];
           description = "节点注册时带上的标签";
         };
-        nodeTaints = lib.mkOption {
-          type = lib.types.listOf lib.types.str;
-          default = [ ];
-          description = "节点注册时带上的污点";
-        };
         nodeIP = lib.mkOption {
           type = lib.types.str;
           default = myvars.networking.hostAddress.${config.networking.hostName}.address;
@@ -169,10 +162,9 @@
           default = "eth1";
           description = "keepalived 绑定 API VIP 的网络接口";
         };
-        systemReservedMemory = lib.mkOption {
-          type = lib.types.nullOr lib.types.str;
-          default = null;
-          description = "server 角色传递给 kubelet 的 system-reserved 内存预留值";
+        systemReserved = lib.mkOption {
+          type = lib.types.str;
+          description = "server 角色传递给 kubelet 的 system-reserved 资源预留值";
         };
       };
 
@@ -217,7 +209,6 @@
             # 写死 minor：升级 minor 必须有意为之，先 server 后 agent
             package = k3sCommon.mkPackage pkgs;
             inherit (cfg) role;
-            nodeTaint = cfg.nodeTaints;
             gracefulNodeShutdown = {
               enable = true;
               shutdownGracePeriod = "60s";

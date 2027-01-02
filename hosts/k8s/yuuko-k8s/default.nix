@@ -21,7 +21,7 @@
   };
 
   shelken.k3s = {
-    systemReservedMemory = "2048Mi";
+    systemReserved = "cpu=500m,memory=3072Mi";
     nodeLabels = [ "node-type=lightweight" ];
   };
 
