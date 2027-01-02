@@ -19,21 +19,21 @@
       bar = hex palette.crust;
       pill = hex palette.mauve;
       dim = hex palette.overlay0;
-      newKitty = pkgs.writeShellScriptBin "new-kitty" (builtins.readFile ./scripts/new-kitty.sh);
-      openTerminalInFinderPath = pkgs.writeShellScriptBin "open-terminal-in-finder-path" (
-        builtins.readFile ./scripts/open-terminal-in-finder-path.sh
-      );
+      openTerminalInFinderPath = pkgs.writeShellApplication {
+        name = "open-terminal-in-finder-path";
+        runtimeInputs = [ pkgs.kitty ];
+        text = builtins.readFile ./scripts/open-terminal-in-finder-path.sh;
+      };
     in
     {
       home.packages = [
-        newKitty
         openTerminalInFinderPath
       ];
 
       shelken.tinycast.commands = [
         {
           name = "New Kitty Window";
-          command = lib.getExe newKitty;
+          command = "/usr/bin/open -na kitty";
           iconSymbol = "terminal";
         }
         {

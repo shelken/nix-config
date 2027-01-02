@@ -44,20 +44,26 @@ let
     }
   ];
 
-  displaySwitch = lib.getExe scripts.display-switch;
-
-  displayPackages = map (
+  displayEntries = map (
     input:
-    pkgs.writeShellScriptBin "display-switch-${input.id}" ''
-      exec ${displaySwitch} "${input.source}"
-    ''
+    let
+      pkg = pkgs.writeShellScriptBin "display-switch-${input.id}" ''
+        exec /Applications/BetterDisplay.app/Contents/MacOS/BetterDisplay \
+          set -name=GE278UR -vcp=inputSelect -ddc="${input.source}"
+      '';
+    in
+    {
+      inherit input pkg;
+    }
   ) displayInputs;
 
-  displayCommands = map (input: {
-    name = "显示器切到 ${input.label}";
-    command = "${displaySwitch} ${input.source}";
-    iconSymbol = input.icon;
-  }) displayInputs;
+  displayPackages = map (entry: entry.pkg) displayEntries;
+
+  displayCommands = map (entry: {
+    name = "显示器切到 ${entry.input.label}";
+    command = lib.getExe entry.pkg;
+    iconSymbol = entry.input.icon;
+  }) displayEntries;
 
   customCommands = [
     {
