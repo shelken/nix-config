@@ -29,7 +29,7 @@
           sops.secrets."drive/url" = { };
           sops.secrets."drive/s3/access_key_id" = { };
           sops.secrets."drive/s3/secret_access_key" = { };
-          sops.secrets."drive/rclone/pass" = { };
+          sops.secrets."drive/rclone/pass-obscured" = { };
 
           sops.templates."rclone.conf" = {
             content = ''
@@ -44,30 +44,11 @@
               url = ${config.sops.placeholder."drive/url"}/dav
               vendor = other
               user = rclone
-              pass = @RCLONE_DRIVE_DAV_PASSWORD_OBSCURED@
+              pass = ${config.sops.placeholder."drive/rclone/pass-obscured"}
             '';
-            mode = "0500";
+            path = "${config.xdg.configHome}/rclone/rclone.conf";
+            mode = "0600";
           };
-
-          home.activation.postRclone = lib.hm.dag.entryAfter [ "sops-nix" ] ''
-            RCLONE_PATH=${config.xdg.configHome}/rclone/rclone.conf
-            RCLONE_TEMPLATE_PATH=${config.xdg.configHome}/sops-nix/secrets/rendered/rclone.conf
-
-            # 检查模板文件是否存在，不存在则跳过（不能用 exit，会终止整个 activation）
-            if [ -f "$RCLONE_TEMPLATE_PATH" ]; then
-              mkdir -p "$(dirname "$RCLONE_PATH")"
-              cp -f $RCLONE_TEMPLATE_PATH $RCLONE_PATH
-
-              RCLONE_DRIVE_DAV_PASSWORD=$(cat ${config.sops.secrets."drive/rclone/pass".path})
-              RCLONE_DRIVE_DAV_PASSWORD_OBSCURED=$(${pkgs.rclone}/bin/rclone obscure "$RCLONE_DRIVE_DAV_PASSWORD")
-
-              ${pkgs.gnused}/bin/sed -i \
-                    -e "s|@RCLONE_DRIVE_DAV_PASSWORD_OBSCURED@|$RCLONE_DRIVE_DAV_PASSWORD_OBSCURED|g" \
-                    $RCLONE_PATH
-              chmod 600 $RCLONE_PATH
-            fi
-          '';
-
         })
       ];
     };
