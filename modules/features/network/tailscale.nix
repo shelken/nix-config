@@ -100,6 +100,14 @@
               "--snat-subnet-routes=${lib.boolToString cfg.snatSubnetRoutes}"
             ];
           };
+
+          # EXTERNAL: TOFIX: NixOS/nixpkgs#570148 未修：tailscaled-set 移出 multi-user.target 且无 RemainAfterExit 导致 extraSetFlags 变更不随 switch 生效；用 after 解除隐式 Before 避免断网开机阻塞，上游修复后移除
+          systemd.services.tailscaled-set = {
+            wantedBy = [ "multi-user.target" ];
+            after = [ "multi-user.target" ];
+            stopIfChanged = false;
+            serviceConfig.RemainAfterExit = true;
+          };
         }
 
         (lib.mkIf hasAutoAuth (
