@@ -60,9 +60,6 @@
       home.packages = [
         mmf
         activateMmf
-        (pkgs.writeShellScriptBin "reset-mmf-trial" ''
-          exec activate-mmf "$@"
-        '')
       ];
 
       home.activation.macMouseFixSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''

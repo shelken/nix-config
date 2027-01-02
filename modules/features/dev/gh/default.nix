@@ -28,23 +28,10 @@
             owner = myvars.username;
             footerOwners = config.shelken.dev.gh.footerOwners;
           };
-        home.packages =
-          (with pkgs; [
-            gh-markdown-preview
-            gh-stack
-          ])
-          ++ [
-            (pkgs.writeShellApplication {
-              name = "gh-fetch";
-              runtimeInputs = with pkgs; [
-                gh
-                curl
-                git
-                coreutils
-              ];
-              text = builtins.readFile ./gh-fetch.sh;
-            })
-          ];
+        home.packages = with pkgs; [
+          gh-markdown-preview
+          gh-stack
+        ];
         programs.git.settings.credential = {
           # 加空白是先清除system定义的osxkeychain
           "https://github.com" = {

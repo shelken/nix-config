@@ -37,5 +37,3 @@ Agent 账号在仓库中是无写权限的 contributor。只有在检测到 agen
 ```bash
 bash modules/features/dev/gh/test.sh
 ```
-
-附带 `gh-fetch` 按 GitHub 网页地址下载单文件或目录，用法见 `gh-fetch -h`
